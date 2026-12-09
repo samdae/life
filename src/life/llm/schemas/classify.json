@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_key": { "type": "string", "description": "받은 항목의 key 그대로." },
+          "basis": { "type": "string", "enum": ["mine", "anyone"] },
+          "money": { "type": "boolean" },
+          "health": { "type": "string", "enum": ["benefit", "desk", "none"] },
+          "kind": { "type": "string", "enum": ["support", "duty", "job", "program", "counsel", "facility", "other"] },
+          "interest": { "type": "boolean" },
+          "pattern": { "type": "string", "enum": ["once", "repeat", "yearly", "ongoing"] },
+          "how": { "type": "string", "description": "repeat: 쓸 때마다 하는 일. ongoing: 받는 방식. 그 밖에는 빈 문자열." },
+          "until": { "type": ["string", "null"], "description": "YYYY-MM-DD 또는 YYYY-MM. 셀 수 없으면 null." },
+          "until_text": { "type": "string", "description": "자료에 적힌 이용 기간. 없으면 빈 문자열." }
+        },
+        "required": ["item_key", "basis", "money", "health", "kind", "interest", "pattern", "how", "until", "until_text"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["results"],
+  "additionalProperties": false
+}

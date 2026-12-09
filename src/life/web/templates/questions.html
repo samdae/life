@@ -1,0 +1,45 @@
+{% extends "sysapp.html" %}
+{% from "_macros.html" import field_input, pending_banner, profile_gate %}
+{% block title %}질문 · life{% endblock %}
+{% block page %}
+<header class="page-head">
+  <h1>질문</h1>
+  <p class="sub">답하면 그 정보로 다시 판정해요. 모르면 건너뛰어도 돼요.</p>
+</header>
+
+{% if not cards %}{{ profile_gate(false, share) }}{% endif %}
+{{ pending_banner(pending, member) }}
+
+{% if cards %}
+{% for c in cards %}
+<article class="card" data-question data-question-id="{{ c.q.id }}">
+  <h2 class="card-title">{{ c.q.text }}</h2>
+  {% if c.item_title or c.q.why %}
+  <p class="card-why">
+    {% if c.q.item_id and c.item_title %}<a href="/items/{{ c.q.item_id }}">{{ c.item_title }}</a>에 필요해요.{% elif c.q.why %}{{ c.q.why }}{% endif %}
+  </p>
+  {% endif %}
+  {% if c.field %}
+    {{ field_input(c.field, prefix='q' ~ c.q.id, allow_unknown=false) }}
+  {% else %}
+  <div class="field" data-field data-type="freetext">
+    <label class="label" for="q{{ c.q.id }}-text">답</label>
+    <textarea id="q{{ c.q.id }}-text" rows="3" maxlength="2000"></textarea>
+  </div>
+  {% endif %}
+  <p class="error" role="alert" data-error hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-answer>저장</button>
+    <button type="button" class="btn btn-quiet" data-dismiss>건너뛰기</button>
+  </div>
+</article>
+{% endfor %}
+{% else %}
+<section class="empty">
+  <h2>지금 답할 질문이 없어요</h2>
+  <p>판정에 정보가 더 필요하면 여기에 질문이 생겨요. 프로필을 미리 채워 두면 질문이 줄어요.</p>
+  <a class="btn" href="/profile">프로필 보기</a>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('fields.js') }}" defer></script><script src="{{ static_url('questions.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_key": { "type": "string", "description": "받은 항목의 key 그대로." },
+          "verdict": { "type": "string", "enum": ["해당", "불확실", "정보부족", "비해당"] },
+          "headline": { "type": "string", "description": "사용자에게 보여줄 한 줄. 행동 중심." },
+          "why": { "type": "string", "description": "프로필의 어떤 값 때문에 그렇게 봤는지 한두 문장." },
+          "importance": { "type": "integer", "enum": [1, 2, 3] },
+          "used_fields": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "verdict와 importance를 정할 때 본 프로필 키. 모름으로 본 키 포함. 프로필과 무관하면 빈 배열."
+          },
+          "todo": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": { "type": "string" },
+                "due": { "type": ["string", "null"], "description": "YYYY-MM-DD 또는 null." },
+                "documents": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["text", "due", "documents"],
+              "additionalProperties": false
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": { "type": ["string", "null"], "description": "프로필 필드 사전의 키. 없으면 null." },
+                "question": { "type": "string" }
+              },
+              "required": ["field", "question"],
+              "additionalProperties": false
+            }
+          },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "claim": { "type": "string", "description": "headline, why, todo에 쓴 금액·비율·기한." },
+                "quote": { "type": "string", "description": "원문에서 그대로 베낀 연속된 구절." }
+              },
+              "required": ["claim", "quote"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["item_key", "verdict", "headline", "why", "importance", "used_fields", "todo", "missing", "quotes"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["results"],
+  "additionalProperties": false
+}

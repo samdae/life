@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "html": { "type": "string", "description": "<body> 안에 들어갈 마크업, <style>, <script>." }
+  },
+  "required": ["html"],
+  "additionalProperties": false
+}

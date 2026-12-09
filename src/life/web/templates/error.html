@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}알림 · life{% endblock %}
+{% block content %}
+<section class="empty">
+  <h1>{{ message }}</h1>
+  <p>{{ detail or '주소가 바뀌었거나 지워진 항목일 수 있어요.' }}</p>
+  <a class="btn btn-primary" href="/briefing">브리핑으로 가기</a>
+</section>
+{% endblock %}

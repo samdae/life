@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}{{ app.name }} · life{% endblock %}
+{% macro record_form(s, form, record_id=none) %}
+<form class="rec-form" data-record-form data-app-id="{{ app.id }}" data-collection="{{ s.key }}"
+      {% if record_id %}data-record-id="{{ record_id }}"{% endif %}{% if s.single %} data-single{% endif %} novalidate>
+  {% for f in form %}
+  <div class="field" data-rec-field data-key="{{ f.key }}" data-type="{{ f.type }}">
+    {% set fid = 'rec-' ~ s.key ~ '-' ~ f.key %}
+    {% if f.type == 'bool' %}
+    <fieldset class="choice-row">
+      <legend>{{ f.label }}{% if f.required %} *{% endif %}</legend>
+      <div class="segmented">
+        <label><input type="radio" name="{{ fid }}" value="true" {% if f.value == true %}checked{% endif %}><span>예</span></label>
+        <label><input type="radio" name="{{ fid }}" value="false" {% if f.value == false %}checked{% endif %}><span>아니오</span></label>
+      </div>
+    </fieldset>
+    {% else %}
+    <label class="label" for="{{ fid }}">{{ f.label }}{% if f.unit %} <span class="unit">({{ f.unit }})</span>{% endif %}{% if f.required %} *{% endif %}</label>
+    {% if f.type == 'choice' %}
+    <select id="{{ fid }}">
+      <option value="">고르기</option>
+      {% for o in f.options %}<option value="{{ o }}" {% if f.value == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+    </select>
+    {% elif f.type == 'longtext' %}
+    <textarea id="{{ fid }}" rows="4" maxlength="4000">{{ f.text }}</textarea>
+    {% elif f.type == 'date' %}
+    <input id="{{ fid }}" type="date" value="{{ f.text }}">
+    {% elif f.type == 'time' %}
+    <input id="{{ fid }}" type="time" value="{{ f.text }}">
+    {% elif f.type in ('number', 'money') %}
+    <input id="{{ fid }}" type="text" inputmode="decimal" autocomplete="off" value="{{ f.text }}">
+    {% else %}
+    <input id="{{ fid }}" type="text" maxlength="200" autocomplete="off" value="{{ f.text }}">
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  <p class="error" role="alert" data-error hidden></p>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary">저장</button>
+    {% if record_id %}<a class="btn" href="/apps/{{ app.id }}?view=basic">취소</a>{% endif %}
+  </div>
+</form>
+{% endmacro %}
+{% block content %}
+{% include "_appbar.html" %}
+<div class="app-basic accent-{{ spec.color or 'green' }}">
+<p class="sub">기본 화면이에요 · 기록 {{ count }}건{% if has_screen and app.status == 'active' %} · <a href="/apps/{{ app.id }}">앱 화면으로</a>{% endif %}</p>
+
+{% if app.status == 'archived' %}
+{% set sm = app.summary or {} %}
+{% if app.finished_at %}
+<section class="card" aria-labelledby="h-summary">
+  <h2 id="h-summary">{{ sm.title or '정리' }}</h2>
+  <p class="meta-text">{{ app.finished_at|kdatetime }}에 마무리했어요.</p>
+  {% if sm.summary %}<p>{{ sm.summary }}</p>{% endif %}
+  {% for f in sm.facts or [] %}<p class="kv"><span>{{ f[0] }}</span>{{ f[1] }}</p>{% endfor %}
+  {% if sm.highlights %}<ul>{% for h in sm.highlights %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+<div class="notice" data-app-panel data-app-id="{{ app.id }}">
+  <p>{% if app.finished_at %}마무리한{% else %}보관한{% endif %} 앱이에요. 기록은 그대로 있고 채팅에서 물어볼 수 있어요. 되살리면 앱 서랍에 다시 보이고 기록할 수 있어요.</p>
+  <button type="button" class="btn btn-primary" data-app-status="active">되살리기</button>
+  <p class="error" role="alert" data-error hidden></p>
+</div>
+{% if is_owner %}
+<details class="card fold danger-zone">
+  <summary>앱 지우기</summary>
+  <div data-app-delete data-app-id="{{ app.id }}">
+    <p>이 앱을 보관함과 모든 목록에서 없애요. 기록 {{ count }}건은 남아서 채팅에서 물어보면 찾아 답해요. 설정 &gt; 지운 앱에서 되살리거나, 기록까지 완전히 지울 수 있어요.</p>
+    <p class="error" role="alert" data-error hidden></p>
+    <button type="button" class="btn btn-danger" data-app-delete-button>앱 지우기</button>
+  </div>
+</details>
+{% endif %}
+{% else %}
+{% if not has_screen %}
+<div class="notice">
+  <p>이 앱은 아직 자기 화면이 없어서 기록 목록으로 보여요.</p>
+  <a class="btn btn-primary" href="/chat?say={{ (app.name ~ ' 앱 화면 만들어줘')|urlencode }}">앱 화면 만들기</a>
+</div>
+{% endif %}
+{% for l in links %}
+<div class="notice" data-app-panel data-app-id="{{ app.id }}">
+  <p>{{ l.what }}가 <strong>{{ l.total_text }}</strong>이에요. 프로필 &lsquo;{{ l.label }}&rsquo;(지금: {{ l.current or '모름' }})에 넣을까요? 넣으면 이 값에 기대는 판정만 다시 해요.</p>
+  <button type="button" class="btn btn-primary" data-app-link="{{ l.index }}">프로필에 넣기</button>
+  <p class="error" role="alert" data-error hidden></p>
+</div>
+{% endfor %}
+{% endif %}
+
+{% for s in sections %}
+<section class="card" aria-label="{{ s.label }}">
+  <h2>{{ s.label }}{% if not s.single %} <span class="count">{{ s.rows|length + s.more }}</span>{% endif %}</h2>
+  {% if app.status == 'active' %}
+  {% if s.editing %}
+  <h3>기록 고치기</h3>
+  {{ record_form(s, s.form, s.editing.id) }}
+  {% elif s.single %}
+  {{ record_form(s, s.form) }}
+  {% elif s.fed_by %}
+  <p class="meta-text">자동 작업이 채우는 기록이에요.</p>
+  {% else %}
+  <details class="fold add-fold"{% if not s.rows %} open{% endif %}>
+    <summary>새 기록</summary>
+    {{ record_form(s, s.form) }}
+  </details>
+  {% endif %}
+  {% endif %}
+  {% if not s.single %}
+  {% if not s.rows %}<p class="card-why">아직 기록이 없어요.</p>{% endif %}
+  <div data-app-panel data-app-id="{{ app.id }}">
+    {% for row in s.rows %}
+    <div class="rec-row">
+      {% for cell in row.cells %}<span class="rec-cell"><span>{{ cell[0] }}</span>{{ cell[1] }}</span>{% endfor %}
+      {% if app.shared and row.member_id and member_names.get(row.member_id) %}<span class="rec-cell rec-by"><span>적은 사람</span>{{ member_names[row.member_id] }}</span>{% endif %}
+      {% if app.status == 'active' %}
+      <span class="rec-actions">
+        <a class="btn btn-quiet" href="/apps/{{ app.id }}?view=basic&amp;edit={{ row.id }}">고치기</a>
+        <button type="button" class="btn btn-quiet" data-record-delete="{{ row.id }}">지우기</button>
+      </span>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if s.more %}<p class="note">오래된 기록 {{ s.more }}건은 줄였어요.</p>{% endif %}
+    <p class="error" role="alert" data-error hidden></p>
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="card" aria-labelledby="h-design">
+  <details class="fold">
+    <summary id="h-design">기록하는 것</summary>
+    <ul class="plain">{% for line in describe %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p class="hint">바꾸려면 채팅에 "{{ app.name }}에 ○○ 칸 넣어줘"처럼 말해 주세요.</p>
+  </details>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('apps.js') }}" defer></script>{% endblock %}

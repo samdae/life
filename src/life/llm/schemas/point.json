@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "point_md": { "type": "string", "description": "판정 모델이 읽을 감시 메모. 한국어 마크다운." }
+  },
+  "required": ["point_md"],
+  "additionalProperties": false
+}

@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "interests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "topic": {"type": "string"},
+          "strength": {"type": "number"},
+          "quote": {"type": "string", "description": "사용자의 말 그대로."}
+        },
+        "required": ["topic", "strength", "quote"],
+        "additionalProperties": false
+      }
+    },
+    "ideas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "topic": {"type": "string"},
+          "title": {"type": "string"},
+          "body": {"type": "string"},
+          "say": {"type": "string"},
+          "quote": {"type": "string"},
+          "score": {"type": "number"}
+        },
+        "required": ["topic", "title", "body", "say", "quote", "score"],
+        "additionalProperties": false
+      }
+    },
+    "picks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {"type": "string", "description": "c1.. 또는 i1.."},
+          "title": {"type": "string"},
+          "body": {"type": "string"},
+          "why": {"type": "string"},
+          "score": {"type": "number"}
+        },
+        "required": ["ref", "title", "body", "why", "score"],
+        "additionalProperties": false
+      }
+    },
+    "intro": {"type": "string"}
+  },
+  "required": ["interests", "ideas", "picks", "intro"],
+  "additionalProperties": false
+}

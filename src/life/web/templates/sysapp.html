@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# A built-in app (정부 혜택): its name and numbers on top, then its pages in a glass sheet under
+   its own tabs. An item page (sys_back) skips the numbers. Pages put their body in block page. #}
+{% block content %}
+<header class="sys-head accent-{{ sys_app.color }}">
+  <a class="appbar-back" href="{{ sys_back or '/apps' }}" aria-label="{{ '혜택 목록으로' if sys_back else '홈으로' }}">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+  </a>
+  <p class="sys-title"><span class="appbar-icon" aria-hidden="true">{{ sys_app.icon }}</span>{{ sys_app.name }}</p>
+</header>
+{% if not sys_back %}
+<nav class="stat-tiles" aria-label="{{ sys_app.name }} 요약">
+  <a class="stat stat-warn" href="/benefits"><strong>{{ sys_counts.benefits }}</strong><span>확인할 혜택</span></a>
+  <a class="stat stat-ok" href="/wallet"><strong>{{ sys_counts.using }}</strong><span>쓰고 있는 혜택</span></a>
+  <a class="stat stat-blue" href="/questions"><strong>{{ sys_questions }}</strong><span>기다리는 질문</span></a>
+</nav>
+{% endif %}
+<div class="sheet">
+  <nav class="subtabs accent-{{ sys_app.color }}" aria-label="{{ sys_app.name }} 메뉴">
+    {% for key, href, label in [('home', '/benefits', '혜택'), ('wallet', '/wallet', '내 혜택'), ('questions', '/questions', '질문'), ('ask', '/ask', '물어보기'), ('filtered', '/filtered', '걸러낸 것')] %}
+    <a href="{{ href }}" class="subtab{% if sys_tab == key %} is-active{% endif %}"{% if sys_tab == key %} aria-current="page"{% endif %}>{{ label }}{% if key == 'questions' and sys_questions %} <span class="count">{{ sys_questions }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <div class="app-basic accent-{{ sys_app.color }}">
+  {% block page %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{# The 주식칼럼 app (life/stocks): GANT's 컬럼인사이트 columns and ticker trends, each under its own tab.
+   A detail page (sys_back) goes back to the list it came from. Pages put their body in block page. #}
+{% block content %}
+<header class="sys-head accent-{{ sys_app.color }}">
+  <a class="appbar-back" href="{{ sys_back or '/apps' }}" aria-label="{{ '목록으로' if sys_back else '홈으로' }}">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+  </a>
+  <p class="sys-title"><span class="appbar-icon" aria-hidden="true">{{ sys_app.icon }}</span>{{ sys_app.name }}</p>
+</header>
+<div class="sheet">
+  <nav class="subtabs accent-{{ sys_app.color }}" aria-label="{{ sys_app.name }} 메뉴">
+    {% for key, href, label in [('columns', '/stocks', '컬럼'), ('ticker', '/stocks/ticker', '티커')] %}
+    <a href="{{ href }}" class="subtab{% if stocks_tab == key %} is-active{% endif %}"{% if stocks_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="app-basic accent-{{ sys_app.color }}">
+  {% block page %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

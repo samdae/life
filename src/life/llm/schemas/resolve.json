@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "new_index": { "type": "integer", "description": "자료에 있는 new_index 그대로." },
+          "relation": { "type": "string", "enum": ["same", "update", "different"] },
+          "match_key": { "type": ["string", "null"], "description": "같은 제도인 후보의 key. different면 null." },
+          "change_summary": { "type": ["string", "null"], "description": "update일 때 무엇이 달라졌는지 한두 문장." }
+        },
+        "required": ["new_index", "relation", "match_key", "change_summary"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["decisions"],
+  "additionalProperties": false
+}

@@ -1,0 +1,346 @@
+{
+  "type": "object",
+  "properties": {
+    "reply": {
+      "type": "string"
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "multi",
+              "single",
+              "text"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "options"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "spec": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "enum": [
+            "green",
+            "teal",
+            "blue",
+            "indigo",
+            "purple",
+            "pink",
+            "red",
+            "orange",
+            "amber",
+            "gray"
+          ]
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "single": {
+                "type": "boolean"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "longtext",
+                        "number",
+                        "money",
+                        "date",
+                        "time",
+                        "choice",
+                        "bool"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "type",
+                    "options",
+                    "required",
+                    "unit"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "fed_by": {
+                "type": "string",
+                "description": "앱 코드의 어느 기능·자동 작업이 채우는 묶음인지(key). 사람이 적는 묶음이면 빈 글자."
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "single",
+              "fields",
+              "fed_by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "type": "string"
+              },
+              "profile_field": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "where_field": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "where_value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "collection",
+              "profile_field",
+              "field",
+              "where_field",
+              "where_value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "관련 혜택을 찾을 낱말 0~8개, 각 12자 이내."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "every": {
+                "type": "string",
+                "enum": [
+                  "5m",
+                  "10m",
+                  "15m",
+                  "30m",
+                  "1h",
+                  "3h",
+                  "6h",
+                  "12h",
+                  "1d"
+                ]
+              },
+              "when": {
+                "type": "string",
+                "description": "'06:00-23:00' 모양 또는 빈 글자(늘)"
+              },
+              "weekdays": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "every",
+              "when",
+              "weekdays",
+              "timeout"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "fields"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "name",
+        "icon",
+        "description",
+        "color",
+        "collections",
+        "links",
+        "keywords",
+        "actions",
+        "jobs",
+        "accounts"
+      ],
+      "additionalProperties": false
+    },
+    "seed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "values_json": {
+            "type": "string",
+            "description": "칸 key를 키로 하는 JSON 객체 글자."
+          }
+        },
+        "required": [
+          "collection",
+          "values_json"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "screen_brief": {
+      "type": "string"
+    },
+    "shared": {
+      "type": "boolean",
+      "description": "새 앱을 가족이 같이 쓸지. 고치는 요청에서는 무시된다."
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "기획서에 보여 줄 기능 목록, 한 줄씩."
+    },
+    "code_brief": {
+      "type": "string",
+      "description": "서버 코드가 할 일. 필요 없으면 빈 글자."
+    }
+  },
+  "required": [
+    "reply",
+    "questions",
+    "spec",
+    "seed",
+    "screen_brief",
+    "shared",
+    "features",
+    "code_brief"
+  ],
+  "additionalProperties": false
+}

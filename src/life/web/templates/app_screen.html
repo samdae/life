@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ app.name }} · life{% endblock %}
+{% block content %}
+{% include "_appbar.html" %}
+<iframe class="app-frame" src="/apps/{{ app.id }}/frame" sandbox="{{ sandbox }}" title="{{ app.name }}"
+        data-app-frame data-app-id="{{ app.id }}"></iframe>
+<div class="frame-error" role="alert" data-frame-error hidden>
+  <p>화면에서 오류가 났어요: <span data-frame-error-text></span></p>
+  <p><a href="/apps/{{ app.id }}?view=basic">기본 화면으로 보기</a> · <a href="/chat?say={{ fix_say|urlencode }}" data-fix-link>채팅으로 고치기</a></p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('appframe.js') }}" defer></script><script src="{{ static_url('apps.js') }}" defer></script>{% endblock %}

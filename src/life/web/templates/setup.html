@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}비밀번호 설정 필요 · life{% endblock %}
+{% block content %}
+<div class="auth">
+  <h1>life</h1>
+  <section class="card">
+    <h2>비밀번호를 먼저 정해 주세요</h2>
+    <p>이 PC에서 아래 명령을 실행하면 비밀번호를 정할 수 있어요. 비밀번호는 10자 이상이어야 해요.</p>
+    <pre class="command">scripts\life.ps1 set-password</pre>
+    <p class="hint">정한 뒤에 이 페이지를 새로고침하세요.</p>
+  </section>
+</div>
+{% endblock %}

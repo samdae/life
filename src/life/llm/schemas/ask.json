@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "answer": { "type": "string", "description": "한국어 답. 결론 먼저." },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string", "description": "구절이 있는 원문 파일 이름. 예: sources/2.txt" },
+          "quote": { "type": "string", "description": "원문에서 그대로 베낀 연속된 구절." }
+        },
+        "required": ["file", "quote"],
+        "additionalProperties": false
+      }
+    },
+    "uncertain": { "type": "boolean" },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": { "type": ["string", "null"] },
+          "question": { "type": "string" }
+        },
+        "required": ["field", "question"],
+        "additionalProperties": false
+      }
+    },
+    "followups": { "type": "array", "items": { "type": "string" }, "description": "이어서 물어볼 만한 질문. 없으면 빈 배열." }
+  },
+  "required": ["answer", "citations", "uncertain", "missing", "followups"],
+  "additionalProperties": false
+}

@@ -1,0 +1,43 @@
+{% extends "stocks_base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}티커 동향 · 주식칼럼 · life{% endblock %}
+{% block page %}
+{% set mood_tone = {'좋아지는 중': 'ok', '나빠지는 중': 'danger', '엇갈림': 'warn', '조용함': 'gray'} %}
+<header class="page-head">
+  <h1>티커 동향</h1>
+  <p class="sub">최근 30일 SNS·뉴스와 관련 컬럼 5개를 모아 동향을 정리해요. 3분쯤 걸려요.</p>
+</header>
+
+<form class="card" data-trend-form autocomplete="off">
+  <label class="label" for="trend-q">종목 이름이나 티커</label>
+  <div class="stocks-row">
+    <input id="trend-q" type="search" name="query" maxlength="40" required placeholder="예: 삼성전자, 엔비디아, NVDA"
+           autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="trend-suggest">
+    <button type="submit" class="btn btn-primary">동향 찾기</button>
+  </div>
+  <ul class="stocks-suggest" id="trend-suggest" role="listbox" aria-label="추천 종목" data-suggest hidden></ul>
+  <p class="hint">한글·영문 이름을 치면 종목을 골라 드려요. 사고팔 때를 알려 주지는 않아요.</p>
+  <p class="error" role="alert" data-error hidden></p>
+</form>
+
+<section class="section" aria-labelledby="past">
+  <h2 id="past">찾아본 종목</h2>
+  {% if not trends %}
+  <div class="empty"><p>아직 찾아본 종목이 없어요.</p></div>
+  {% else %}
+  <div class="card stocks-listcard"><ul class="list">
+    {% for t in trends %}
+    <li class="list-row stocks-trend-row" data-trend data-trend-id="{{ t.id }}" data-status="{{ t.status }}"><a href="/stocks/ticker/{{ t.id }}">
+      <span class="list-main">{{ t.name or t.query }}{% if t.symbol %} <span class="meta-text">{{ t.symbol }}</span>{% endif %}
+        {% if t.status == 'done' and t.result %}{{ badge(t.result.mood, mood_tone.get(t.result.mood, 'gray')) }}{% elif t.status == 'error' %}{{ badge('실패', 'danger') }}{% elif t.status in ('queued', 'running') %}{{ badge('정리 중', 'blue') }}{% endif %}</span>
+      <span class="list-sub">{% if t.status == 'done' and t.result %}{{ t.result.headline }} · {% endif %}{{ t.created_at|kdatetime }}</span>
+    </a>
+    <button type="button" class="btn btn-quiet btn-sm" data-trend-delete="{{ t.id }}" data-trend-name="{{ t.name or t.query }}"
+            aria-label="{{ t.name or t.query }} 지우기">지우기</button></li>
+    {% endfor %}
+  </ul></div>
+  <p class="error" role="alert" data-trend-delete-error hidden></p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('stocks.js') }}" defer></script>{% endblock %}

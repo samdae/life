@@ -1,0 +1,11 @@
+{# Small pieces of the 주식칼럼 pages: the line icons GANT's column viewer uses. #}
+{% macro icon(name, size=16) -%}
+<svg class="col-icon" viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'search' %}<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>
+{%- elif name == 'chevron' %}<path d="M9 6l6 6-6 6"/>
+{%- elif name == 'arrow' %}<path d="M5 12h14M13 6l6 6-6 6"/>
+{%- elif name == 'back' %}<path d="M15 5l-7 7 7 7"/>
+{%- elif name == 'close' %}<path d="M6 6l12 12M18 6L6 18"/>
+{%- elif name == 'columns' %}<path d="M4 5h6.5v14H4zM13.5 5H20v14h-6.5z"/>
+{%- endif %}</svg>
+{%- endmacro %}

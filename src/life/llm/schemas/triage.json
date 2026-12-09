@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_key": { "type": "string", "description": "받은 항목의 key 그대로." },
+          "keep": { "type": "boolean", "description": "이 가구에 해당할 수 있으면 true." },
+          "why": { "type": "string", "description": "20자 안팎 한 구절." },
+          "used_fields": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "판단에 쓴 프로필 키. 모름으로 본 키 포함."
+          }
+        },
+        "required": ["item_key", "keep", "why", "used_fields"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["results"],
+  "additionalProperties": false
+}

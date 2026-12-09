@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}{{ app.name }} 관련 혜택 · life{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="sub"><a href="/apps/{{ app.id }}">{{ spec.icon }} {{ app.name }}</a></p>
+  <h1>관련 혜택</h1>
+  <p class="sub">판정에서 해당하거나 확실하지 않은 혜택 중 이 앱과 관련된 것이에요{% if words %} (찾은 말: {{ words|join(', ') }}){% endif %}.</p>
+</header>
+
+{% if not rows %}
+<section class="empty">
+  <h2>아직 없어요</h2>
+  {% if profile_empty %}
+  <p>먼저 채팅에서 내 상황을 말해 주면 받을 수 있는 혜택을 찾아요.</p>
+  {% else %}
+  <p>매일 실행이 새 혜택을 판정하면 여기에 모여요. 이 앱의 일이 내 상황에 들어가 있는지 프로필(예정된 일)을 확인해 보세요.</p>
+  {% endif %}
+  <a class="btn" href="/profile">프로필 보기</a>
+</section>
+{% endif %}
+
+{% for r in rows %}
+<article class="card">
+  <h2 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h2>
+  <div class="meta">
+    {{ badge(r.match.verdict, 'green' if r.match.verdict == '해당' else 'warn') }}
+    {% if r.state and r.state.state == 'using' %}{{ badge('쓰는 중', 'green') }}{% elif r.state and r.state.state == 'done' %}{{ badge('했어요', 'gray') }}{% endif %}
+  </div>
+  {% if r.match.headline %}<p>{{ r.match.headline }}</p>{% elif r.item.summary %}<p>{{ r.item.summary }}</p>{% endif %}
+</article>
+{% endfor %}
+{% endblock %}

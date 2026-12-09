@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}가족 초대 · life{% endblock %}
+{% block content %}
+<div class="auth">
+  <h1>life</h1>
+  {% if invite %}
+  <form method="post" action="/join/{{ token }}" class="card">
+    <p class="note">가족 초대를 받았어요. 쓸 이름과 비밀번호를 정하면 바로 들어가요. 혜택은 프로필을 {{ least_percent }}% 넘게 채운 뒤부터 찾아 드려요.</p>
+    <label class="label" for="name">이름</label>
+    <input id="name" name="name" type="text" maxlength="20" required value="{{ join_name }}" autocomplete="nickname">
+    <label class="label" for="password">비밀번호 ({{ min_length }}자 이상)</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required autofocus>
+    <label class="label" for="password2">비밀번호 한 번 더</label>
+    <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit" class="btn btn-primary btn-block">시작하기</button>
+    <p class="hint">프로필·채팅·혜택은 나만 봐요. 다만 모든 자료는 관리자의 PC에 저장되고, &lsquo;나만&rsquo; 앱도 앱 안에서만 가려져요.</p>
+  </form>
+  {% else %}
+  <div class="card">
+    <p>이 초대 링크는 쓸 수 없어요. 이미 썼거나, 취소됐거나, 3일이 지났어요.</p>
+    <p class="note">초대한 사람에게 새 링크를 받아 주세요.</p>
+    <a class="btn btn-block" href="/login">로그인으로</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

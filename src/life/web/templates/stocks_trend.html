@@ -1,0 +1,90 @@
+{% extends "stocks_base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}{{ t.name or t.query }} 동향 · 주식칼럼 · life{% endblock %}
+{% block page %}
+{% set mood_tone = {'좋아지는 중': 'ok', '나빠지는 중': 'danger', '엇갈림': 'warn', '조용함': 'gray'} %}
+{% set source_label = {'stocktwits': 'StockTwits', 'polymarket': 'Polymarket', 'hackernews': 'Hacker News', 'grounding': '웹', 'reddit': 'Reddit', 'x': 'X', 'youtube': 'YouTube'} %}
+{% set r = t.result %}
+{% set src = t.sources or {} %}
+<header class="page-head">
+  <h1>{{ t.name or t.query }}{% if t.symbol %} <span class="count">{{ t.symbol }}</span>{% endif %}</h1>
+  <p class="sub">{{ t.created_at|kdatetime }}에 찾음{% if t.query != (t.name or t.query) %} · ‘{{ t.query }}’로 찾았어요{% endif %}</p>
+</header>
+
+<div data-trend data-trend-id="{{ t.id }}" data-status="{{ t.status }}">
+{% if t.status in ('queued', 'running') %}
+  <section class="card">
+    <p class="card-why waiting" role="status" data-progress>{{ t.progress or '기다리는 중이에요' }}</p>
+    <p class="hint">이 화면을 닫아도 계속 정리해요. 끝나면 ‘찾아본 종목’에서 볼 수 있어요.</p>
+  </section>
+{% elif t.status == 'error' %}
+  <p class="error-box" role="alert">{{ t.error or '동향을 정리하지 못했어요.' }}</p>
+{% elif r %}
+  <section class="card" aria-labelledby="trend-head">
+    <div class="meta">{{ badge(r.mood, mood_tone.get(r.mood, 'gray')) }}</div>
+    <h2 id="trend-head" class="card-title">{{ r.headline }}</h2>
+    <p class="answer prewrap">{{ r.summary }}</p>
+    {% if r.points %}
+    <h3 class="small-head">근거</h3>
+    <ul class="plain stocks-points">
+      {% for p in r.points %}
+      <li>{{ p.text }}{% if p.refs %}<span class="stocks-refs">{% for ref in p.refs %}<a class="stocks-ref" href="#src-{{ ref }}">{{ ref }}</a>{% endfor %}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if r.columns_view %}<h3 class="small-head">메르 컬럼에서 본 시각</h3><p class="prewrap">{{ r.columns_view }}</p>{% endif %}
+    {% if r.watch %}
+    <h3 class="small-head">앞으로 볼 점</h3>
+    <ul class="plain">{% for w in r.watch %}<li>{{ w }}</li>{% endfor %}</ul>
+    {% endif %}
+    <p class="hint">모은 자료만으로 정리했어요. 투자 권유가 아니에요.</p>
+  </section>
+{% endif %}
+</div>
+
+{% for n in src.notes or [] %}<p class="note">{{ n }}</p>{% endfor %}
+
+{% if src.columns %}
+<section class="section" aria-labelledby="src-columns">
+  <h2 id="src-columns">관련 컬럼 <span class="count">{{ src.columns|length }}</span></h2>
+  <div class="card"><ul class="plain stocks-sources">
+    {% for c in src.columns %}
+    <li id="src-C{{ loop.index }}"><span class="num">C{{ loop.index }}</span><a href="/stocks/columns/{{ c.post_id }}?back=/stocks/ticker/{{ t.id }}">{{ c.title }}</a>
+      <span class="meta-text"> · {{ c.published_at|kdate }}</span>
+      {% if c.takeaway %}<br><span class="meta-text">{{ c.takeaway|truncate(160) }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul></div>
+</section>
+{% endif %}
+
+{% if src.news %}
+<section class="section" aria-labelledby="src-news">
+  <h2 id="src-news">뉴스 <span class="count">{{ src.news|length }}</span></h2>
+  <div class="card"><ul class="plain stocks-sources">
+    {% for n in src.news %}
+    <li id="src-N{{ loop.index }}"><span class="num">N{{ loop.index }}</span><a href="{{ n.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>
+      <span class="meta-text"> · {% if n.source %}{{ n.source }} · {% endif %}{{ n.published_at|kdate }}</span></li>
+    {% endfor %}
+  </ul></div>
+</section>
+{% endif %}
+
+{% if src.social %}
+<section class="section" aria-labelledby="src-social">
+  <h2 id="src-social">SNS <span class="count">{{ src.social|length }}</span></h2>
+  <div class="card"><ul class="plain stocks-sources">
+    {% for s in src.social %}
+    <li id="src-S{{ loop.index }}"><span class="num">S{{ loop.index }}</span>{% if s.url %}<a href="{{ s.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ s.title|truncate(140) }}</a>{% else %}{{ s.title|truncate(140) }}{% endif %}
+      <span class="meta-text"> · {{ source_label.get(s.source, s.source) }}{% if s.published_at %} · {{ s.published_at|kdate }}{% endif %}</span></li>
+    {% endfor %}
+  </ul></div>
+</section>
+{% endif %}
+
+<div class="actions stocks-trend-actions">
+  <button type="button" class="btn btn-quiet" data-trend-delete="{{ t.id }}" data-trend-name="{{ t.name or t.query }}"
+          data-after="/stocks/ticker">이 동향 지우기</button>
+</div>
+<p class="error" role="alert" data-trend-delete-error hidden></p>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('stocks.js') }}" defer></script>{% endblock %}

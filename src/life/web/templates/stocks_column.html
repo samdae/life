@@ -1,0 +1,127 @@
+{% extends "stocks_base.html" %}
+{% from "_stocks.html" import icon %}
+{% block title %}{{ c.title }} · 주식칼럼 · life{% endblock %}
+{# GANT's column page (#/columns/<id>, ColumnDetail.svelte) in life's theme: the head with tags, the
+   series' contents, the tabs GANT 해석 / 본문 / 함께 읽기, then where it comes from. #}
+{% block page %}
+{% set basis_label = {'full_text': '원문 본문', 'summary': '보관 요약', 'excerpt': '원문 발췌', 'title': '글 제목'} %}
+{% set m = c.comment or {} %}
+<div class="col-page col-reader">
+  <a class="col-back" href="{{ sys_back }}">{{ icon('back') }}{{ back_label }}</a>
+
+  <header class="col-reader-head">
+    <h1>{{ c.title }}</h1>
+    <p class="col-meta col-meta-line">
+      <a href="/stocks?day={{ (c.published_at or '')[:10] }}"><time datetime="{{ c.published_at }}">{{ c.published_at|kstamp }} KST 발행</time></a>
+      {% if c.category %}<span>{{ c.category }}</span>{% endif %}
+    </p>
+    {% if c.tags %}
+    <ul class="col-topics" aria-label="이 글의 핵심 태그">
+      {% for t in c.tags %}
+      <li>{% if t.count == 1 %}<span>#{{ t.label }} <small>1편</small></span>
+        {% else %}<a href="/stocks?view=archive&amp;tag={{ t.key|urlencode }}" aria-label="{{ t.label }} 태그의 컬럼 보기">#{{ t.label }}{% if t.count %} <small>{{ t.count }}편</small>{% endif %}</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </header>
+
+  {% for s in c.series or [] %}
+  {% set current = s.entries|selectattr('post_id', 'equalto', c.post_id)|first %}
+  <details class="col-series">
+    <summary>
+      <span class="col-bookmark" aria-hidden="true">{{ icon('columns') }}</span>
+      <span class="col-series-heading">
+        <strong>연재 목차</strong>
+        <span class="col-series-context">{{ s.title }}{% if current %}<span aria-hidden="true"> · </span><span class="col-current">현재 {{ current.label }}</span>{% endif %}</span>
+      </span>
+      <span class="col-series-action"><span class="col-show">전체 {{ s.entries|length }}편 보기</span><span class="col-hide">목차 접기</span>{{ icon('chevron', 15) }}</span>
+    </summary>
+    <ol aria-label="{{ s.title }} 연재 목차">
+      {% for e in s.entries %}
+      <li><a href="{{ column_href(e.post_id, read_tab) }}"{% if e.post_id == c.post_id %} aria-current="page"{% endif %}>
+        <span class="col-chapter">{{ e.label }}</span>
+        <span class="col-entry"><span>{{ e.title }}</span>
+          <small><time datetime="{{ e.published_at }}">{{ e.published_at|kdate }}</time>{% if e.post_id == c.post_id %}<span class="col-current">현재 글</span>{% endif %}</small></span>
+      </a></li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endfor %}
+
+  <nav class="col-reader-nav" aria-label="글 읽기">
+    {% for key, label in [('comment', 'GANT 해석'), ('body', body_label), ('related', '함께 읽기')] %}
+    <a href="{{ column_href(c.post_id, key) }}"{% if read_tab == key %} aria-current="page"{% endif %}>{{ label }}{% if key == 'related' and related_count %}<small>{{ related_count }}</small>{% endif %}</a>
+    {% endfor %}
+  </nav>
+
+  <div class="col-reader-layout">
+    <section class="card col-paper" aria-label="{{ 'GANT 해석' if read_tab == 'comment' else '함께 읽기' if read_tab == 'related' else body_label }}">
+      {% if read_tab == 'comment' %}
+        {% if digest %}<h2>에이전트 요약</h2><p class="col-digest-block">{{ digest }}</p>{% endif %}
+        <h2>GANT 해석</h2>
+        {% if c.comment %}
+        <p>{{ m.takeaway }}</p>
+        {% if m.watch %}<h3>다음에 확인할 점</h3><p>{{ m.watch }}</p>{% endif %}
+        {% if consulted %}
+        <h3>해석에 참고한 컬럼</h3>
+        <ul class="col-consulted">{% for o in consulted %}<li><a href="{{ column_href(o.post_id) }}">{{ o.title }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        <footer class="col-meta col-meta-line">
+          {% if m.basis in basis_label %}<span>해석 근거 · {{ basis_label[m.basis] }}</span>{% endif %}
+          {% if m.generated_at %}<span><time datetime="{{ m.generated_at }}">{{ m.generated_at|kstamp }} KST</time> 작성</span>{% endif %}
+        </footer>
+        {% else %}<p class="col-state">이 글에는 아직 저장된 코멘트가 없어요.</p>{% endif %}
+
+      {% elif read_tab == 'related' %}
+        {% for g in groups %}
+        <section class="col-relation-group"><h2>{{ g.title }}</h2>
+          <ul class="col-relations">
+            {% for r in g.posts %}
+            {% set v = r.verification %}
+            <li>
+              {% if v %}
+              <div class="col-meta">GANT 분석 · {{ v.kind }}{% if r.kind != '질문 검증' %} · {{ r.kind }}{% endif %}</div>
+              {% if v.insight %}<p class="col-relation-insight"><strong>{{ v.insight }}</strong></p>{% endif %}
+              <p class="col-relation-analysis">{{ v.reason }}</p>
+              {% else %}
+              <div class="col-meta">{{ r.kind }}</div>
+              {% endif %}
+              <a class="col-relation-source" href="{{ column_href(r.post_id) }}"><span>{{ r.title }}</span>{{ icon('chevron', 15) }}</a>
+              <time class="col-meta" datetime="{{ r.published_at }}">{{ r.published_at|kdate }} 발행</time>
+              {% if v %}
+              <details class="col-relation-question">
+                <summary>{{ '이 글에서 출발한 질문' if v.direction == 'outgoing' else '후속 글에서 출발한 질문' }}</summary>
+                <p>{{ v.question }}</p>
+              </details>
+              {% elif r.kind == '근거 비교' %}<p class="col-relation-analysis">{{ r.reason }}</p>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% else %}
+        <h2>함께 읽을 컬럼</h2><p class="col-state">이 글과 연결된 컬럼이 없어요.</p>
+        {% endfor %}
+
+      {% else %}
+        <h2>{{ body_label }}</h2>
+        {% if paragraphs %}{% for p in paragraphs %}<p class="col-article-text">{{ p }}</p>{% endfor %}
+        {% elif c.summary_ko %}<p>{{ c.summary_ko }}</p>
+        {% elif c.preview %}<blockquote>{{ c.preview }}</blockquote>
+        {% elif m.summary %}<p>{{ m.summary }}</p>
+        {% else %}<p class="col-state">지금 공개된 본문과 요약이 없어요.</p>{% endif %}
+      {% endif %}
+    </section>
+
+    <aside class="col-aside" aria-label="컬럼 출처">
+      <details><summary>출처와 이용 정보</summary>
+        <dl>
+          <dt>글쓴이</dt><dd>{{ c.author or '메르' }}</dd>
+          <dt>원문 발행</dt><dd>{{ c.published_at|kstamp }} KST</dd>
+          <dt>출처</dt><dd>{% if c.url %}<a href="{{ c.url|safe_url }}" target="_blank" rel="noopener noreferrer">네이버 블로그 원문</a>{% else %}네이버 블로그{% endif %}</dd>
+          {% if c.license_url %}<dt>원문 이용허락</dt><dd><a href="{{ c.license_url|safe_url }}" target="_blank" rel="noopener noreferrer">CC {{ c.license_url.rstrip('/').split('/licenses/')[-1]|replace('/', ' ')|upper }}</a></dd>{% endif %}
+        </dl>
+      </details>
+    </aside>
+  </div>
+</div>
+{% endblock %}

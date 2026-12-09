@@ -1,0 +1,52 @@
+{% extends "sysapp.html" %}
+{% block title %}걸러낸 것 · life{% endblock %}
+{% block page %}
+<header class="page-head">
+  <h1>걸러낸 것</h1>
+  <p class="sub">나에게 해당하지 않는다고 본 항목과 그 이유예요. 분야별로 접어 뒀어요. 잘못 걸렀다면 프로필을 고쳐 주세요. <a href="/settings">설정으로</a></p>
+</header>
+{% if groups %}
+<p class="note">모두 {{ total }}건</p>
+{% for g in groups %}
+<details class="group">
+  <summary>{{ g.name }} <span class="count">{{ g.rows|length + g.more }}</span></summary>
+  <div class="group-body">
+    {% for r in g.rows %}
+    <article class="list-card">
+      <h2 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h2>
+      <p class="card-why prewrap">{{ r.match.why }}</p>
+      <p class="meta-text">{{ r.match.created_at|kdatetime }}에 판단</p>
+    </article>
+    {% endfor %}
+    {% if g.more %}<p class="note">오래된 {{ g.more }}건은 줄였어요.</p>{% endif %}
+  </div>
+</details>
+{% endfor %}
+{% else %}
+<section class="empty">
+  <h2>걸러낸 항목이 아직 없어요</h2>
+  <p>판정이 끝나면 해당하지 않는 항목이 이유와 함께 여기에 모여요.</p>
+</section>
+{% endif %}
+
+{% if left_out %}
+<section class="section" id="left-out" aria-labelledby="left-out-head">
+  <h2 id="left-out-head">브리핑에서 뺀 것</h2>
+  <p class="hint">해당은 되지만 내용이 아직 확정되지 않았거나 신청 기한이 지난 것이에요. 자료가 바뀌면 다시 판정해서 브리핑으로 돌아와요.</p>
+  {% for g in left_out %}
+  <details class="group">
+    <summary>{{ g.reason }} <span class="count">{{ g.rows|length }}</span></summary>
+    <div class="group-body">
+      {% for r in g.rows %}
+      <article class="list-card">
+        <h3 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h3>
+        {% if r.match.headline %}<p class="card-why">{{ r.match.headline }}</p>{% endif %}
+        {% if r.period %}<p class="meta-text">신청기한: {{ r.period }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

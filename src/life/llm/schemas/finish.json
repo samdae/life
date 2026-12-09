@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "한 줄 제목, 30자 이내."
+    },
+    "summary": {
+      "type": "string",
+      "description": "2~4문장, 해요체."
+    },
+    "highlights": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "나중에 다시 찾아볼 것 3~6줄."
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value_json": {
+            "type": "string",
+            "description": "그 필드 형식에 맞는 JSON 글자."
+          },
+          "quote": {
+            "type": "string",
+            "description": "근거가 된 기록이나 사용자의 말 그대로."
+          }
+        },
+        "required": [
+          "field",
+          "value_json",
+          "quote"
+        ],
+        "additionalProperties": false
+      },
+      "description": "프로젝트가 끝나서 바뀐 프로필 값. 없으면 빈 목록."
+    }
+  },
+  "required": [
+    "title",
+    "summary",
+    "highlights",
+    "values"
+  ],
+  "additionalProperties": false
+}

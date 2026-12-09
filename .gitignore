@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.env
+life.toml
+*.db
+*.db-wal
+*.db-shm
+.claude/settings.local.json
+*.bak
+secrets/
+*.key
+*.pass

@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "제도의 통용 명칭. 짧게." },
+          "aliases": { "type": "array", "items": { "type": "string" }, "description": "문서에 나온 다른 이름." },
+          "kind": { "type": "string", "enum": ["rule", "benefit", "procedure", "deadline", "change"] },
+          "summary": { "type": "string", "description": "두세 문장. 누구에게 무엇이 어떻게 적용되는지." },
+          "audience": { "type": "string", "description": "적용 대상 한 줄." },
+          "status": { "type": "string", "enum": ["시행중", "시행예정", "예고", "종료"] },
+          "confirmed": { "type": "boolean", "description": "정부안·입법예고처럼 확정 전이면 false." },
+          "effective_from": { "type": ["string", "null"], "description": "YYYY-MM-DD 또는 null." },
+          "effective_to": { "type": ["string", "null"], "description": "YYYY-MM-DD 또는 null." },
+          "tax_year": { "type": ["integer", "null"], "description": "문서가 밝힌 귀속연도. 없으면 null." },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": { "type": ["string", "null"], "description": "프로필 필드 사전의 키. 맞는 키가 없으면 null." },
+                "op": {
+                  "type": "string",
+                  "enum": ["eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "contains", "is_true", "is_false", "text"]
+                },
+                "value_json": { "type": ["string", "null"], "description": "JSON 리터럴을 문자열로. 금액은 원 단위 정수." },
+                "text": { "type": "string", "description": "사람이 읽는 조건 설명." },
+                "hard": { "type": "boolean", "description": "문서가 명시한 자격 요건이면 true." },
+                "quote": { "type": ["string", "null"], "description": "원문에서 그대로 베낀 연속된 구절. 없으면 null." }
+              },
+              "required": ["field", "op", "value_json", "text", "hard", "quote"],
+              "additionalProperties": false
+            }
+          },
+          "benefit": {
+            "type": "object",
+            "properties": {
+              "text": { "type": "string", "description": "혜택이나 효과 한 줄. 없으면 빈 문자열." },
+              "rate_text": { "type": ["string", "null"], "description": "공제율·세율 등 비율 표현." },
+              "limit_text": { "type": ["string", "null"], "description": "한도 표현." },
+              "quote": { "type": ["string", "null"] }
+            },
+            "required": ["text", "rate_text", "limit_text", "quote"],
+            "additionalProperties": false
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": { "type": "string", "description": "사용자가 실제로 할 일." },
+                "due": { "type": ["string", "null"], "description": "YYYY-MM-DD 또는 null." },
+                "due_text": { "type": ["string", "null"], "description": "날짜로 못 쓰는 기한의 원문 표현." },
+                "documents": { "type": "array", "items": { "type": "string" }, "description": "준비물." },
+                "quote": { "type": ["string", "null"] }
+              },
+              "required": ["text", "due", "due_text", "documents", "quote"],
+              "additionalProperties": false
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": { "type": "string", "description": "무엇이 어떻게 달라지는지." },
+                "effective_from": { "type": ["string", "null"] },
+                "quote": { "type": ["string", "null"] }
+              },
+              "required": ["text", "effective_from", "quote"],
+              "additionalProperties": false
+            }
+          },
+          "source_note": { "type": ["string", "null"], "description": "문서 안 위치. 쪽 번호나 절 제목." }
+        },
+        "required": [
+          "title", "aliases", "kind", "summary", "audience", "status", "confirmed",
+          "effective_from", "effective_to", "tax_year", "conditions", "benefit",
+          "actions", "changes", "source_note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": { "type": "string", "description": "추출하면서 애매했던 점. 없으면 빈 문자열." }
+  },
+  "required": ["items", "notes"],
+  "additionalProperties": false
+}

@@ -1,0 +1,205 @@
+{
+  "type": "object",
+  "properties": {
+    "reply": {
+      "type": "string",
+      "description": "사용자에게 하는 말. 해요체로 짧게."
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value_json": {
+            "type": "string",
+            "description": "그 필드 형식에 맞는 JSON 글자."
+          },
+          "quote": {
+            "type": "string",
+            "description": "근거가 된 사용자의 말 그대로."
+          }
+        },
+        "required": [
+          "field",
+          "value_json",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question_id": {
+            "type": "integer"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "answer",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ask": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "혜택·세금·제도에 대한 질문을 혼자서도 알아듣게 고친 것. 없으면 null."
+    },
+    "open": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "열 화면 이름이나 app:<앱 번호>. 없으면 null."
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "change",
+              "remove"
+            ],
+            "description": "add는 새 기록, change는 있는 기록 고치기, remove는 지우기."
+          },
+          "app_id": {
+            "type": "integer"
+          },
+          "record_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "change·remove할 기록의 #번호. add면 null."
+          },
+          "collection": {
+            "type": "string",
+            "description": "그 앱의 기록 묶음 키."
+          },
+          "values_json": {
+            "type": "string",
+            "description": "칸 키를 키로 하는 JSON 객체 글자. change는 바뀌는 칸만(비우는 칸은 null), remove는 \"{}\"."
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "app_id",
+          "record_id",
+          "collection",
+          "values_json",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "build": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "app_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "고칠 앱 번호. 새로 만들면 null."
+        },
+        "request": {
+          "type": "string",
+          "description": "무엇을 만들거나 바꿀지."
+        }
+      },
+      "required": [
+        "app_id",
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    "finish": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "마무리할 앱 번호. 없으면 null."
+    },
+    "lookup": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "아래 보이는 기록만으로 답할 수 없는 앱 기록 질문일 때, 모든 기록에서 찾을 조건. 아니면 null.",
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "찾을 앱 번호. 어느 앱인지 모르면 [](모든 앱)."
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "기록에 적혔을 법한 낱말과 비슷한 말. 기간이나 합계만 물으면 []."
+        },
+        "date_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "기간의 시작 YYYY-MM-DD. 없으면 null."
+        },
+        "date_to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "기간의 끝 YYYY-MM-DD. 없으면 null."
+        }
+      },
+      "required": [
+        "app_ids",
+        "words",
+        "date_from",
+        "date_to"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "reply",
+    "values",
+    "answers",
+    "ask",
+    "open",
+    "records",
+    "build",
+    "finish",
+    "lookup"
+  ],
+  "additionalProperties": false
+}

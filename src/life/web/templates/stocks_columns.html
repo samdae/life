@@ -1,0 +1,98 @@
+{% extends "stocks_base.html" %}
+{% from "_stocks.html" import icon %}
+{% block title %}컬럼인사이트 · 주식칼럼 · life{% endblock %}
+{# GANT's column viewer (#/columns, Columns.svelte + ColumnArchive.svelte) in life's theme: the same
+   parts in the same places. #}
+{% block page %}
+{% set basis_label = {'summary': '보관 요약', 'excerpt': '원문 발췌', 'title': '글 제목'} %}
+<div class="col-page">
+  <header class="col-heading">
+    <h1>컬럼인사이트</h1>
+    <nav class="col-switch" aria-label="컬럼인사이트 보기">
+      <a href="/stocks"{% if not archive %} aria-current="page"{% endif %}>데일리</a>
+      <a href="/stocks?view=archive"{% if archive %} aria-current="page"{% endif %}>보관함</a>
+    </nav>
+  </header>
+
+  {% if error %}
+  <p class="error-box" role="alert">{{ error }}</p>
+  {% else %}
+
+  {% if not archive %}
+    {% if daily.posts %}
+    <section class="card col-edition" aria-label="데일리 컬럼">
+      <header class="col-issue">
+        <span>{{ icon('columns', 17) }} {{ '발행 컬럼' if day else '최근 발행' }}</span>
+        <time datetime="{{ daily.day }}">{{ daily.posts[0].published_at|kdate }} · {{ daily.total }}편</time>
+      </header>
+      {% for p in daily.posts %}
+      {% set summary = (p.summary or '')|trim %}
+      <article class="col-article{% if loop.first %} is-lead{% endif %}">
+        <h2><a href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">{{ p.title }}</a></h2>
+        {% if summary and summary != (p.takeaway or '')|trim and summary != (p.watch or '')|trim %}
+        <p class="col-digest"><b>글 요약</b> {{ summary }}</p>
+        {% endif %}
+        {% if p.takeaway %}
+        <div class="col-interp">
+          <div><h3>GANT 해석</h3><p>{{ p.takeaway }}</p></div>
+          {% if p.watch %}<div><h3>다음에 확인할 점</h3><p>{{ p.watch }}</p></div>{% endif %}
+        </div>
+        {% if p.basis in basis_label %}<p class="col-meta">{{ basis_label[p.basis] }}를 바탕으로 작성한 해석</p>{% endif %}
+        {% else %}
+        <p class="col-meta">저장된 코멘트를 기다리고 있어요.</p>
+        {% endif %}
+        <a class="col-read" href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">글 읽기 {{ icon('arrow') }}</a>
+      </article>
+      {% endfor %}
+    </section>
+    {% else %}
+    <p class="col-state">이 날짜에 발행된 컬럼이 없어요. <a href="/stocks">최근 발행일로</a></p>
+    {% endif %}
+  {% endif %}
+
+  <section class="col-archive" aria-label="컬럼 보관함">
+    <header class="col-archive-head">
+      <h2>{% if not archive %}컬럼 보관함{% elif tag %}{{ tag_label or tag }} 컬럼{% elif q %}검색 결과{% else %}전체 컬럼{% endif %}</h2>
+      {% if found %}<span class="col-meta">{{ '{:,}'.format(found.total or 0) }}편</span>{% endif %}
+    </header>
+    {% if tag %}<a class="col-remove-tag" href="/stocks?view=archive{% if q %}&amp;q={{ q|urlencode }}{% endif %}">태그 필터 해제 {{ icon('close', 14) }}</a>{% endif %}
+    <form class="col-search" role="search" method="get" action="/stocks">
+      {{ icon('search', 20) }}
+      <input type="hidden" name="view" value="archive">
+      {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+      <input name="q" value="{{ q }}" type="search" maxlength="160" aria-label="컬럼 검색" autocomplete="off"
+             placeholder="{{ '이 태그의 글에서 검색' if tag else '주제나 종목으로 검색' }}">
+      <button type="submit">검색</button>
+    </form>
+    {% if found and found.posts %}
+    <ul class="card col-entries">
+      {% for p in found.posts %}
+      <li><a href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">
+        <time datetime="{{ p.published_at }}">{{ p.published_at|kdate }}</time>
+        <strong>{{ p.title }}{% if q and p.channels %}<small>{{ p.channels|join(' · ') }}</small>{% endif %}</strong>
+        {{ icon('chevron', 17) }}
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% elif q %}
+    <p class="col-state">‘{{ q }}’에 해당하는 컬럼이 없어요. <a href="/stocks?view=archive{% if tag %}&amp;tag={{ tag|urlencode }}{% endif %}">{{ '이 태그의 모든 컬럼' if tag else '전체 컬럼' }}</a></p>
+    {% elif archive and page > 1 %}
+    <p class="col-state">이 페이지에 컬럼이 없어요. <a href="{{ page_base }}1">첫 페이지</a></p>
+    {% elif tag %}
+    <p class="col-state">이 태그로 분류된 컬럼이 없어요.</p>
+    {% elif archive %}
+    <p class="col-state">공개된 컬럼이 없어요.</p>
+    {% endif %}
+    {% if found and not archive and (found.total or 0) > (found.posts|length) %}
+    <a class="col-archive-link" href="/stocks?view=archive">보관함 전체 열기 {{ icon('arrow') }}</a>
+    {% elif found and archive and pages > 1 %}
+    <nav class="col-pagination" aria-label="보관함 페이지">
+      {% if page > 1 %}<a rel="prev" href="{{ page_base }}{{ page - 1 }}">이전</a>{% endif %}
+      <span>{{ page }} / {{ pages }}</span>
+      {% if page < pages %}<a rel="next" href="{{ page_base }}{{ page + 1 }}">다음</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

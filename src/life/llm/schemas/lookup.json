@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "reply": {
+      "type": "string",
+      "description": "답하기: 사용자에게 하는 답(해요체). 메모하기: \"\"."
+    },
+    "found": {
+      "type": "boolean",
+      "description": "자료에서 질문의 답(메모하기면 관련된 기록)을 찾았는지."
+    },
+    "notes": {
+      "type": "string",
+      "description": "메모하기: 이 부분에서 질문과 관련된 기록(#번호, 앱, 날짜, 금액). 답하기: \"\"."
+    }
+  },
+  "required": [
+    "reply",
+    "found",
+    "notes"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "headline": {"type": "string", "maxLength": 80},
+    "mood": {"type": "string", "enum": ["좋아지는 중", "나빠지는 중", "엇갈림", "조용함"]},
+    "summary": {"type": "string", "maxLength": 700},
+    "points": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "maxLength": 240},
+          "refs": {"type": "array", "maxItems": 4, "items": {"type": "string"}}
+        },
+        "required": ["text", "refs"],
+        "additionalProperties": false
+      }
+    },
+    "columns_view": {"type": "string", "maxLength": 600},
+    "watch": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 160}}
+  },
+  "required": ["headline", "mood", "summary", "points", "columns_view", "watch"],
+  "additionalProperties": false
+}

@@ -1,0 +1,22 @@
+# 이미 쓰고 있는 cloudflared 설정 파일(config.yml)의 ingress 목록에 아래 항목을 추가하는 예시입니다.
+# 이 파일은 예시일 뿐이며 어떤 실제 설정도 읽거나 바꾸지 않습니다.
+#
+# 규칙
+#   - 항목은 맨 마지막 규칙(http_status:404 같은 catch-all) 바로 앞에 넣습니다.
+#   - hostname, <team name>, <application audience tag> 는 본인 값으로 바꿉니다.
+#   - 서비스 주소는 항상 127.0.0.1 입니다. 서버는 이 PC 밖으로 열리지 않습니다.
+
+ingress:
+  # ... 기존 항목들 ...
+
+  - hostname: life.example.com
+    service: http://127.0.0.1:8054
+    originRequest:
+      access:
+        required: true
+        teamName: <team name>
+        audTag:
+          - <application audience tag>
+
+  # ... 맨 마지막 catch-all 규칙은 그대로 둡니다. 예:
+  # - service: http_status:404
