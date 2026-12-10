@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.support.web import has_tag
+
 XLIFE = {"X-Life": "1"}
 
 DAILY = {"day": "2026-12-08", "total": 1, "posts": [
@@ -199,7 +201,6 @@ def test_a_trend_is_deleted_by_its_member_only(client):
     made = client.post("/api/stocks/trends", json={"query": "NVDA"}, headers=XLIFE).json()
     listing = client.get("/stocks/ticker").text
     assert f'data-trend-delete="{made["id"]}"' in listing and "NVDA 지우기" in listing
-    assert 'data-after="/stocks/ticker"' in client.get(made["url"]).text
     family = conn.connect_family()
     try:
         theirs = repo.create(family, 2, "TSLA")
@@ -256,33 +257,19 @@ def test_rows_that_come_and_go_have_a_key(client, gant_up):
     second = client.post("/api/stocks/trends", json={"query": "TSLA"}, headers=XLIFE).json()
     listing = client.get("/stocks/ticker").text
     for trend in (first, second):
-        assert f'data-key="trend-{trend["id"]}" data-trend data-trend-id="{trend["id"]}" data-status="queued"' in listing
+        assert has_tag(listing, "li", data_key=f"trend-{trend['id']}", data_trend=True, data_trend_id=trend["id"],
+                       data_status="queued")
     assert listing.count('data-key="trend-') == 2
     daily = client.get("/stocks").text
     assert 'data-key="daily-224305346386"' in daily and 'data-key="column-224462251924"' in daily
     assert 'data-key="column-224462251924"' in client.get("/stocks?view=archive").text
 
 
-def test_the_ticker_script_follows_the_page_rules():
-    """stocks.js as the shell expects a page script (docs/impl/35-apps-stocks.md 7): two pages with mount,
-    unmount and update, not live (they poll their own trends), and nothing that leaves or reloads the
-    document by itself."""
-    from pathlib import Path
-
-    from life.apps import stocks
-
-    script = (Path(stocks.__file__).parent / "static" / "stocks.js").read_text(encoding="utf-8")
-    assert script.count('Life.page("stocks_ticker", pageOf(') == 1
-    assert script.count('Life.page("stocks_trend", pageOf(') == 1 and script.count("Life.page(") == 2
-    for part in ("live: false", "mount: mount", "unmount: leave", "update: function (main)"):
-        assert script.count(part) == 1, part
-    for banned in ("location.", "fetch(", "DOMContentLoaded", "window.addEventListener", "document.addEventListener",
-                   "document.querySelector", "document.getElementById", "LifeUI", "alert("):
-        assert banned not in script, banned
-    # the page is left or drawn again only once the button is free: after Life.busy, never in its work
-    pieces = script.split("Life.busy(")[1:]
-    assert len(pieces) == 2
-    for piece in pieces:
-        work, after = piece.split(").then(function () {", 1)
-        assert "Life.go(" not in work and "Life.refresh(" not in work
-        assert "Life.go(" in after.split("});", 1)[0]
+def test_the_pages_are_drawn_by_react_with_no_page_script(client, gant_up):
+    """The four pages are ui/*.page.tsx (docs/impl/35-apps-stocks.md 7): no stocks.js, no template."""
+    made = client.post("/api/stocks/trends", json={"query": "NVDA"}, headers=XLIFE).json()
+    for url, name in (("/stocks", "stocks_columns"), ("/stocks/columns/224305346386", "stocks_column"),
+                      ("/stocks/ticker", "stocks_ticker"), (made["url"], "stocks_trend")):
+        page = client.get(url).text
+        assert f'data-page="{name}"' in page and "/static/stocks.js" not in page, url
+        assert 'aria-label="주식칼럼 메뉴"' in page, url

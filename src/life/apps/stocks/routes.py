@@ -17,7 +17,8 @@ from life.apps.stocks import gant, repo, report, symbols, worker
 from life.apps.stocks.app import APP
 from life.core import actions, registry
 from life.core.context import Ctx
-from life.core.web.server import as_dict, error_page, family_db, json_error, me_db, member_of, render
+from life.core.web import server
+from life.core.web.server import as_dict, error_page, family_db, json_error, me_db, member_of
 
 log = logging.getLogger("life.web")
 router = APIRouter()
@@ -25,9 +26,31 @@ router = APIRouter()
 GANT_DOWN = "GANT가 꺼져 있어서 컬럼을 불러오지 못했어요. PC에서 GANT(TradingAgents V4)가 켜져 있는지 확인해 주세요."
 
 
-def _stocks_page(request: Request, name: str, stocks_tab: str, **context: Any) -> Response:
-    return render(request, name, tab="apps", app_mode=True, sys_app=APP, stocks_tab=stocks_tab,
-                  **context)
+TITLES = {"stocks_columns": "컬럼인사이트 · 주식칼럼 · life", "stocks_ticker": "티커 동향 · 주식칼럼 · life"}
+
+
+def _stocks_page(request: Request, name: str, stocks_tab: str, data: dict, *, title: str | None = None,
+                 back: str | None = None) -> Response:
+    """A page of the app (ui/*.page.tsx), drawn in its frame (ui/parts.tsx StocksFrame): the app, the
+    tab that is open, where the back arrow goes."""
+    frame = {"app": {"name": APP.name, "icon": APP.icon, "color": APP.color}, "tab": stocks_tab, "back": back}
+    return server.page(request, name, {**data, "frame": frame}, title=title or TITLES[name], tab="apps",
+                       app_mode=True)
+
+
+def _daily_post(p: dict) -> dict:
+    return {k: p.get(k) for k in ("post_id", "title", "published_at", "summary", "takeaway", "watch", "basis")}
+
+
+def _found_post(p: dict) -> dict:
+    return {k: p.get(k) for k in ("post_id", "title", "published_at", "channels")}
+
+
+def _columns_down(request: Request) -> Response:
+    return _stocks_page(request, "stocks_columns", "columns",
+                        {"q": "", "tag": "", "page": 1, "day": "", "daily": None, "found": None,
+                         "error": GANT_DOWN, "here": "/stocks", "archive": False, "page_base": "/stocks?page=",
+                         "tag_label": "", "pages": 1})
 
 
 @router.get("/stocks")
@@ -55,11 +78,23 @@ def stocks_columns(request: Request, q: str = "", tag: str = "", page: int = 1, 
     query = {k: v for k, v in (("view", "archive"), ("q", q), ("tag", tag)) if v}
     here = ("/stocks?" + urllib.parse.urlencode({**query, **({"page": page} if page > 1 else {})})) if archive \
         else ("/stocks?day=" + day if day else "/stocks")
-    return _stocks_page(request, "stocks_columns.html", "columns", q=q, tag=tag, page=page, day=day,
-                        daily=daily, found=found, error=error, here=here, archive=archive,
-                        page_base="/stocks?" + urllib.parse.urlencode({**query, "page": ""}),
-                        tag_label=tag_info.get("label") if isinstance(tag_info, dict) else tag,
-                        pages=max(1, -(-total // gant.PAGE_SIZE)))
+    return _stocks_page(request, "stocks_columns", "columns", {
+        "q": q, "tag": tag, "page": page, "day": day, "error": error, "archive": archive,
+        "daily": {"day": daily.get("day"), "total": daily.get("total"),
+                  "posts": [_daily_post(p) for p in daily.get("posts") or []]} if daily else None,
+        "found": {"total": total, "posts": [_found_post(p) for p in found.get("posts") or []]} if found else None,
+        "here": here, "here_q": urllib.parse.quote(here, safe="/"),
+        "page_base": "/stocks?" + urllib.parse.urlencode({**query, "page": ""}),
+        "tag_label": tag_info.get("label") if isinstance(tag_info, dict) else tag,
+        "pages": max(1, -(-total // gant.PAGE_SIZE))})
+
+
+def _related(r: dict) -> dict:
+    v = r.get("verification")
+    return {"post_id": r.get("post_id"), "title": r.get("title"), "published_at": r.get("published_at"),
+            "kind": r.get("kind"), "reason": r.get("reason"),
+            "verification": {k: v.get(k) for k in ("kind", "insight", "reason", "direction", "question")}
+            if isinstance(v, dict) and v else None}
 
 
 @router.get("/stocks/columns/{post_id}")
@@ -69,9 +104,7 @@ def stocks_column(post_id: str, request: Request, back: str = "", tab: str = "")
     try:
         detail = gant.column(post_id)
     except gant.GantUnavailable:
-        return _stocks_page(request, "stocks_columns.html", "columns", q="", tag="", page=1, day="", daily=None,
-                            found=None, error=GANT_DOWN, here="/stocks", archive=False, page_base="/stocks?page=",
-                            tag_label="", pages=1)
+        return _columns_down(request)
     if detail is None:
         return error_page(request, 404, "그 컬럼을 찾을 수 없어요.")
     tab = tab if tab in ("body", "related") else "comment"
@@ -84,29 +117,43 @@ def stocks_column(post_id: str, request: Request, back: str = "", tab: str = "")
                   else "원문 발췌" if detail.get("preview") else "에이전트 요약" if summary
                   else "수록 정보")
     from_archive = back.startswith("/stocks?") and any(k in back for k in ("view=archive", "q=", "tag=", "page="))
+    c = {k: detail.get(k) for k in ("post_id", "title", "published_at", "category", "summary_ko", "preview",
+                                     "author", "url", "license_url")}
+    c["tags"] = [{k: t.get(k) for k in ("key", "label", "count")} for t in detail.get("tags") or []
+                 if isinstance(t, dict)]
+    c["series"] = [{"title": s.get("title"),
+                    "entries": [{k: e.get(k) for k in ("post_id", "label", "title", "published_at")}
+                                for e in s.get("entries") or [] if isinstance(e, dict)]}
+                   for s in detail.get("series") or [] if isinstance(s, dict)]
+    c["comment"] = {k: comment.get(k) for k in ("takeaway", "watch", "basis", "generated_at", "summary")} \
+        if detail.get("comment") else None
+    return _stocks_page(request, "stocks_column", "columns", {
+        "c": c, "read_tab": tab, "groups": [{"title": g["title"], "posts": [_related(r) for r in g["posts"]]}
+                                            for g in groups],
+        "back_qs": urllib.parse.urlencode({"back": back}), "body_label": body_label,
+        "back_label": "컬럼 보관함" if from_archive
+        else "티커 동향" if back.startswith("/stocks/ticker") else "컬럼 데일리",
+        "digest": summary if summary and summary not in (str(comment.get("takeaway") or "").strip(),
+                                                         str(comment.get("watch") or "").strip()) else "",
+        "related_count": sum(len(g["posts"]) for g in groups),
+        "consulted": [{"post_id": r.get("post_id"), "title": r.get("title")} for r in related
+                      if r.get("post_id") in consulted_ids],
+        "paragraphs": [p.strip() for p in re.split(r"\n\s*\n", detail.get("text") or "") if p.strip()],
+    }, title=f"{detail.get('title') or ''} · 주식칼럼 · life", back=back)
 
-    def column_href(other_id: str, other_tab: str = "comment") -> str:
-        """A column's page that goes back to the same list (and opens on the same tab)."""
-        return f"/stocks/columns/{other_id}?" + urllib.parse.urlencode(
-            {"back": back, **({"tab": other_tab} if other_tab != "comment" else {})})
 
-    return _stocks_page(request, "stocks_column.html", "columns", c=detail, sys_back=back, read_tab=tab,
-                        here=f"/stocks/columns/{post_id}", groups=groups, body_label=body_label,
-                        back_label="컬럼 보관함" if from_archive
-                        else "티커 동향" if back.startswith("/stocks/ticker") else "컬럼 데일리",
-                        digest=summary if summary and summary not in (str(comment.get("takeaway") or "").strip(),
-                                                                     str(comment.get("watch") or "").strip()) else "",
-                        related_count=sum(len(g["posts"]) for g in groups),
-                        consulted=[r for r in related if r.get("post_id") in consulted_ids],
-                        paragraphs=[p.strip() for p in re.split(r"\n\s*\n", detail.get("text") or "") if p.strip()],
-                        column_href=column_href)
+def _trend_row(t: dict) -> dict:
+    r = t.get("result")
+    return {"id": t["id"], "query": t["query"], "name": t.get("name"), "symbol": t.get("symbol"),
+            "status": t["status"], "created_at": t["created_at"],
+            "result": {"mood": r.get("mood"), "headline": r.get("headline")} if isinstance(r, dict) else None}
 
 
 @router.get("/stocks/ticker")
 def stocks_ticker(request: Request, family=Depends(family_db)):
     """티커: a box for a ticker and the member's earlier trends."""
-    return _stocks_page(request, "stocks_ticker.html", "ticker",
-                        trends=repo.list_for(family, member_of(request)["id"]))
+    return _stocks_page(request, "stocks_ticker", "ticker",
+                        {"trends": [_trend_row(t) for t in repo.list_for(family, member_of(request)["id"])]})
 
 
 @router.get("/stocks/ticker/{trend_id}")
@@ -114,7 +161,10 @@ def stocks_trend(trend_id: int, request: Request, family=Depends(family_db)):
     row = repo.get(family, trend_id)
     if row is None or row["member_id"] != member_of(request)["id"]:
         return error_page(request, 404, stock_actions.NOT_FOUND)
-    return _stocks_page(request, "stocks_trend.html", "ticker", t=row, sys_back="/stocks/ticker")
+    t = {k: row.get(k) for k in ("id", "query", "name", "symbol", "status", "progress", "error", "created_at",
+                                  "result", "sources")}
+    return _stocks_page(request, "stocks_trend", "ticker", {"t": t},
+                        title=f"{row.get('name') or row['query']} 동향 · 주식칼럼 · life", back="/stocks/ticker")
 
 
 # ---- JSON API ----

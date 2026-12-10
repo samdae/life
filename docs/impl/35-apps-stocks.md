@@ -24,9 +24,9 @@ life/apps/stocks/
   summary.py          the model call and its answer, cleaned (3.4)
   worker.py           run (one trend, the steps in order) and the thread that takes the queue (3.5)
   trend.py            the names of the five modules above in one place, and chat_text (section 8)
-  templates/          stocks_base.html, stocks_columns.html, stocks_column.html, stocks_ticker.html,
-                      stocks_trend.html, _stocks.html (the line icons of the column pages)
-  static/stocks.js    the script of the two ticker pages (section 7)
+  ui/                 the four pages in React (section 7): stocks_columns, stocks_column, stocks_ticker,
+                      stocks_trend (.page.tsx), parts.tsx (the frame, the line icons, the mood badge,
+                      deleting a trend)
   prompts/            stock_trend.md, stock_trend.json (3.4)
 ```
 
@@ -279,16 +279,19 @@ Arguments of the wrong type, a missing required one or a name the action does no
 
 ## 5. Pages
 
-`stocks_base.html` is the app's head (back arrow, icon and name, in the app's colour) and its two
-tabs; a page puts its body in `block page`. `routes._stocks_page` draws every page with
-`tab="apps"`, `app_mode=True`, `sys_app=APP` and `stocks_tab`.
+Each page is a React page (`server.page`, chapter 12): the route sends the page's data as JSON and
+`ui/<name>.page.tsx` draws it. `routes._stocks_page(request, name, tab, data, title=, back=)` adds
+`frame` (`{app: {name, icon, color}, tab, back}`) and draws with `tab="apps"`, `app_mode=True`;
+`parts.StocksFrame` draws it: the app's head (back arrow to `back` or `/apps`, icon and name, in the
+app's colour) and its two tabs 컬럼 / 티커, then the page in the sheet. The data carries only what
+the page draws (a column's fields by name, a trend list's mood and headline, not its sources).
 
 The 컬럼 tab is GANT's own column viewer (`apps/web`: `Columns.svelte`, `ColumnArchive.svelte`,
 `ColumnDetail.svelte`, `ColumnSeriesContents.svelte`) with the same parts in the same places and
-life's theme (`col-*` classes, its line icons in `_stocks.html`); the owner asked for that
-(2026-12-09), so a change there is copied here. These two pages have no script.
+life's theme (`col-*` classes, its line icons in `parts.Icon`); the owner asked for that
+(2026-12-09), so a change there is copied here.
 
-- `GET /stocks` (`stocks_columns.html`): the head 컬럼인사이트 with the switch 데일리 / 보관함.
+- `GET /stocks` (`stocks_columns`): the head 컬럼인사이트 with the switch 데일리 / 보관함.
   데일리 (no `q`, `tag`, `view=archive`, `page` > 1): one card with the day (`day=YYYY-MM-DD`,
   else the latest; "최근 발행" or "발행 컬럼", the date and the count), each column with its title,
   글 요약 (when it differs from the takeaway and the watch), GANT 해석 and 다음에 확인할 점 side by
@@ -299,7 +302,7 @@ life's theme (`col-*` classes, its line icons in `_stocks.html`); the owner aske
   searches the tag), rows of date, title (and the matched channels when searching) and a
   chevron, 20 a page with 이전 n / m 다음. `q` is cut to 160 characters; a tag that is not a tag key
   and a day that is not a date are ignored. GANT down: `GANT_DOWN`, said plainly.
-- `GET /stocks/columns/{post_id}?back=&tab=` (`stocks_column.html`): the back link (컬럼
+- `GET /stocks/columns/{post_id}?back=&tab=` (`stocks_column`): the back link (컬럼
   데일리, 컬럼 보관함 or 티커 동향, by `back`), the title, `<date> <time> KST 발행` (a link to the
   day) and the category, the tags (`#label n편`, a link to the tag's list unless it has 1 column),
   each series as a folded 연재 목차 (현재 <label>, 전체 n편 보기), then the tabs:
@@ -311,12 +314,13 @@ life's theme (`col-*` classes, its line icons in `_stocks.html`); the owner aske
   and the folded question 이 글에서 / 후속 글에서 출발한 질문); then 출처와 이용 정보 folded
   (글쓴이, 원문 발행, 네이버 블로그 원문, CC license). `back` must start with `/stocks` and hold
   no `//` (else `/stocks`); it is the head's back link and is passed on to the columns this one
-  links to, with the tab for the series' entries. An unknown id: 404 "그 컬럼을 찾을 수 없어요.";
+  links to, with the tab for the series' entries (the data has it ready as `back_qs`, and the list's
+  `here_q` the same way). An unknown id: 404 "그 컬럼을 찾을 수 없어요.";
   an unknown tab: GANT 해석; GANT down: the columns page with `GANT_DOWN`.
-- `GET /stocks/ticker` (`stocks_ticker.html`, `stocks.js`): the box (40 characters) and the
+- `GET /stocks/ticker` (`stocks_ticker`): the box (40 characters) and the
   member's trends in a card (the last 20, newest first) with the mood badge and the headline (실패
   for one that failed, 정리 중 for one waiting) and 지우기 on each row.
-- `GET /stocks/ticker/{id}` (`stocks_trend.html`, `stocks.js`): while queued or running, the
+- `GET /stocks/ticker/{id}` (`stocks_trend`): while queued or running, the
   progress line; a failed one, its error; then the mood badge, headline, summary, points
   with their references as chips (`#src-S1` jumps to the source), the columns' view, what to
   watch, "투자 권유가 아니에요", the notes, and the sources: columns (to their page here, which goes
@@ -339,64 +343,33 @@ me), key, args)`, so the button, `POST /api/actions/<key>` and the chat's card d
 the same checks. `POST /api/stocks/trends` leaves out a `code` or a `name` that is not text and
 passes a `query` that is not text as "", so the page gets the 400 about the words as it always did.
 
-## 7. The page script: `static/stocks.js`
+## 7. What the pages do: `ui/`
 
-Two pages, each a `Life.page` (ground rules 7; the shell, chapter 12) made of parts:
+The two column pages only show and link (the archive's search box is a `method="get"` form: the
+shell turns it into a link with its fields). The two ticker pages:
 
-```js
-Life.page("stocks_ticker", pageOf([trendForm, trendDelete, trendProgress]));
-Life.page("stocks_trend", pageOf([trendDelete, trendProgress]));
-```
+- **The box** (`stocks_ticker.page.tsx` `TrendForm`, `[data-trend-form]`). Typing (220 ms after the
+  last key) asks `/api/stocks/suggest` and lists the stocks under the box (name, code · market;
+  arrows, Enter, Escape, a tap; a word overtaken by a newer one is not shown); a pick fills the box
+  and is kept until the words change. 동향 찾기 takes the pick, else the exact or first suggestion
+  for the words, and asks with `confirm`: "이 종목이 맞아요?", `<name> (<code> · <market>)` and that it
+  takes about 3 minutes (no suggestion: "이대로 찾을까요?" with the words). 확인 posts `{query, code,
+  name}` (or `{query}`) while the button is busy, and once it is free again opens the trend
+  (`go(made.url)`); 취소 sends nothing. A refusal is shown under the box.
+- **Deleting** (`parts.useTrendDelete`, the buttons `[data-trend-delete]`): `confirm` (danger;
+  "아직 정리 중이라 지우면 정리도 멈춰요." for one still waiting), then the delete API, and once the
+  button is free again `go("/stocks/ticker")` from the trend's own page or `refresh()` in the list.
+  A refusal is shown in `[data-trend-delete-error]`.
+- **Waiting** (`core/web/ui/wait.ts` `useWaiting`): while the page shows a trend that is queued or
+  running, `/api/stocks/trends/<id>` is asked every 2 seconds; the trend's page writes the step into
+  `[data-progress]`, and the page is drawn again (`refresh()`) once a trend has ended.
 
-`pageOf(parts)` gives `{mount(root), unmount(), update(root), live: false}`. `mount` gives each part
-a showing of its own (`showing(root, mounted)`) and runs it; a part finds its elements under `root`
-and adds its listeners and timers through its showing (`on`, `later`, `cancel`, `every`, `stop`,
-`atEnd`), and `unmount` takes all of them away (`end()`), so nothing is kept from one showing to the
-next. A showing's `alive` is false after that, and `mounted.on` says whether the page itself is
-still on screen: an answer that arrives late does nothing.
-
-- **`trendForm`** (the box, `[data-trend-form]`). Typing (220 ms after the last key) asks
-  `/api/stocks/suggest` and lists the stocks under the box (name, code · market; arrows, Enter,
-  Escape, a tap); a pick fills the box and is kept until the words change. 동향 찾기 takes the pick,
-  else the exact or first suggestion for the words, and asks with `Life.confirm`: "이 종목이
-  맞아요?", `<name> (<code> · <market>)` and that it takes about 3 minutes (no suggestion: "이대로
-  찾을까요?" with the words). 확인 posts `{query, code, name}` (or `{query}`) inside `Life.busy`,
-  and once the button is free again opens the trend with `Life.go(made.url)`; 취소 sends nothing.
-  A refusal is shown under the box.
-- **`trendDelete`** (one click listener on `root`, for `[data-trend-delete]`): `Life.confirm`
-  (danger; "아직 정리 중이라 지우면 정리도 멈춰요." for one still waiting), then the delete API inside
-  `Life.busy`, and once the button is free again `Life.go(<data-after>)` on the trend's own page
-  (back to `/stocks/ticker`) or `Life.refresh()` in the list. A refusal is shown in
-  `[data-trend-delete-error]`.
-- **`trendProgress`**: while the page has a trend that is queued or running (`[data-trend]` with
-  `data-status`), asks `/api/stocks/trends/<id>` for each every 3 seconds, one round at a time,
-  writes the step into `[data-progress]`, and calls `Life.refresh()` once for a trend that has ended.
-  A request that fails is skipped; the polling goes on. The trends are looked up under `root` at
-  every round.
-
-**Changed in place.** `Life.refresh()` puts what the server changed into the page without a new
-document (an element that did not change is the same node, a changed one is a new node) and then
-calls `update(root)`. A part may return `{stale(), update()}` for that:
-
-- `trendForm` listens on elements of its own. Its `stale()` is true when the form, its box, its
-  list of suggestions or its error line is no longer the node the showing was made on; that part then
-  ends and starts again on the new nodes (what was typed stays when the box itself is the same node).
-- `trendDelete` has one listener on `root` and looks its elements up at the click: nothing to do.
-- `trendProgress.update()` forgets the trends it saw end once the page no longer shows them waiting,
-  and starts the polling when the page shows a waiting trend it is not polling (one asked for
-  elsewhere). A trend that ended while the page still shows it waiting is not polled again, so a
-  refresh that did not arrive is not asked for in a loop.
-- `update` with another `<main>` than the one mounted is a `mount` on it.
-
-Both pages poll the trends they show, so they are **not live** (`live: false`): the shell does not
-refresh them by itself when the member's data changes. They are drawn again when their own polling
-sees a trend end, and after a delete.
+Both ticker pages poll the trends they show, so they are **not live** (`definePage(..., {live:
+false})`): the shell does not refresh them by itself when the member's data changes.
 
 The rows that come and go have a key for the shell: `data-key="trend-<id>"` on a trend's row
-(`stocks_ticker.html`), `data-key="daily-<post id>"` on a day's column and `data-key="column-<post
-id>"` on an archive row (`stocks_columns.html`).
-
-The script has no `location.`, no `DOMContentLoaded` and no listener on `window` or `document`.
+(`stocks_ticker`), `data-key="daily-<post id>"` on a day's column and `data-key="column-<post id>"`
+on an archive row (`stocks_columns`).
 
 ## 8. The assistant: chat and report
 
@@ -451,9 +424,10 @@ neither this app nor these lines: the usage line is the app's own.
 - `test_stocks_web.py`: the pages (데일리, 보관함, search, tag, pages, one column's tabs, GANT down)
   and the API (a ticker queued and its state read, a suggested stock looked up by its code, a trend
   deleted by its member only, a finished trend's page); the keys of the rows that come and go; and
-  that `stocks.js` is two pages with `mount`, `unmount`, `update` and `live: false` that never
-  leave or reload the document by themselves and move on only after `Life.busy` is over.
-- What the script does in a browser is not run by the suite (there is no browser in it): after
-  changing `stocks.js`, run `node --check` on it and try the ticker pages on a scratch server.
+  that the four pages are drawn by React with no page script. The pages are read as Chromium drew
+  them (`tests/support/web.py` `RenderingClient`).
+- `test_pages_pressed.py`: the ticker pages pressed in Chromium (`client.use`): a suggested stock
+  picked with the arrows, "이 종목이 맞아요?" answered, the trend's page opened; a trend deleted from
+  the list and from its own page.
 - `conftest.py` imports `life.apps.stocks.actions` when the folder is collected, so the two actions
   are registered before any test swaps the registry.
