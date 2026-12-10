@@ -6,8 +6,9 @@ apps only through the registry. docs/impl/00-ground-rules.md.
     tools       what it works with: ui, appkit, toolkit
     core        the ground: config, db, auth, push, llm, profile, registry, actions, events, report, web
 
-What is still wrong is written down in KNOWN with who puts it right. The test fails for a new
-crossing, and also when a KNOWN line no longer happens, so the list only gets shorter.
+A crossing that has to stay for a while is written down in KNOWN with where it ends. The test fails
+for a new crossing, and also when a KNOWN line no longer happens, so the list only gets shorter.
+Today there is none.
 """
 
 from __future__ import annotations
@@ -20,21 +21,11 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 LIFE = SRC / "life"
 LAYERS = {"core": 0, "tools": 1, "apps": 2, "assistant": 3}
 
-# Crossings that exist today: "from -> to" by domain, the reason, and where it ends.
-KNOWN = {
-    # --- assistant reading an app directly (instead of through the registry) ---
-    "assistant.chat -> apps.benefits":
-        "물어보기 reads the benefits' sources and judging. Ends with answer_context and the header counts "
-        "from the report.",
-    "assistant.chat -> apps.stocks":
-        "the chat asks for a ticker's trend. Ends when the trend is an action of the stocks app.",
-}
+# Crossings that exist today: "from -> to" by domain: the reason, and where it ends.
+KNOWN: dict[str, str] = {}
 
 # Templates that take a piece from another domain's folder: "from -> to".
-KNOWN_TEMPLATES = {
-    "assistant.chat -> apps.benefits":
-        "물어보기 (ask.html) is drawn inside the benefits' frame (sysapp.html). Ends when it moves into the chat.",
-}
+KNOWN_TEMPLATES: dict[str, str] = {}
 
 
 def domain_of(module: str) -> str | None:

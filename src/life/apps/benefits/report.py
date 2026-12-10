@@ -17,7 +17,7 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.core import config
 from life.core.profile import view as profile_view
 from life.core.push import briefing_lines
-from life.core.report import AppRef, Coming, Digest, Notice, Report, Tile
+from life.core.report import AppRef, Coming, Digest, Notice, Question, Report, Tile
 
 VERDICT_BADGES = {"해당": ("해당", "ok"), "불확실": ("불확실", "warn"), "정보부족": ("정보 부족", "warn"),
                   "비해당": ("해당 안 됨", "gray")}
@@ -89,7 +89,8 @@ def build(ctx) -> Report:
     wallet = views.wallet_cards(policy, me)
     entries = [e for g in (view or {}).get("groups") or [] if not g.get("folded")
                for c in g["categories"] for e in c["entries"]]
-    questions = len(benefit_repo.list_questions(me, status="open"))
+    asked = benefit_repo.list_questions(me, status="open")
+    questions = len(asked)
     notify = int((briefing or {}).get("notify_count") or 0)
     pending = views.pending_count(policy, me) if profile_view.share_of(me)["enough"] else 0
     flagged = sum(1 for c in wallet if c["flagged"])
@@ -118,4 +119,5 @@ def build(ctx) -> Report:
     return Report(app=AppRef.of(APP), tiles=tiles, coming=_coming(ctx, entries, wallet), notices=notices,
                   count=len(entries), note=(note or "") if view is not None else "", facts=facts,
                   empty=NO_BRIEFING if view is None else NOTHING_TO_CHECK, digest=digest,
-                  badge=questions, badge_label=f"질문 {questions}개" if questions else "")
+                  badge=questions, badge_label=f"질문 {questions}개" if questions else "",
+                  questions=[Question(q["id"], q["text"], q["field_key"] or "", "benefit.answer") for q in asked])

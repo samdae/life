@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from life.assistant.builder import stages
-from life.assistant.chat import attach, judging
+from life.assistant.chat import attach
 from life.assistant.chat import repo as chat_repo
 from life.assistant.suggest import nudge
 from life.core import family as family_repo
@@ -36,13 +36,9 @@ def nudges_among(me, turns: list[dict]) -> tuple[dict[int, list[dict]], list[dic
     return before, after
 
 
-def open_question_count(me) -> int:
-    """How many of the benefits app's questions wait for an answer, for the notice above the talk."""
-    return len(judging.open_questions(me))
-
-
-def view(me) -> dict:
-    """The values chat.html draws the talk from."""
+def view(me, open_questions: int = 0) -> dict:
+    """The values chat.html draws the talk from. `open_questions`: how many of the apps' questions
+    wait for an answer (the notice above the talk)."""
     turns = list(reversed(chat_repo.list_chat_turns(me, limit=CHAT_TURNS_SHOWN)))
     asks, app_names = {}, {}
     for turn in turns:
@@ -67,4 +63,4 @@ def view(me) -> dict:
             "plans_built": {t["plan_turn"] for t in turns if t.get("plan_turn")},
             "stages": {t["id"]: stages.build_stage(t) for t in turns}, "behind": behind,
             "build_steps": stages.BUILD_STEPS, "profile_empty": not profile_repo.get_profile(me),
-            "open_questions": open_question_count(me), "family_size": len(family_repo.list_members(me))}
+            "open_questions": open_questions, "family_size": len(family_repo.list_members(me))}

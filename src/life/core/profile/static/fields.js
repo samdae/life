@@ -1,5 +1,10 @@
 /* Reads the value of one profile input (a [data-field] element) in the shape the server expects.
-   An empty input means "unknown" and is read as null. */
+   An empty input means "unknown" and is read as null.
+
+   window.LifeFields: read(el), show(el, value), init(root). The listeners are on the document, so
+   they work for inputs drawn later; a page that draws inputs calls init(root) in its mount and
+   update (the server already marks the "자녀 없음" input disabled; init puts it right for inputs a
+   script made). */
 (function () {
   "use strict";
 
@@ -77,12 +82,13 @@
     if (typeof value === "number") event.target.value = groupDigits(value);
   });
 
-  function init() {
-    document.querySelectorAll("[data-none-toggle]").forEach(function (toggle) {
-      if (toggle.checked) toggle.closest("[data-field]").querySelector("input[type=text]").disabled = true;
+  function init(root) {
+    (root || document).querySelectorAll("[data-none-toggle]").forEach(function (toggle) {
+      var input = toggle.closest("[data-field]").querySelector("input[type=text]");
+      if (input) input.disabled = toggle.checked;
     });
   }
   init();
 
-  window.LifeFields = { read: read, show: show };
+  window.LifeFields = { read: read, show: show, init: init };
 })();

@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 
 from life.apps.benefits import actions as benefit_actions  # registers the benefit.* actions
-from life.apps.benefits import report, runner, views
+from life.apps.benefits import ask, report, runner, views
 from life.apps.benefits.app import APP
 from life.apps.benefits.pipeline import arrange
 from life.apps.benefits.repo import policy as policy_repo
@@ -151,6 +151,9 @@ def __getattr__(name: str):
 # ---- what the rest of life sees of 정부 혜택 ----
 
 APP.report = report.build
+APP.answer_context = ask.context
+APP.subjects = ask.subjects
+APP.frame = views.frame
 registry.add_app_links(views.app_links)
 registry.add_settings_section("runs", 70, "_settings_runs.html", views.settings_runs)
 registry.add_settings_section("kinds", 90, "_settings_kinds.html", views.settings_kinds)

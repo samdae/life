@@ -3,25 +3,44 @@
 Each domain registers what it offers when life.boot imports it. The assistant (and the shell) then
 ask the registry, never the app's own modules:
 
-    registry.register(registry.App(key="benefits", name="정부 혜택", icon="🏛️", color="teal",
-                                   url="/benefits", report=report.build, answer_context=ask.context))
+    APP = registry.register(registry.App(key="benefits", name="정부 혜택", icon="🏛️", color="teal",
+                                         url="/benefits", pages=[registry.Page("wallet", "/wallet", "내 혜택")]))
+    APP.report = report.build                    # in routes.py, once its modules are there
+    APP.answer_context = ask.context
     registry.add_worker(trend.start_worker)
     registry.on_startup(requeue_stale)
     registry.add_app_links(related_links)        # extra lines in a built app's menu
 
 What an app offers (docs/impl/00-ground-rules.md "등록부"):
 - report(ctx) -> core.report.Report or a list of them: the data the briefing, the home and the pushes draw.
-- answer_context(ctx, question, subject) -> dict | None: what it knows for a question (물어보기).
+- answer_context(ctx, question, subject) -> dict | None: what it knows for a question (물어보기):
+  {"focus": the title of what the question is about (when the subject is its own) or None,
+   "sources": [core.report.Source, ...]}. `subject` is what the question was asked about
+  ({"item_id": n}) or None.
+- subjects(ctx, ids) -> {id: {"title", "url"}}: the things a question can be about, for the ids it knows.
+- frame(page, request, me) -> dict | None: its own frame around one of the assistant's pages (정부 혜택
+  shows 물어보기 under its tabs): {"template": a template with a `page` block, ...what that template reads}.
+- pages: the screens the chat can open for the member (Page).
 - its actions are registered apart, in core.actions (the same functions for the screen and the chat).
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 log = logging.getLogger("life.registry")
+
+
+@dataclass
+class Page:
+    """A screen of an app that the chat can open for the member (the reply's `open`)."""
+
+    key: str          # the name the chat's model picks ("wallet")
+    url: str
+    label: str        # on the button ("내 혜택" 열기)
+    hint: str = ""    # what the screen is, as the model reads it (the label when empty)
 
 
 @dataclass
@@ -37,6 +56,9 @@ class App:
     order: int = 100                                   # the default place among the home's icons
     report: Callable[[Any], Any] | None = None         # (ctx) -> Report | list[Report] | None
     answer_context: Callable[..., Any] | None = None   # (ctx, question, subject) -> dict | None
+    subjects: Callable[..., dict] | None = None        # (ctx, ids) -> {id: {"title", "url"}}
+    frame: Callable[..., Any] | None = None            # (page, request, me) -> dict | None
+    pages: list[Page] = field(default_factory=list)    # the screens the chat can open
 
 
 _apps: dict[str, App] = {}
@@ -87,20 +109,68 @@ def reports(ctx) -> list:
     return out
 
 
+# --- 물어보기: what the apps know for a question ----------------------------------------------------
+
+
 def answer_contexts(ctx, question: str, subject: dict | None = None) -> list[dict]:
-    """What the apps know for a question: [{app, ...}] from each app that has something."""
+    """What the apps know for a question: [{app, focus, sources}] from each app that has something.
+    An app that fails here fails the answer: one given without its sources would mislead."""
     out = []
     for app in apps():
         if app.answer_context is None:
             continue
-        try:
-            got = app.answer_context(ctx, question, subject)
-        except Exception:  # noqa: BLE001
-            log.exception("answer_context of %s failed", app.key)
-            continue
+        got = app.answer_context(ctx, question, subject)
         if got:
             out.append({"app": app.key, **got})
     return out
+
+
+def subjects(ctx, ids) -> dict:
+    """{id: {"title", "url", "app"}} for the ids some app knows as a thing a question can be about."""
+    ids = [i for i in dict.fromkeys(ids) if i is not None]
+    out: dict = {}
+    if not ids:
+        return out
+    for app in apps():
+        if app.subjects is None:
+            continue
+        try:
+            got = app.subjects(ctx, ids) or {}
+        except Exception:  # noqa: BLE001
+            log.exception("subjects of %s failed", app.key)
+            continue
+        for key, value in got.items():
+            out.setdefault(key, {**value, "app": app.key})
+    return out
+
+
+def frame(page: str, request, me) -> dict | None:
+    """The frame an app draws around one of the assistant's pages (the first app that hosts it):
+    {"template": name, ...}, or None when no app does."""
+    for app in apps():
+        if app.frame is None:
+            continue
+        try:
+            got = app.frame(page, request, me)
+        except Exception:  # noqa: BLE001
+            log.exception("frame of %s failed", app.key)
+            continue
+        if got:
+            return got
+    return None
+
+
+def pages() -> list[Page]:
+    """The screens of the apps that the chat can open, in the apps' order. A key taken by an
+    earlier app is left out."""
+    out: dict[str, Page] = {}
+    for app in apps():
+        for page in app.pages:
+            if page.key in out:
+                log.warning("page %s of %s is taken by another app", page.key, app.key)
+                continue
+            out[page.key] = page
+    return list(out.values())
 
 
 # --- a built app's menu ----------------------------------------------------------------------------

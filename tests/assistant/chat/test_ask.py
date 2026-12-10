@@ -1,13 +1,19 @@
+"""물어보기 (life.assistant.chat.ask): a question waits, the worker answers it from what the apps hand
+over (registry.answer_contexts) and checks every quote. What 정부 혜택 hands over is tested in
+tests/apps/benefits/test_ask.py."""
+
 import time
 
 import pytest
 
-from life.assistant.chat import repo as chat_repo
 from life.apps.benefits.repo import member as benefit_repo
-from life.core.profile import repo as profile_repo
+from life.assistant.chat import ask
+from life.assistant.chat import repo as chat_repo
+from life.core import registry
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError
-from life.assistant.chat import ask
+from life.core.profile import repo as profile_repo
+from life.core.report import Source
 
 QUOTE = "월세액의 15%를 세액공제"
 
@@ -17,25 +23,6 @@ def answer(**over):
          "uncertain": False, "missing": [{"field": None, "question": "월세는?"}], "followups": ["더?"]}
     r.update(over)
     return {"ask": r}
-
-
-def test_rank_for_question(policy_conn, put_item, extracted):
-    a = put_item(extracted())
-    put_item(extracted(title="아동수당 지급 제도", summary="아동에게 지급한다"), url="https://x/b")
-    ranked = ask.rank_for_question(policy_conn, "월세 세액공제 받을 수 있나요", limit=5)
-    assert ranked[0]["id"] == a["id"]
-    assert ask.rank_for_question(policy_conn, "월세 세액공제", limit=0) == []
-    assert ask.rank_for_question(policy_conn, "zzzzqqqq", limit=5) == []
-
-
-def test_rank_finds_official_name_for_everyday_word(policy_conn, put_item, extracted):
-    pension = put_item(extracted(title="연금계좌 세액공제", summary="퇴직연금과 연금저축 납입액을 세액공제한다"),
-                       url="https://x/p")
-    put_item(extracted(title="아동수당 지급 제도", summary="아동에게 지급한다"), url="https://x/b")
-    assert "연금계좌" in ask.search_words("IRP 들어야 해?")
-    assert ask.search_words("아동수당 얼마야") == "아동수당 얼마야"
-    ranked = ask.rank_for_question(policy_conn, "IRP 뭐부터 해야 해?", limit=5)
-    assert ranked and ranked[0]["id"] == pension["id"]
 
 
 def test_submit_only_queues(me_conn):
@@ -84,6 +71,53 @@ def test_process_next_no_items(life_home, me_conn):
     ask.process_next(fp)
     assert "없음" in fp.calls[0]["prompt"]
     assert list(fp.calls[0]["files"]) == ["items.json"]
+
+
+def test_the_sources_of_every_app_are_numbered_together_and_a_quote_is_checked_in_its_own(life_home, me_conn,
+                                                                                             monkeypatch):
+    """The chat does not know which app a source is from: any app that offers answer_context is read."""
+    asked: list = []
+
+    def knows(key, text, focus=None, doc=None):
+        def context(ctx, question, subject):
+            asked.append((key, question, subject))
+            return {"focus": focus, "sources": [Source(key=key, row={"key": key, "title": f"{key} 문서"}, text=text[:6],
+                                                       full=text, doc_of=doc)]}
+        return context
+
+    monkeypatch.setattr(registry, "_apps", {})
+    registry.register(registry.App(key="second", name="둘째", icon="·", color="gray", url="/second", order=20,
+                                   answer_context=knows("ledger", "지난달 병원비는 15,000원이었다")))
+    registry.register(registry.App(key="first", name="첫째", icon="·", color="gray", url="/first", order=10,
+                                   answer_context=knows("rent", "월세액의 15%를 세액공제한다", focus="월세 세액공제",
+                                                        doc=lambda quote: ("월세 안내", "https://x/a"))))
+    aid = ask.submit_question("병원비 얼마였지", item_id=7)
+    fp = FakeProvider(answer(citations=[{"file": "sources/1.txt", "quote": "15%를 세액공제"},
+                                        {"file": "sources/2.txt", "quote": "병원비는 15,000원"},
+                                        {"file": "sources/2.txt", "quote": "15%를 세액공제"}]))
+    assert ask.process_next(fp) is True
+    assert asked == [("rent", "병원비 얼마였지", {"item_id": 7}), ("ledger", "병원비 얼마였지", {"item_id": 7})]
+    call = fp.calls[0]
+    assert list(call["files"]) == ["items.json", "sources/1.txt", "sources/2.txt"]
+    assert call["files"]["sources/1.txt"] == "월세액의 1"  # the model reads `text`, the cut one
+    assert "- rent: sources/1.txt\n- ledger: sources/2.txt" in call["prompt"] and "월세 세액공제" in call["prompt"]
+    cites = chat_repo.get_ask(me_conn, aid)["answer"]["citations"]
+    assert [c["verified"] for c in cites] == [True, True, False]  # checked against the whole text of its file
+    assert (cites[0]["doc_title"], cites[0]["doc_url"]) == ("월세 안내", "https://x/a")
+    assert (cites[1]["doc_title"], cites[1]["doc_url"]) == (None, None)  # that source names no document
+
+
+def test_an_app_that_cannot_hand_over_its_sources_fails_the_answer(life_home, me_conn, monkeypatch):
+    def broken(ctx, question, subject):
+        raise RuntimeError("no documents today")
+
+    monkeypatch.setitem(registry._apps, "broken", registry.App(key="broken", name="고장", icon="·", color="gray",
+                                                               url="/broken", answer_context=broken))
+    aid = ask.submit_question("질문")
+    fp = FakeProvider(answer())
+    assert ask.process_next(fp) is True
+    row = chat_repo.get_ask(me_conn, aid)
+    assert row["status"] == "error" and "답변을 만들지 못했습니다" in row["error"] and fp.calls == []
 
 
 def test_process_next_error_message(life_home, me_conn):

@@ -15,7 +15,8 @@ from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutput
 from life.apps.benefits.pipeline import catalog, catalog_screen, triage
 from life.apps.benefits.pipeline.catalog_household import Household
 from life.core.evidence import evidence_windows, quote_in_text
-from life.apps.benefits.pipeline.point import profile_json_text, unknown_fields_text
+from life.apps.benefits.pipeline.point import unknown_fields_text
+from life.core.profile.text import profile_json_text
 from life.core.profile import fields
 from life.core.profile.eval import deps_unchanged, evaluate_conditions, snapshot_deps
 

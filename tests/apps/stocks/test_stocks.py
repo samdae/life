@@ -274,7 +274,9 @@ def test_clean_result_keeps_only_known_references():
 
 
 def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns):
+    from life.core.context import Ctx
     from life.core.llm.fake import FakeProvider
+    from life.apps.stocks import report as stocks_report
     from life.apps.stocks import repo, trend, worker
 
     tid = repo.create(family, 1, "NVDA")
@@ -297,6 +299,10 @@ def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns)
     assert provider.calls[0]["task"] == "stock_trend"
     assert "실적 기대와 반도체 약세가 엇갈려요" in trend.chat_text(family, 1)
     assert trend.chat_text(family, 2) == "(없음)"
+    # what the app reports to the assistant: these lines for the chat, nothing for the briefing to draw
+    told = stocks_report.build(Ctx(me=family, member_id=1))
+    assert told.app.key == "stocks" and told.context == trend.chat_text(family, 1) and not told.shows()
+    assert stocks_report.build(Ctx(me=family, member_id=2)).context == "(없음)"
 
 
 def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, monkeypatch):

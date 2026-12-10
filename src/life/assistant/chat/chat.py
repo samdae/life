@@ -25,7 +25,7 @@ The work is in the modules beside this one, one job each:
     apply.py     applying what the member ticked (apply_turn), dropping a proposed app
     worker.py    the threads that answer waiting turns, 멈추기, the push when a build is done
     page.py      what the chat page shows
-    judging.py   the benefits app's open questions (the one crossing into an app)
+    waiting.py   the questions the apps wait to hear (from their reports; answered by their actions)
     lookup.py, attach.py, ask.py, repo.py
 
 This module only gathers their names, so `from life.assistant.chat import chat` keeps working for
@@ -39,7 +39,7 @@ from life.assistant.builder.stages import (BUILD_STAGES, BUILD_STEPS, PROGRESS_C
                                            PROGRESS_FIX, PROGRESS_PLAN, PROGRESS_SCREEN, build_stage, elapsed_text)
 from life.assistant.chat.apply import ChatStateError, apply_turn, discard_build  # noqa: F401
 from life.assistant.chat.clean import MAX_ANSWER_CHARS, MAX_RECORDS, RECORD_ACTIONS  # noqa: F401
-from life.assistant.chat.material import PRIORITY_FIELDS, TARGET_HINTS, TARGETS, past_apps_text  # noqa: F401
+from life.assistant.chat.material import PRIORITY_FIELDS, past_apps_text  # noqa: F401
 from life.assistant.chat.turn import LOOKUP_FAILED, MAX_MESSAGE_CHARS, PROGRESS_FINISH  # noqa: F401
 from life.assistant.chat.turn import build_from_plan, reply_to, submit_message  # noqa: F401
 from life.assistant.chat.turn import empty_reply as _empty_reply  # noqa: F401

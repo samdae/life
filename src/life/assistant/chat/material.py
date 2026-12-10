@@ -1,16 +1,18 @@
 """What the chat's prompt is made of, besides the profile and the active apps: what life still wants
-to know, the apps that are over, the member's ticker trends, the screens it can open and the talk
+to know, the apps that are over, what an app tells of itself, the screens it can open and the talk
 so far. docs/impl/41-assistant-chat.md
+
+What comes from an app comes through the registry: its open questions and its own lines are in its
+report (life.core.report), its screens are its registry.Page list.
 """
 
 from __future__ import annotations
 
 import logging
 
-from life.assistant.chat import attach, judging
+from life.assistant.chat import attach
 from life.assistant.chat import repo as chat_repo
-from life.core import config
-from life.core.db import conn as db_conn
+from life.core import config, registry
 from life.core.profile import fields
 from life.tools.appkit import project
 from life.tools.appkit import repo as app_repo
@@ -21,26 +23,22 @@ log = logging.getLogger("life.pipeline")
 PRIORITY_FIELDS = ("birth_year", "region_sido", "region_sigungu", "marital_status", "household_size",
                    "children_birth_years", "expecting_child", "employment_types", "housing_type",
                    "houses_owned", "income_band", "householder", "special_status", "disabled_self", "gender")
-TARGETS = {"briefing": ("/briefing", "브리핑"), "benefits": ("/benefits", "정부 혜택"),
-           "wallet": ("/wallet", "내 혜택"), "questions": ("/questions", "질문"), "ask": ("/ask", "물어보기"),
-           "filtered": ("/filtered", "걸러낸 것"), "profile": ("/profile", "내 정보"), "apps": ("/apps", "홈"),
-           "settings": ("/settings", "설정"), "stocks": ("/stocks", "주식칼럼"),
-           "stocks_ticker": ("/stocks/ticker", "티커 동향")}
-TARGET_HINTS = {"briefing": "모든 앱을 모아 보는 오늘 브리핑", "benefits": "정부 혜택 앱 (혜택 목록)",
-                "wallet": "정부 혜택 앱 · 쓰는 중인 혜택", "questions": "정부 혜택 앱 · 답을 기다리는 질문",
-                "ask": "정부 혜택 앱 · 원문에 물어보기", "filtered": "정부 혜택 앱 · 걸러낸 것",
-                "profile": "내 정보 (프로필)", "apps": "앱 서랍", "settings": "설정",
-                "stocks": "주식칼럼 앱 · 메르 컬럼과 GANT 해석 (찾기·태그)",
-                "stocks_ticker": "주식칼럼 앱 · 티커를 넣으면 SNS·뉴스·컬럼을 모아 동향을 정리"}
+# The assistant's own screens the chat can open; the apps bring theirs (registry.pages()).
+OWN_PAGES = [registry.Page("briefing", "/briefing", "브리핑", "모든 앱을 모아 보는 오늘 브리핑"),
+             registry.Page("ask", "/ask", "물어보기", "정부 혜택 앱 · 원문에 물어보기"),
+             registry.Page("profile", "/profile", "내 정보", "내 정보 (프로필)"),
+             registry.Page("apps", "/apps", "홈", "앱 서랍"),
+             registry.Page("settings", "/settings", "설정")]
+NO_CONTEXT = "(없음)"
 
 assert all(k in fields.FIELD_BY_KEY and not fields.FIELD_BY_KEY[k].derived for k in PRIORITY_FIELDS)
 
 
-def wanted(me_conn, profile: dict) -> str:
-    """What life still wants to know: the open questions (oldest first), then the profile fields
-    that matter most and are empty."""
+def wanted(questions: list[dict], profile: dict) -> str:
+    """What life still wants to know: the apps' open questions (waiting.py; oldest first), then the
+    profile fields that matter most and are empty."""
     lines = []
-    for q in reversed(judging.open_questions(me_conn)):  # oldest first
+    for q in reversed(questions):  # oldest first
         field = f" (필드 {q['field_key']})" if q["field_key"] else ""
         lines.append(f"- [질문 {q['id']}]{field} {q['text']}")
     for key in PRIORITY_FIELDS:
@@ -75,21 +73,19 @@ def past_apps_text(me_conn, apps: list[dict], talk: str) -> str:
     return "\n".join(blocks) if blocks else "없음"
 
 
-def stocks_text(me_conn) -> str:
-    """The member's last ticker trends (주식칼럼). stock_trends is in me.db, which a member's
-    connection has attached: the unqualified name finds it there. ("assistant.chat -> apps.stocks"
-    in KNOWN, tests/test_layers.py: the one place the chat reads the stocks app.)"""
-    from life.apps.stocks import trend
+def app_context(reports: list, key: str) -> str:
+    """What the app `key` tells the chat of itself (Report.context: 주식칼럼's last ticker trends), for
+    the part of the prompt that is about that app. The chat works without it."""
+    return next((r.context for r in reports if r.app.key == key and r.context), NO_CONTEXT)
 
-    try:
-        return trend.chat_text(me_conn, getattr(me_conn, "member_id", None) or db_conn.OWNER_ID)
-    except Exception as exc:  # noqa: BLE001 - the chat works without it
-        log.info("chat: stock trends left out: %s", exc)
-        return "(없음)"
+
+def targets() -> dict[str, tuple[str, str]]:
+    """{name: (url, label)} of the screens the chat can open: the assistant's own, then the apps'."""
+    return {p.key: (p.url, p.label) for p in [*OWN_PAGES, *registry.pages()]}
 
 
 def targets_text() -> str:
-    return "\n".join(f"- {name}: {TARGET_HINTS.get(name, label)}" for name, (_, label) in TARGETS.items())
+    return "\n".join(f"- {p.key}: {p.hint or p.label}" for p in [*OWN_PAGES, *registry.pages()])
 
 
 def history(turns: list[dict]) -> str:

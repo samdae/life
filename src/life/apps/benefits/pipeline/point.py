@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
@@ -12,6 +11,7 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMProvider, load_schema,
                                render_prompt)
 from life.core.profile import fields
+from life.core.profile.text import profile_json_text
 
 log = logging.getLogger("life.pipeline")
 
@@ -19,11 +19,6 @@ log = logging.getLogger("life.pipeline")
 def unknown_fields_text(profile: dict[str, Any]) -> str:
     lines = [f"- {key}: {fields.FIELD_BY_KEY[key].label}" for key in fields.unknown_keys(profile)]
     return "\n".join(lines) if lines else "없음"
-
-
-def profile_json_text(profile: dict[str, Any]) -> str:
-    return json.dumps(fields.profile_for_llm(profile, as_of=config.today_local()),
-                      ensure_ascii=False)
 
 
 def _format_value(value: Any) -> str:

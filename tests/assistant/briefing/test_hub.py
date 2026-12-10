@@ -70,6 +70,16 @@ def test_an_app_without_rows_says_so_and_one_without_a_report_has_no_part(client
     assert 'data-app-key="quiet"' in home and 'data-app-key="demo"' in home  # both are apps of the home
 
 
+def test_an_app_that_only_tells_the_chat_has_no_part_either(client, monkeypatch):
+    """A report may carry only what the chat should know (주식칼럼's last trends): nothing to draw."""
+    demo_app(monkeypatch, lambda ctx: Report(app=AppRef(key="demo", name="데모", url="/demo"),
+                                             context="- 2026-12-09 엔비디아: 엇갈려요"))
+    page = client.get("/briefing").text
+    assert 'id="demo"' not in page and "엔비디아" not in page and 'id="stocks"' not in page
+    home = client.get("/apps").text
+    assert 'data-app-key="demo"' in home and "엔비디아" not in home
+
+
 def test_the_home_shows_an_apps_headline_number_and_the_number_on_its_icon(client, monkeypatch):
     demo_app(monkeypatch, demo_report([]))
     page = client.get("/apps").text

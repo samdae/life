@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 
 from life.assistant.builder import make, plan
-from life.assistant.chat import attach, cards, clean, lookup, material
+from life.assistant.chat import attach, cards, clean, lookup, material, waiting
 from life.assistant.chat import repo as chat_repo
-from life.core import config
+from life.core import config, registry
 from life.core.context import Ctx
 from life.core.db import conn as db_conn
 from life.core.llm import cancel
@@ -124,12 +124,14 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider, strict: bool) -> dict:
     photos = bool(images)
     # the documents' text counts as the member's words: a quote from a sent bill is checked
     said = "\n".join([t["message"] for t in earlier] + [turn["message"], attach.words_of(files)])
+    reports = registry.reports(ctx)  # what the apps tell: their open questions, their own lines
+    questions = waiting.of_reports(reports)
     prompt = render_prompt(
         "chat", today=config.today_local().isoformat(), dictionary=dictionary_text(),
-        profile_lines=profile_lines(profile), wanted=material.wanted(me_conn, profile),
+        profile_lines=profile_lines(profile), wanted=material.wanted(questions, profile),
         apps=apps_text(active, records),
         past_apps=material.past_apps_text(me_conn, app_repo.list_apps(me_conn, status="archived", deleted=None), said),
-        stocks=material.stocks_text(me_conn), targets=material.targets_text(),
+        stocks=material.app_context(reports, "stocks"), targets=material.targets_text(),
         actions=cards.catalog_text(ctx), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}
@@ -205,8 +207,8 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider, strict: bool) -> dict:
     values.update({v["field"]: v for v in (finish or {}).pop("values", None) or []})
     action_cards, action_errors = cards.from_picks(ctx, data.get("actions") or [])
     return {"reply": reply, "values": list(values.values()),
-            "answers": clean.answers(data, me_conn, said, photos), "ask_id": ask_id,
-            "open": clean.open_target(data.get("open"), material.TARGETS, apps),
+            "answers": clean.answers(data, questions, said, photos), "ask_id": ask_id,
+            "open": clean.open_target(data.get("open"), material.targets(), apps),
             "records": clean.records(data, apps, said, me_conn, photos),
             "build": build, "build_error": build_error, "build_questions": build_questions,
             "build_plan": build_plan,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from life.assistant.chat import cards, judging
+from life.assistant.chat import cards, waiting
 from life.assistant.chat import repo as chat_repo
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
@@ -157,9 +157,12 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
     values = _apply_values(me_conn, reply, set(field_keys))
 
     answered = []
-    for a in reply.get("answers") or []:
-        if a["question_id"] in chosen_questions and judging.answer(me_conn, a["question_id"], a["answer"]):
-            answered.append(a["question_id"])
+    ticked = [a for a in reply.get("answers") or [] if a["question_id"] in chosen_questions]
+    if ticked:
+        with cards.ctx_of(me_conn, turn.get("member_id")) as ctx:
+            open_now = waiting.open_questions(ctx)
+            answered = [a["question_id"] for a in ticked
+                        if waiting.answer(ctx, a["question_id"], a["answer"], open_now)]
 
     recorded, changed, removed = _apply_records(me_conn, reply, set(record_indexes))
 

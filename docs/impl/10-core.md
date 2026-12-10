@@ -566,10 +566,16 @@ that takes a `Ctx` never opens the member's connection itself.
 
 ```python
 @dataclass
-class App: key, name, icon, color, url, order=100, report=None, answer_context=None
+class Page: key, url, label, hint=""      # a screen of an app the chat can open
+@dataclass
+class App: key, name, icon, color, url, order=100, report=None, answer_context=None, subjects=None,
+           frame=None, pages=[]
 def register(app) -> App; apps() -> list[App]; get(key) -> App | None     # the built-in apps
 def add_report_provider(fn); reports(ctx) -> list[Report]                 # chapter 40
-def answer_contexts(ctx, question, subject=None) -> list[dict]            # what the apps know for a question
+def answer_contexts(ctx, question, subject=None) -> list[dict]            # [{app, focus, sources}]: 물어보기
+def subjects(ctx, ids) -> dict            # {id: {title, url, app}}: what a question can be about
+def frame(page, request, me) -> dict | None    # the first app that draws its frame around that page
+def pages() -> list[Page]                 # every app's screens, in the apps' order
 def add_app_links(fn); app_links(ctx, app_row) -> list[dict]              # lines another domain adds to a built app's menu
 def add_settings_section(key, order, template, context=None, script=None); settings_sections()   # chapter 46
 def add_worker(start, name=None); start_workers()                         # a domain's background thread
@@ -578,6 +584,15 @@ def on_startup(fn); run_startup()                                         # put 
 
 A domain registers in its `routes.py`, at import (`life.boot.load()` imports them all). The
 assistant reaches an app only through here.
+
+- `reports` leaves out an app whose report fails (logged); so do `subjects` and `frame`.
+  `answer_contexts` does not: a question answered without its sources would mislead, so the
+  failure is the answer's.
+- `subjects` asks each app once for the ids (each id once, `None` dropped); the first app that
+  knows an id names it. `pages` leaves out a key an earlier app has (logged).
+- `frame`: an app may show one of the assistant's pages under its own tabs. It returns the
+  template that page extends (with a block `page`) and the values that template reads, or `None`
+  for a page it does not host.
 
 ### `actions.py`: what can be done
 
@@ -607,9 +622,20 @@ def catalog(ctx=None) -> list[dict]          # what the chat's model reads
 ### `report.py`: what an app tells the assistant
 
 `Report(app, tiles, coming, notices, count, note, facts, summary, empty, progress, next, digest,
-weekly, ideas, context, badge, badge_label, extra)` with `AppRef`, `Tile`, `Coming`, `Notice`
-(`style`: `row`, `callout`, `note`, `banner`), `Progress`, `Digest`, `Idea`; `top_notices()`,
-`styled(style)`. What each field becomes on the screen and in a push: chapter 40.
+weekly, ideas, context, questions, badge, badge_label, extra)` with `AppRef`, `Tile`, `Coming`,
+`Notice` (`style`: `row`, `callout`, `note`, `banner`), `Progress`, `Digest`, `Idea`, `Question`;
+`top_notices()`, `styled(style)`, `shows()`. What each field becomes on the screen and in a push:
+chapter 40.
+
+- `context`: a few lines for the chat on what the app holds for the member now. `questions`:
+  `Question(id, text, field_key="", action="")`, what the app waits to hear; the chat answers one
+  with `actions.run(ctx, action, {"question_id": id, "answer": {"value": words}})` (chapter 41).
+- `shows()`: whether the home and the briefing have anything of it to draw. A report with only
+  `context` or `questions` is for the chat alone.
+- `Source(key, row, text, full="", doc_of=None)`: a text an app hands over for a question
+  (`App.answer_context`). The model reads `text` as a file and `row` as its line of `items.json`;
+  a quote stands only when it is in `full` (`text` when empty); `doc_of(quote)` gives the title
+  and address of the document it is from.
 
 ### `events.py`: something happened
 

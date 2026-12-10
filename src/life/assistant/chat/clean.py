@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from life.assistant.chat import judging
 from life.core.profile.text import parse_json, quote_source
 from life.tools.appkit import project
 from life.tools.appkit import repo as app_repo
@@ -24,9 +23,10 @@ MAX_RECORDS = 30  # a pasted schedule or estimate can hold many
 RECORD_ACTIONS = ("add", "change", "remove")
 
 
-def answers(data: dict, me_conn, said: str, photos: bool = False) -> list[dict]:
-    """Answers to the open questions that are not a profile field, one per question (the last wins)."""
-    open_free = {q["id"]: q for q in judging.open_questions(me_conn) if not q["field_key"]}
+def answers(data: dict, questions: list[dict], said: str, photos: bool = False) -> list[dict]:
+    """Answers to the open questions (waiting.py) that are not a profile field, one per question (the
+    last wins)."""
+    open_free = {q["id"]: q for q in questions if not q["field_key"]}
     out: dict[int, dict] = {}
     for a in data.get("answers") or []:
         q = open_free.get(a.get("question_id"))

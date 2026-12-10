@@ -13,14 +13,14 @@ from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
-from life.apps.benefits import views as benefit_views
 from life.assistant.briefing import hub
 from life.assistant.builder import plan as build_plan
 from life.assistant.builder import stages
-from life.assistant.chat import apply, ask, attach, page, worker
+from life.assistant.chat import apply, ask, attach, page, waiting, worker
 from life.assistant.chat import turn as chat_turn
 from life.assistant.chat import repo as chat_repo
 from life.core import registry
+from life.core.context import Ctx
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
 from life.tools.appkit import runner as app_runner
@@ -43,8 +43,9 @@ def _submit_chat(message: str, member_id: int, skip_wait: bool = False) -> int:
 
 @router.get("/chat")
 def chat_home(request: Request, say: str | None = None, policy=Depends(policy_db), me=Depends(me_db)):
-    return render(request, "chat.html", tab="chat", **page.view(me), counts=hub.build(policy, me)["counts"],
-                  say=(say or "")[:200])
+    seen = hub.gather(Ctx.of(request, me, policy))
+    return render(request, "chat.html", tab="chat", counts=seen["counts"], say=(say or "")[:200],
+                  **page.view(me, open_questions=len(waiting.of_reports(seen["all_reports"]))))
 
 
 # ---- a proposed app: 만들기, its preview ----
@@ -95,12 +96,17 @@ def chat_frame(turn_id: int, request: Request, me=Depends(me_db)):
 def ask_page(request: Request, item: int | None = None, policy=Depends(policy_db),
              me=Depends(me_db)):
     asks = chat_repo.list_asks(me, limit=30)
-    return benefit_views.sys_page(request, "ask.html", me, "ask", asks=asks, titles=ask.item_titles(policy, asks),
-                                  focus=ask.item_of(policy, item))
+    about = ask.subjects(Ctx.of(request, me, policy), [item, *(a["item_id"] for a in asks)])
+    # an app may show the page under its own tabs (정부 혜택); else it stands by itself
+    frame = dict(registry.frame("ask", request, me) or {"template": "ask_plain.html", "tab": "chat"})
+    template = frame.pop("template")
+    return render(request, "ask.html", frame=template, **frame, asks=asks, subjects=about,
+                  focus={"id": item, **about[item]} if item in about else None)
 
 
 @router.post("/api/ask")
-def ask_create(request: Request, payload: Any = Body(default=None), policy=Depends(policy_db)):
+def ask_create(request: Request, payload: Any = Body(default=None), policy=Depends(policy_db),
+               me=Depends(me_db)):
     data = as_dict(payload)
     if data is None:
         return bad_request()
@@ -114,7 +120,7 @@ def ask_create(request: Request, payload: Any = Body(default=None), policy=Depen
     if item_id is not None:
         if isinstance(item_id, bool) or not isinstance(item_id, int):
             return bad_request()
-        if ask.item_of(policy, item_id) is None:
+        if item_id not in ask.subjects(Ctx.of(request, me, policy), [item_id]):
             return json_error(404, "그 항목을 찾을 수 없어요.")
     try:
         ask_id = _submit_question(question, item_id, member_of(request)["id"])

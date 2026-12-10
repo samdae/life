@@ -24,7 +24,8 @@ def field_view(f: fields.Field, value: Any) -> dict:
     return {
         "key": f.key, "label": f.label, "type": f.type, "options": list(f.options),
         "help": f.help, "unit": f.unit, "value": value, "display": display,
-        "initial_json": json.dumps(value, ensure_ascii=False),
+        # as the page's script writes the value it reads (JSON.stringify), so an untouched input compares equal
+        "initial_json": json.dumps(value, ensure_ascii=False, separators=(",", ":")),
         "bool_choice": "" if value is None else ("true" if value else "false"),
         "none_checked": f.type == "yearlist" and value == [],
         "children_toggle": f.key == "children_birth_years",

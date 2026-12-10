@@ -330,16 +330,32 @@ def latest_briefing(me) -> tuple[dict | None, str | None]:
     return briefing, note
 
 
+FRAME = "sysapp.html"
+HOSTED = {"ask": "ask"}  # the assistant's pages that stand under this app's tabs: page -> the tab
+
+
+def _frame_values(me, sys_tab: str | None) -> dict:
+    """What sysapp.html reads: app mode, the app, the tab that is open, its numbers on top."""
+    latest = benefit_repo.get_briefing(me)
+    using = sum(1 for s in benefit_repo.get_item_states(me).values() if s["state"] == "using")
+    return {"tab": "apps", "app_mode": True, "sys_app": APP, "sys_tab": sys_tab,
+            "sys_questions": len(benefit_repo.list_questions(me, status="open")),
+            "sys_counts": {"benefits": int((latest or {}).get("notify_count") or 0), "using": using},
+            "share": profile_view.share_of(me)}
+
+
 def sys_page(request: Request, name: str, me, sys_tab: str | None, **context: Any) -> Response:
     """A page of the 정부 혜택 app: app mode, its numbers on top and its pages in a sheet
     under its own tabs (sysapp.html)."""
-    latest = benefit_repo.get_briefing(me)
-    using = sum(1 for s in benefit_repo.get_item_states(me).values() if s["state"] == "using")
-    context.setdefault("share", profile_view.share_of(me))
-    return render(request, name, tab="apps", app_mode=True, sys_app=APP, sys_tab=sys_tab,
-                  sys_questions=len(benefit_repo.list_questions(me, status="open")),
-                  sys_counts={"benefits": int((latest or {}).get("notify_count") or 0), "using": using},
-                  **context)
+    return render(request, name, **{**_frame_values(me, sys_tab), **context})
+
+
+def frame(page: str, request: Request, me) -> dict | None:
+    """APP.frame: the app's own frame around one of the assistant's pages (물어보기 is one of its
+    tabs): the template to extend (its body goes in block page) and what that template reads."""
+    if page not in HOSTED:
+        return None
+    return {"template": FRAME, **_frame_values(me, HOSTED[page])}
 
 
 # ---- what the rest of life shows of 정부 혜택 (registered in routes.py) ----

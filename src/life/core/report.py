@@ -110,6 +110,31 @@ class Idea:
 
 
 @dataclass
+class Question:
+    """Something an app waits to hear from the member. The chat reads them, and when the member's own
+    words answer one it offers to answer it: actions.run(ctx, action, {"question_id": id,
+    "answer": {"value": words}})."""
+
+    id: int
+    text: str
+    field_key: str = ""       # the profile field it asks for (filling the profile answers it); "" = in words
+    action: str = ""          # the action that answers it
+
+
+@dataclass
+class Source:
+    """A text an app hands over for a question (물어보기: registry.App.answer_context). The model
+    reads `text` as a file and may quote it; a quote stands only when it is in `full`."""
+
+    key: str                  # the app's own name for what the text is about (an item's key)
+    row: dict                 # what the app knows of it, as the model reads it (a row of items.json)
+    text: str                 # what the model reads (cut to fit)
+    full: str = ""            # the whole text a quote is checked against (`text` when empty)
+    doc_of: Callable[[str], tuple[str | None, str | None]] | None = None
+    # (quote) -> the title and address of the document it is from
+
+
+@dataclass
 class Report:
     app: AppRef
     tiles: list[Tile] = field(default_factory=list)     # the first is the app's headline number
@@ -126,9 +151,16 @@ class Report:
     weekly: str = ""          # its line of the weekly push; nothing to say when empty
     ideas: list[Idea] = field(default_factory=list)
     context: str = ""         # a few lines for the chat: what this app holds for the member right now
+    questions: list[Question] = field(default_factory=list)   # what it waits to hear, newest first
     badge: int = 0            # the number on the app's icon at home
     badge_label: str = ""     # what the number means, for screen readers ("질문 2개")
     extra: dict = field(default_factory=dict)   # what one template needs beyond this (kept small, named in the chapter doc)
+
+    def shows(self) -> bool:
+        """Whether the home and the briefing have anything of it to draw (an app may report only what
+        the chat should know)."""
+        return bool(self.tiles or self.coming or self.notices or self.note or self.facts or self.summary
+                    or self.progress or self.next or self.empty)
 
     def top_notices(self, level: int = 1) -> list[Notice]:
         return [n for n in self.notices if n.level <= level]

@@ -7,6 +7,7 @@ import json
 import logging
 from typing import Any
 
+from life.core import config
 from life.core.evidence import quote_in_text
 from life.core.profile import fields
 
@@ -24,6 +25,12 @@ def display_value(field: fields.Field, value: Any) -> str:
     if field.type == "money" and isinstance(value, int):
         return f"{value:,}원"
     return f"{value}{field.unit}" if field.unit and isinstance(value, int) else str(value)
+
+
+def profile_json_text(profile: dict[str, Any]) -> str:
+    """The profile as a model reads it for a judgement or an answer: JSON, with what today's date
+    makes of it (ages) worked out."""
+    return json.dumps(fields.profile_for_llm(profile, as_of=config.today_local()), ensure_ascii=False)
 
 
 def dictionary_text() -> str:

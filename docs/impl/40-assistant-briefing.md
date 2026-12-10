@@ -37,8 +37,12 @@ take the briefing down (`tests/assistant/briefing/test_hub.py`).
 | `digest: Digest(head, lines, sent)` | the app's own part of the morning push; `sent()` is called once the push went |
 | `weekly` | the app's line of the weekly push |
 
+| `context`, `questions` | nothing here: the chat reads them (chapter 41) |
+
 An app counts its days from `ctx.today`. 정부 혜택: `life/apps/benefits/report.py` (chapter 30); the
-apps a member made: `life/tools/appkit/report.py` (chapter 22); 주식칼럼 reports nothing yet.
+apps a member made: `life/tools/appkit/report.py` (chapter 22); 주식칼럼
+(`life/apps/stocks/report.py`, chapter 35) reports only `context`, so it has no part here:
+`gather` keeps a built-in app's report only when `Report.shows()`.
 
 ## 2. `hub.py`
 

@@ -27,8 +27,9 @@ core        life/core/        config, db, llm, web shell, auth, push, family, pr
 - **Assembly is one place.** `life/boot.py` (the web app) and `life/cli.py` (commands) name every
   domain. They are the only files outside the rule.
 - **A test keeps it.** `tests/test_layers.py` reads every import and every template's
-  `extends/include/from`. What is still wrong is listed there in `KNOWN` with how it ends; a new
-  crossing fails, and so does a `KNOWN` line that no longer happens (delete it then).
+  `extends/include/from`. A crossing that has to stay for a while is listed there in `KNOWN` with how
+  it ends; a new crossing fails, and so does a `KNOWN` line that no longer happens (delete it then).
+  The list is empty today.
 - The apps a member made in the chat live outside the repository (`~/.life/apps/<id>/`), with the same
   shape (spec, screen, `app.py`, records). The app kit (`life/tools/appkit`) stands for all of them.
 
@@ -65,8 +66,11 @@ How a domain offers things without being imported. Registered at import of its `
 | What | Call | Who asks |
 |---|---|---|
 | a built-in app (key, name, icon, color, url, order) | `registry.register(registry.App(...))` in `app.py` | the home's icons, the briefing |
-| its report | `APP.report = report.build` (or `registry.add_report_provider(fn)` for many apps at once) | `registry.reports(ctx)` |
-| what it knows for a question | `APP.answer_context = fn(ctx, question, subject)` | `registry.answer_contexts(...)` (물어보기) |
+| its report | `APP.report = report.build` (or `registry.add_report_provider(fn)` for many apps at once) | `registry.reports(ctx)`: the home, the briefing, the pushes; the chat reads its `questions` (what it waits to hear, each with the action that answers it) and its `context` (its own lines for the chat) |
+| what it knows for a question | `APP.answer_context = fn(ctx, question, subject)` → `{"focus": title or None, "sources": [core.report.Source]}` | `registry.answer_contexts(...)` (물어보기). An app that fails here fails the answer |
+| what a question can be about | `APP.subjects = fn(ctx, ids)` → `{id: {"title", "url"}}` | `registry.subjects(ctx, ids)` (the 물어보기 page) |
+| its frame around a page of the assistant | `APP.frame = fn(page, request, me)` → `{"template": a template with a block page, ...}` or `None` | `registry.frame("ask", request, me)`: 물어보기 stands under 정부 혜택's tabs |
+| the screens the chat can open | `registry.App(..., pages=[registry.Page(key, url, label, hint)])` | `registry.pages()` (the chat's `open`) |
 | a background worker | `registry.add_worker(start)` | boot, once (not when `LIFE_DISABLE_WORKER=1`) |
 | a start-up repair | `registry.on_startup(fn)` | boot, before the workers |
 | a card of 설정 | `registry.add_settings_section(key, order, template, context, script)` | the 설정 page; `context(ctx, request)` returns the names its partial uses, `None` hides it; `script` is its JS file, a part of `Life.page("settings")` |

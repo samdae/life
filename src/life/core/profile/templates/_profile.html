@@ -62,7 +62,7 @@
   {% elif f.type == 'money' %}
   <input id="{{ fid }}" name="{{ fid }}" type="text" inputmode="numeric" autocomplete="off" placeholder="숫자만 입력" value="{{ f.display }}">
   {% else %}
-  <input id="{{ fid }}" name="{{ fid }}" type="text" inputmode="numeric" autocomplete="off" placeholder="쉼표로 구분 (예: 2015, 2019)" value="{{ f.display }}">
+  <input id="{{ fid }}" name="{{ fid }}" type="text" inputmode="numeric" autocomplete="off" placeholder="쉼표로 구분 (예: 2015, 2019)" value="{{ f.display }}"{% if f.children_toggle and f.none_checked %} disabled{% endif %}>
   {% if f.children_toggle %}
   <label class="check check-inline"><input type="checkbox" data-none-toggle {% if f.none_checked %}checked{% endif %}><span>자녀 없음</span></label>
   {% endif %}

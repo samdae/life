@@ -305,7 +305,8 @@ def test_chat_and_questions_go_to_the_member_who_wrote(life_home, wife, me_conn,
     assert chat_repo.get_chat_turn(me_conn, turn_id) is None  # not the owner's
     assert chat_repo.get_ask(me_conn, ask_id) is None or chat_repo.get_ask(me_conn, ask_id)["question"] != "월세 공제가 뭐야?"
     seen = []
-    monkeypatch.setattr(ask, "_answer", lambda policy, me, a, provider: seen.append(db_util.member_of(me)) or
+    # the answer is made with the asker's own connection (and so with her profile and her verdicts)
+    monkeypatch.setattr(ask, "_answer", lambda ctx, a, provider: seen.append(db_util.member_of(ctx.me)) or
                         {"answer": "답", "citations": [], "uncertain": False, "missing": [], "followups": []})
     assert ask.process_next(fp) is True
     assert seen == [wife]

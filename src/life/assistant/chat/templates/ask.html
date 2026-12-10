@@ -1,4 +1,6 @@
-{% extends "sysapp.html" %}
+{# 물어보기. `frame` is the template it stands in: the frame of the app that shows it under its own
+   tabs (registry.frame), else ask_plain.html. Either has a block page. #}
+{% extends frame %}
 {% from "_macros.html" import badge %}
 {% block title %}물어보기 · life{% endblock %}
 {% block page %}
@@ -8,7 +10,7 @@
 </header>
 
 <form class="card" data-ask-form {% if focus %}data-item-id="{{ focus.id }}"{% endif %}>
-  {% if focus %}<p class="card-why"><a href="/items/{{ focus.id }}">{{ focus.title }}</a>에 대해 묻는 중이에요.</p>{% endif %}
+  {% if focus %}<p class="card-why"><a href="{{ focus.url }}">{{ focus.title }}</a>에 대해 묻는 중이에요.</p>{% endif %}
   <label class="label" for="ask-q">궁금한 점</label>
   <textarea id="ask-q" name="question" rows="4" maxlength="2000" required placeholder="예: 월세 세액공제를 받으려면 무엇이 필요한가요?"></textarea>
   <p class="error" role="alert" data-error hidden></p>
@@ -22,7 +24,7 @@
   {% endif %}
   {% for a in asks %}
   <article class="card" id="ask-{{ a.id }}" data-ask data-ask-id="{{ a.id }}" data-status="{{ a.status }}">
-    <p class="meta-text">{{ a.created_at|kdatetime }}{% if a.item_id and titles.get(a.item_id) %} · <a href="/items/{{ a.item_id }}">{{ titles[a.item_id] }}</a>{% endif %}</p>
+    <p class="meta-text">{{ a.created_at|kdatetime }}{% if a.item_id and subjects.get(a.item_id) %} · <a href="{{ subjects[a.item_id].url }}">{{ subjects[a.item_id].title }}</a>{% endif %}</p>
     <h3 class="card-title prewrap">{{ a.question }}</h3>
     {% if a.status in ('queued', 'running') %}
       <p class="card-why waiting" role="status">{% if a.status == 'queued' %}차례를 기다리는 중이에요.{% else %}문서를 읽고 답을 만드는 중이에요. 1~2분 걸릴 수 있어요.{% endif %}</p>

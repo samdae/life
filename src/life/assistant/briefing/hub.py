@@ -91,7 +91,7 @@ def gather(ctx: Ctx) -> dict:
     (the built-in apps, then the apps the member made), and the counts the chat's header carries."""
     me, today = ctx.me, ctx.today
     reports = registry.reports(ctx)
-    builtin = [r for r in reports if not r.app.made]
+    builtin = [r for r in reports if not r.app.made and r.shows()]
     coming = coming_rows(me, reports, today)
     heads = [(r, r.tiles[0]) for r in builtin if r.tiles]
     counts = {"todo": len(coming), "questions": sum(r.badge for r in builtin)}
