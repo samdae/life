@@ -29,7 +29,7 @@ from life.core.llm.provider import (LLMCancelled, LLMError, LLMOutputError, LLMQ
 log = logging.getLogger("life.llm.claude")
 
 KEY_FILE = "anthropic.key"
-MAX_TOKENS = 64000
+MAX_TOKENS = 128000  # the most the 5.5 models write (Models API, 2026-12-10); thinking counts in it
 MAX_RETRIES = 3  # the SDK's own retries on rate limits, overload and connection errors
 
 # Models that take server-side refusal fallbacks ("default" routes by refusal category).

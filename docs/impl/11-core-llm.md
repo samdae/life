@@ -281,7 +281,9 @@ plan can link monthly credits to one Console organization).
 - **Models.** `claude_model_<tier>` and `claude_effort_<tier>`: Haiku 5.5 at low effort for
   triage, Sonnet 5.5 at high effort for extraction and resolving, Opus 5.5 at high effort for
   judging, POINT and asks. Thinking is left to the model (adaptive is the default on all three).
-- **Request.** One user message: `inline_files(prompt, files)`. `max_tokens` 64,000,
+- **Request.** One user message: `inline_files(prompt, files)`. `max_tokens` 128,000 (the most
+  Opus, Sonnet and Haiku 5.5 write, per the Models API; it was 64,000 until 2026-12-10, when Opus
+  screen designs at high effort were cut there twice, thinking included),
   `output_config = {effort, format: {type: json_schema, schema: api_schema(schema)}}`, streamed
   (`messages.stream(...).get_final_message()`), `timeout` passed through. `api_schema` drops
   the keywords structured outputs do not take (`minimum`, `maxLength`, `pattern`, ...); the full
