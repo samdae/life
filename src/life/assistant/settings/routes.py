@@ -9,16 +9,19 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from life.core import config, push, registry
+from life.assistant.settings import actions as settings_actions
+from life.assistant.settings import views
+from life.core import actions, push, registry
 from life.core.context import Ctx
-from life.core.db import kv
-from life.core.web.server import KV_THEME, THEME_CHOICES, as_dict, bad_request, me_db, member_of, render
+from life.core.web.server import THEME_CHOICES, as_dict, bad_request, me_db, render
 
 router = APIRouter()
 
 
 @router.get("/settings")
 def settings_page(request: Request, me=Depends(me_db)):
+    """Every section a domain registered, in its order. A section whose context answers None is not
+    for this member and is left out, with its script."""
     sections, context = [], {}
     with Ctx.of(request, me) as ctx:
         for section in registry.settings_sections():
@@ -32,38 +35,28 @@ def settings_page(request: Request, me=Depends(me_db)):
 
 
 @router.post("/api/prefs/theme")
-def theme_choice(payload: Any = Body(default=None), me=Depends(me_db)):
+def theme_choice(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
     """화면 테마: follow the phone (system), light or dark. App screens follow it too."""
-    data = as_dict(payload)
-    if data is None or data.get("value") not in THEME_CHOICES:
-        return bad_request("화면 테마는 시스템, 밝게, 어둡게 중에서 골라 주세요.")
-    kv.set(me, KV_THEME, data["value"])
-    return {"ok": True, "value": data["value"]}
+    value = (as_dict(payload) or {}).get("value")
+    if value not in THEME_CHOICES:  # in this screen's words (the action's own check answers in the general ones)
+        return bad_request(settings_actions.CHOOSE_THEME)
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "prefs.theme", {"value": value})
 
 
-TASK_LABELS = {"build": "앱 만들기", "build_screen": "앱 만들기", "chat": "채팅", "judge": "판정"}
+# ---- the sections this domain owns ----
 
 
-def _model_usage_view() -> list[dict]:
-    """설정 > 모델 사용량 (admin): Codex and Claude, what each runs and how much it used."""
-    from life.core.llm import usage
-    from life.core.llm.provider import claude_tasks
+def _push(ctx, request) -> dict:
+    return {"subscriptions": len(push.list_subscriptions(ctx.me))}
 
-    cfg = config.settings()
-    tasks = claude_tasks() if cfg.llm_provider == "codex" else frozenset()
-    claude_role = ("전부" if cfg.llm_provider == "claude" else
-                   ", ".join(dict.fromkeys(TASK_LABELS.get(t, t) for t in sorted(tasks))) or "쓰지 않음")
-    codex_role = "쓰지 않음" if cfg.llm_provider != "codex" else ("그 밖의 전부" if tasks else "전부")
-    roles = {"codex": ("Codex", codex_role, "ChatGPT 구독 한도(주간, TradingAgents와 같이 씀)"),
-             "claude": ("Claude", claude_role, "Claude API 크레딧(월 $200)")}
-    return [{**row, "label": roles[row["key"]][0], "role": roles[row["key"]][1], "paid_by": roles[row["key"]][2]}
-            for row in usage.summary()]
+
+def _usage(ctx, request) -> dict:
+    """모델 사용량 is the admin's: for anyone else its partial draws nothing."""
+    return {"model_usage": views.model_usage_view() if ctx.is_admin else None}
 
 
 registry.add_settings_section("theme", 40, "_settings_theme.html", script="settings.js")
-registry.add_settings_section("push", 60, "_settings_push.html",
-                              lambda ctx, request: {"subscriptions": len(push.list_subscriptions(ctx.me))},
-                              script="settings.js")
-registry.add_settings_section("usage", 80, "_settings_usage.html", lambda ctx, request: {
-    "model_usage": _model_usage_view() if member_of(request)["is_admin"] else None})
+registry.add_settings_section("push", 60, "_settings_push.html", _push, script="settings.js")
+registry.add_settings_section("usage", 80, "_settings_usage.html", _usage)
 registry.add_settings_section("about", 130, "_settings_about.html")
