@@ -402,3 +402,10 @@ def test_run_card_names_the_steps(me_conn, policy_conn):
         "매일 실행을 지금 시작 (해당 여부 판정, 브리핑 만들기)"
     with pytest.raises(ActionError):
         actions.describe(ctx, "benefit.run", {"steps": ["bogus"]})
+
+
+def test_a_run_that_did_not_start_is_said_in_the_chat(me_conn, policy_conn):
+    ctx = _ctx(me_conn, policy_conn)
+    assert actions.outcome(ctx, "benefit.run", {}, {"started": True}) == {}
+    assert actions.outcome(ctx, "benefit.run", {}, {"started": False}) == {
+        "text": "이미 돌고 있어서 새로 시작하지 않았어요."}

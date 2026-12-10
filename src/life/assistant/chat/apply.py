@@ -181,10 +181,12 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
         with cards.ctx_of(me_conn, turn.get("member_id")) as ctx:
             ran = cards.run(ctx, reply["actions"], actions)
 
+    # what an action said for this one time (`once`: an invitation link) is the answer's, never kept
+    kept = [{name: value for name, value in row.items() if name != "once"} for row in ran]
     chat_repo.mark_chat_applied(me_conn, turn_id, {"fields": sorted(values), "questions": answered,
                                                   "records": recorded, "changed": changed, "removed": removed,
                                                   "app_id": app_id, "seeded": seeded, "finished": finished,
-                                                  "actions": ran})
+                                                  "actions": kept})
     return {"saved": len(values), "answered": len(answered), "recorded": len(recorded),
             "changed": len(changed), "removed": len(removed), "app_id": app_id, "seeded": seeded,
             "finished": finished, "actions": ran, "profile_hash": profile_repo.profile_hash(me_conn)}

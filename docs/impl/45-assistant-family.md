@@ -118,8 +118,11 @@ devices and item marks are deleted; their file and their apps stay.
   so it cannot get around the limit or shut someone else's address.
 - After the change every session of the member ends (`session_epoch`). The screen's route sets a new
   cookie for the device that asked; the generic address does not, so that device logs in again.
-- The invitation link is in the action's result and nowhere else. A chat that runs `family.invite`
-  shows it to the admin once and should not keep it in what a model reads later.
+- The invitation link is in the action's result and nowhere else. For the chat the action has an
+  `outcome` (chapter 10): the line "초대 링크를 만들었어요. N일 동안 한 번만 쓸 수 있고, 링크는 만든 그때만
+  보여요." and the link as `once` (the whole address when life has a `public_url`, else the path,
+  which the page completes with its own origin). The chat shows it in a sheet at that moment and
+  keeps it in neither the turn nor a prompt (chapter 41, section 4).
 
 ## 6. Tests
 

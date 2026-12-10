@@ -128,7 +128,69 @@ def test_secret_and_screen_only_actions_never_run_from_the_chat(scratch_actions)
     assert rows["app.account.set"]["screen_only"] and rows["app.account.set"]["params"] == {}
     assert rows["push.subscribe"]["screen_only"]
     assert actions.describe(ctx(), "push.subscribe")["url"] == "/settings#push"
-    assert actions.describe(ctx(), "app.account.set", {"app_id": 3, "password": "x"})["url"] == "/apps/3"
+    card = actions.describe(ctx(), "app.account.set", {"app_id": 3, "password": "x"})
+    assert card["url"] == "/apps/3" and card["args"] == {} and "x" not in card.values()  # nothing given is echoed
+
+
+def test_a_screen_only_action_reads_only_the_arguments_that_say_which_screen(scratch_actions):
+    seen = []
+
+    @actions.action("app.account.set", label="앱 계정 넣기", secret=True,
+                    where=lambda c, a: f"/apps/{a['app_id']}#accounts",
+                    describe=lambda c, a: seen.append(a) or f"{a['app_id']}번 앱의 계정",
+                    params={"app_id": Param("int", "앱 번호", where=True),
+                            "values": Param("object", "계정 값", required=False)})
+    def set_account(c, app_id, values=None):  # pragma: no cover - the chat never runs it
+        raise AssertionError
+
+    row = {r["key"]: r for r in actions.catalog(ctx())}["app.account.set"]
+    assert row["screen_only"] and list(row["params"]) == ["app_id"]  # the model is told the app, not the values
+    card = actions.describe(ctx(), "app.account.set", {"app_id": 3, "values": {"pw": "hunter2"}, "made_up": 1})
+    assert card == {"key": "app.account.set", "label": "앱 계정 넣기", "args": {"app_id": 3}, "confirm": "card",
+                    "text": "3번 앱의 계정", "url": "/apps/3#accounts", "screen_only": True}
+    assert seen == [{"app_id": 3}]  # the action's own words never see the values either
+    for args in ({}, None, {"app_id": "3"}, "garbage"):
+        with pytest.raises(ActionError) as caught:  # which screen is not said, or said wrongly
+            actions.describe(ctx(), "app.account.set", args)
+        assert caught.value.status == 400
+
+
+def test_what_an_action_says_once_it_is_done(scratch_actions):
+    @actions.action("family.invite", label="초대", params={"name": Param("str")},
+                    outcome=lambda c, a, result: {"text": f" {a['name']}님을 초대했어요. ", "url": "/settings#family",
+                                                  "once": result["path"], "more": 1})
+    def invite(c, name):
+        return {"path": "/join/abc"}
+
+    @actions.action("x.plain", label="그냥")
+    def plain(c):
+        return {"ok": True}
+
+    @actions.action("x.outside", label="밖", outcome=lambda c, a, r: {"url": "https://example.com/x", "text": 3, "once": " "})
+    def outside(c):
+        return None
+
+    @actions.action("x.slashes", label="밖", outcome=lambda c, a, r: {"url": "//example.com/x"})
+    def slashes(c):
+        return None
+
+    @actions.action("x.nothing", label="없음", outcome=lambda c, a, r: None)
+    def nothing(c):
+        return None
+
+    @actions.action("x.broken", label="고장", outcome=lambda c, a, r: r["missing"])
+    def broken(c):
+        return {}
+
+    result = actions.run(ctx(), "family.invite", {"name": "엄마"})
+    assert actions.outcome(ctx(), "family.invite", {"name": "엄마"}, result) == {
+        "text": "엄마님을 초대했어요.", "url": "/settings#family", "once": "/join/abc"}
+    assert actions.outcome(ctx(), "x.plain", {}, {"ok": True}) == {}  # most actions say nothing more
+    assert actions.outcome(ctx(), "x.outside", {}, None) == {}        # only a page of life, only words
+    assert actions.outcome(ctx(), "x.slashes", None, None) == {}
+    assert actions.outcome(ctx(), "x.nothing", {}, None) == {}
+    assert actions.outcome(ctx(), "x.broken", {}, {}) == {}           # the thing is done; nothing more is said
+    assert actions.outcome(ctx(), "x.unknown", {}, {}) == {}
 
 
 def test_catalog_lists_what_the_member_may_do(scratch_actions):

@@ -70,6 +70,9 @@ def test_an_invitation_is_made_by_the_screen_and_by_the_chat(client, me_conn):
     assert len(family_repo.list_invites(me_conn)) == 1  # the card made nothing
     made = chat(ctx, "family.invite", {"name": " 장모님 "})
     assert made["ok"] is True and made["days"] == 3 and made["url"] is None and made["path"].startswith("/join/")
+    # in the chat the link is said once, with the card's row (the page makes the path a whole address)
+    assert actions.outcome(ctx, "family.invite", {"name": "장모님"}, made) == {
+        "text": "초대 링크를 만들었어요. 3일 동안 한 번만 쓸 수 있고, 링크는 만든 그때만 보여요.", "once": made["path"]}
     invite = family_repo.find_invite(me_conn, made["path"].rsplit("/", 1)[1])
     assert invite["name"] == "장모님" and invite["created_by"] == 1
     client.cookies.clear()
@@ -80,6 +83,7 @@ def test_the_link_is_under_lifes_public_address_when_it_has_one(client, me_conn,
     monkeypatch.setenv("LIFE_PUBLIC_URL", "https://life.example.test/")
     made = chat(admin(me_conn), "family.invite", {"name": "엄마"})
     assert made["url"] == "https://life.example.test" + made["path"]
+    assert actions.outcome(admin(me_conn), "family.invite", {"name": "엄마"}, made)["once"] == made["url"]
     r = client.post("/api/family/invites", json={"name": "아빠"}, headers=XLIFE)
     assert r.status_code == 200 and r.json()["url"].startswith("https://life.example.test/join/")
 

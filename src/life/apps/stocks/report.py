@@ -1,6 +1,7 @@
-"""What 주식칼럼 tells the assistant (life.core.report). For now only what the chat should know: the
-trends the member looked into lately, a line each. It draws nothing on the home or in the briefing
-(Report.shows() is false). Registered in routes.py as APP.report. docs/impl/35-apps-stocks.md
+"""What 주식칼럼 tells the assistant (life.core.report). For now only what the chat should know: how
+to use the trends the member looked into lately, and a line for each with its number. It draws nothing
+on the home or in the briefing (Report.shows() is false). Registered in routes.py as APP.report.
+docs/impl/35-apps-stocks.md
 """
 
 from __future__ import annotations

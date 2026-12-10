@@ -126,7 +126,8 @@ def test_the_app_actions_are_registered_with_how_each_is_confirmed():
         assert row["confirm"] == ("type_name" if key == "app.purge" else "card"), key
     secret = [key for key, row in rows.items() if row.get("screen_only")]
     assert secret == ["app.account_delete", "app.account_set"]
-    assert all(rows[key]["params"] == {} and actions.get(key).secret for key in secret)  # nothing for a model to fill
+    # of a secret action the model reads only which app's screen it is, never the values
+    assert all(list(rows[key]["params"]) == ["app_id"] and actions.get(key).secret for key in secret)
     assert rows["app.share"]["params"]["shared"]["type"] == "bool"
     assert rows["app.remind"]["params"]["on"]["type"] == "bool"
     assert rows["app.job_run"]["params"]["job_key"] == {
@@ -516,7 +517,10 @@ def test_the_chat_cannot_touch_account_values(ctx, me_conn):
     assert app_code.account_filled(1, app_id, "camp")
     for key in ("app.account_set", "app.account_delete"):  # the chat gets the screen to send the member to
         card = actions.describe(ctx, key, {"app_id": app_id})
-        assert card["screen_only"] is True and card["url"] == f"/apps/{app_id}"
+        assert card["screen_only"] is True and card["url"] == f"/apps/{app_id}#accounts"
+        assert card["args"] == {"app_id": app_id}
+        full = actions.describe(ctx, key, {"app_id": app_id, "key": "camp", "values": {"pw": "hunter2"}})
+        assert full == card  # what else the model sent is dropped unread
         assert card["text"] == "‘캠핑 빈자리’ 앱의 계정은 앱 메뉴의 ‘자동 작업 · 계정’에서 직접 넣거나 지워 주세요."
         assert "pw" not in str(card)
     assert actions.run(ctx, "app.account_delete", {"app_id": app_id, "key": "camp"}) == {  # the screen may

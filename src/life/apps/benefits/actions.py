@@ -207,6 +207,9 @@ def dismiss_question(ctx, question_id: int) -> dict:
 # --- benefit.run: the daily run, now ---------------------------------------------------------------
 
 
+ALREADY_RUNNING = "이미 돌고 있어서 새로 시작하지 않았어요."
+
+
 def _steps(steps: list | None) -> list | None:
     if steps is not None and (not steps or any(s not in views.RUN_STEPS for s in steps)):
         raise ActionError(400, "실행할 단계를 확인해 주세요.")
@@ -222,6 +225,7 @@ def _describe_run(ctx, args: dict) -> str:
 @action(
     "benefit.run", label="혜택 매일 실행 지금 시작", confirm="card", describe=_describe_run,
     admin_only=True,  # it spends the model quota of the whole family
+    outcome=lambda ctx, args, result: {} if result["started"] else {"text": ALREADY_RUNNING},
     params={
         "steps": Param("list", "일부 단계만 돌릴 때 그 단계들: "
                                + ", ".join(f"{s}({views.STEP_LABELS[s]})" for s in views.RUN_STEPS)

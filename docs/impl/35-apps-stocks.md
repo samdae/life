@@ -16,7 +16,7 @@ life/apps/stocks/
   app.py              (the shell's) APP: the app as the registry knows it
   routes.py           the front door: the four pages, the four API routes, APP.report, the worker
   actions.py          stocks.trend, stocks.trend_delete (section 4)
-  report.py           (the shell's) what the app tells the assistant: not filled yet (section 8)
+  report.py           what the app tells the assistant: its lines for the chat (section 8)
   gant.py             GANT's column reads (section 2)
   repo.py             the stock_trends table: the queue and what was gathered and written (3.1)
   symbols.py          which stock is meant: suggest (Naver), resolve (Yahoo) (3.2)
@@ -44,7 +44,7 @@ What other domains use:
 | `routes.router` | `life.boot` (the server's routes) |
 | the actions `stocks.trend`, `stocks.trend_delete`, by key | the chat (`actions.catalog`, `describe`, `run`), `POST /api/actions/{key}`, this app's two POST routes |
 | `worker.start_worker` (given to `registry.add_worker` in `routes.py`), `worker.stop_worker` | the server's start (`registry.start_workers`); tests |
-| `trend.chat_text(conn, member_id)` | `assistant/chat/chat.py` (`_stocks_text`), until `report.py` is filled (section 8) |
+| `report.build` (set as `APP.report` in `routes.py`) | the assistant, through `registry.reports` (section 8) |
 
 Nothing else of this app is called from outside it. The styles of its pages (`col-*` for the column
 pages, `stocks-*` for the ticker pages) are still a block of the shell's `core/web/static/style.css`
@@ -248,7 +248,8 @@ rules 4). `routes.py` imports the module, which registers them.
 | `stocks.trend` | 티커 동향 찾기 | `query` str; `code` str, optional; `name` str, optional | `card` | `{ok: true, id, url: "/stocks/ticker/<id>"}` |
 | `stocks.trend_delete` | 찾아본 종목 지우기 | `trend_id` int | `card` | `{ok: true}` |
 
-**`stocks.trend`** (`ask_trend`) queues one trend for the worker.
+**`stocks.trend`** (`ask_trend`) queues one trend for the worker. In the chat its row then says
+"찾기 시작했어요. 3분쯤 뒤에 볼 수 있어요." with the trend's page to open (`outcome`: `text`, `url`).
 
 - `query`: the words typed, white space folded. Empty, longer than `symbols.MAX_QUERY` (40) or with
   unprintable characters: 400 "티커나 회사 이름을 40자 안으로 적어 주세요."
@@ -399,16 +400,29 @@ The script has no `location.`, no `DOMContentLoaded` and no listener on `window`
 
 ## 8. The assistant: chat and report
 
-**Chat.** `chat.md` gets `{{stocks}}` from `trend.chat_text(conn, member_id)`: the member's last 5
-finished trends, a line each (`- <day> <name>(<symbol>): [<mood>] <headline> — <summary, 300
-characters>`), or "(없음)". So "엔비디아 요즘 어때?" is answered from the last trends. The chat can open
-the targets `stocks` and `stocks_ticker`, and it can offer the two actions as cards (section 4).
+`report.py` (`build(ctx) -> Report`, set as `APP.report` in `routes.py`) is all the assistant gets:
+`Report(app, context=trend.chat_text(ctx.me, ctx.member_id))`. It has nothing for the home or the
+briefing to draw (`Report.shows()` is false), so the app is on those screens as its icon only.
 
-**Report.** `report.py` (`build(ctx) -> Report | None`, set as `APP.report` in `routes.py`) returns
-`None` for now. The chat still imports `life.apps.stocks.trend` itself, which the layers forbid: it is
-the `KNOWN` line `assistant.chat -> apps.stocks` of `tests/test_layers.py`. When the report carries
-the trends (waiting ones as progress, finished ones with their ids as context), the chat reads them
-from the registry, that line goes, and `chat_text` with it.
+`trend.chat_text(conn, member_id)` is what the chat is told (the section "앱이 알려 준 것" of its
+prompt, under "### 주식칼럼"; chapter 41, section 13):
+
+```
+<CHAT_HEAD>
+- [동향 <id>] <name or the words typed>: 아직 정리하는 중              # queued or running, among the last 10
+- [동향 <id>] <day> <name>(<symbol>): [<mood>] <headline> — <summary, 300 characters>   # the last 5 finished
+(찾아본 종목 없음)                                                    # CHAT_NONE, when there is neither
+```
+
+`CHAT_HEAD` is one line on how to use the rest: answer from them; for a stock that is not there or a
+new trend pick `stocks.trend` (or point to the screen `stocks_ticker` when that action is not
+offered); to delete one, `stocks.trend_delete` with the N of `[동향 N]`; never a word on buying or
+selling.
+
+So "엔비디아 요즘 어때?" is answered from the last trends, "테슬라도 찾아봐 줘" becomes a `stocks.trend`
+card, and "엔비디아 찾아본 거 지워 줘" a `stocks.trend_delete` card with the trend's number. The chat
+can also open the screens `stocks` and `stocks_ticker` (`APP.pages`). The assistant's code names
+neither this app nor these lines: the usage line is the app's own.
 
 ## 9. Settings
 

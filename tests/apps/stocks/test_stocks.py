@@ -297,12 +297,15 @@ def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns)
     prompt = provider.calls[0]["prompt"]
     assert "[S1] (polymarket" in prompt and "[N1] (CNBC" in prompt and "[C1] (메르 컬럼" in prompt
     assert provider.calls[0]["task"] == "stock_trend"
-    assert "실적 기대와 반도체 약세가 엇갈려요" in trend.chat_text(family, 1)
-    assert trend.chat_text(family, 2) == "(없음)"
+    lines = trend.chat_text(family, 1).split("\n")
+    assert lines[0] == trend.CHAT_HEAD and "stocks.trend_delete" in lines[0] and len(lines) == 2
+    assert lines[1].startswith(f"- [동향 {tid}] ") and "엔비디아(NVDA): [" in lines[1]
+    assert "실적 기대와 반도체 약세가 엇갈려요" in lines[1]
+    assert trend.chat_text(family, 2) == trend.CHAT_HEAD + "\n(찾아본 종목 없음)"
     # what the app reports to the assistant: these lines for the chat, nothing for the briefing to draw
     told = stocks_report.build(Ctx(me=family, member_id=1))
     assert told.app.key == "stocks" and told.context == trend.chat_text(family, 1) and not told.shows()
-    assert stocks_report.build(Ctx(me=family, member_id=2)).context == "(없음)"
+    assert stocks_report.build(Ctx(me=family, member_id=2)).context == trend.chat_text(family, 2)
 
 
 def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, monkeypatch):

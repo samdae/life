@@ -104,6 +104,11 @@ def purge_app(ctx, app_id: int) -> dict:
   `confirm_name(ctx, args)`, e.g. the app's name). In the chat every action waits for 적용 on its card.
 - `secret=True` (passwords, an app's account values): never through the chat or a prompt; the chat
   gives the screen's link (`where`). `chat=False`: needs the member's own device (push subscription).
+  Of such an action the chat reads only the arguments that say which screen (`Param(..., where=True)`:
+  the app whose accounts they are), never a value it would store.
+- `outcome=lambda ctx, args, result: {...}`: what the action says once it is done, where a button's
+  own screen would show it: `text` (a line), `url` (a page of life to open), `once` (words shown at
+  that moment and kept nowhere: an invite link). Without it the chat says "했어요.".
 - Keys are `<domain>.<verb>`: `app.finish`, `app.purge`, `benefit.state`, `stocks.trend`, `prefs.theme`.
 - Test each action twice: through its screen route and through `actions.run(..., source="chat")`.
 

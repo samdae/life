@@ -22,6 +22,10 @@ from life.core.report import AppRef, Coming, Digest, Notice, Question, Report, T
 VERDICT_BADGES = {"해당": ("해당", "ok"), "불확실": ("불확실", "warn"), "정보부족": ("정보 부족", "warn"),
                   "비해당": ("해당 안 됨", "gray")}
 NO_BRIEFING = "아직 혜택 브리핑이 없어요. 평일 새벽 매일 실행이 끝나면 생겨요."
+CONTEXT_ROWS = 20  # benefits of the briefing, and benefits in use, the chat is told of by number
+CONTEXT_HEAD = ("지금 브리핑에 있는 혜택이다(먼저 챙길 것부터). 신청했다, 받는 중이다, 관심 없다, 나중에 보겠다는 말에는 "
+                "benefit.state에 [혜택 N]의 N을 item_id로 쓴다. 혜택의 조건이나 내용을 물으면 ask를 쓴다.")
+CONTEXT_USING = "쓰는 중이라고 표시한 혜택(내 혜택):"
 NOTHING_TO_CHECK = "지금 확인할 혜택이 없어요."
 
 
@@ -65,6 +69,30 @@ def _coming(ctx, entries: list[dict], wallet: list[dict]) -> list[Coming]:
             out.append(Coming(key=f"i{c['item']['id']}-end-{c['until']}", date=c["until"], title=c["item"]["title"],
                               url=f"/items/{c['item']['id']}", source=f"{APP.name} · 쓰는 기간 끝남", icon=APP.icon))
     return out
+
+
+def _context(entries: list[dict], wallet: list[dict]) -> str | None:
+    """What the chat is told (Report.context): the rows of the briefing and the benefits in use, each
+    with its item's number, so that a sentence can mark one (benefit.state). None with neither."""
+    rows = [e for e in entries if e.get("item_id")]
+    if not rows and not wallet:
+        return None
+    lines = [CONTEXT_HEAD]
+    for e in rows[:CONTEXT_ROWS]:
+        headline, title = e.get("headline"), e.get("title")
+        name = f" ({title})" if headline and title and headline != title else ""
+        due = f" | {e['due']}까지" if e.get("due") else ""
+        lines.append(f"- [혜택 {e['item_id']}] {headline or title or ''}{name} | {e.get('verdict') or ''}{due}")
+    if len(rows) > CONTEXT_ROWS:
+        lines.append(f"- 그 밖에 {len(rows) - CONTEXT_ROWS}건 (정부 혜택 화면에 있다)")
+    if not rows:
+        lines.append("- (없음)")
+    if wallet:
+        lines.append(CONTEXT_USING)
+        for c in wallet[:CONTEXT_ROWS]:
+            until = f" | {c['until']}까지" if c.get("until") else ""
+            lines.append(f"- [혜택 {c['item']['id']}] {c['item']['title']}{until}")
+    return "\n".join(lines)
 
 
 def _digest(ctx) -> Digest | None:
@@ -120,4 +148,5 @@ def build(ctx) -> Report:
                   count=len(entries), note=(note or "") if view is not None else "", facts=facts,
                   empty=NO_BRIEFING if view is None else NOTHING_TO_CHECK, digest=digest,
                   badge=questions, badge_label=f"질문 {questions}개" if questions else "",
+                  context=_context(entries, wallet),
                   questions=[Question(q["id"], q["text"], q["field_key"] or "", "benefit.answer") for q in asked])

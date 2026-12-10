@@ -37,9 +37,9 @@ def _describe_seen(ctx, args: dict) -> str:
 
 
 @action("coming.seen", label="다가오는 일에서 숨기기",
-        params={"key": Param("str", "the row's key, as 다가오는 일 lists it"),
-                "date": Param("date", "the row's date (YYYY-MM-DD), as 다가오는 일 lists it"),
-                "undo": Param("bool", "true shows a hidden row again", required=False)},
+        params={"key": Param("str", "그 줄의 키. '다가오는 일'에 [키 | 날짜]로 적힌 키 그대로"),
+                "date": Param("date", "그 줄의 날짜(YYYY-MM-DD). '다가오는 일'에 적힌 그대로"),
+                "undo": Param("bool", "true면 숨긴 줄을 다시 보인다", required=False)},
         describe=_describe_seen, where="/briefing#today",
         help="다가오는 일의 한 줄을 확인했다고 숨길 때 (날짜가 바뀌면 다시 보여요). undo로 되돌려요.")
 def hide_coming(ctx, key: str, date: str, undo: bool = False) -> dict:

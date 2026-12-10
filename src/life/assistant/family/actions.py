@@ -47,7 +47,13 @@ def _describe_invite(ctx, args: dict) -> str:
             f"{family_repo.INVITE_DAYS}일 동안 한 번만 쓸 수 있어요.")
 
 
-@action("family.invite", label="새 가족 초대하기", admin_only=True, describe=_describe_invite,
+def _invited(ctx, args: dict, result: dict) -> dict:
+    """In the chat: the link is said this once (the answer is the only place it is)."""
+    return {"text": f"초대 링크를 만들었어요. {result['days']}일 동안 한 번만 쓸 수 있고, 링크는 만든 그때만 보여요.",
+            "once": result["url"] or result["path"]}
+
+
+@action("family.invite", label="새 가족 초대하기", admin_only=True, describe=_describe_invite, outcome=_invited,
         help="관리자가 새 가족을 초대하려 할 때. 한 번만 쓸 수 있는 링크가 만들어지고, 링크를 받은 사람이 "
              "이름과 비밀번호를 직접 정해 들어온다.",
         params={"name": Param("str", "초대할 사람의 이름이나 별명 (1~20자)")})

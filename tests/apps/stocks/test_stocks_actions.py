@@ -56,7 +56,7 @@ def test_the_chat_is_offered_both_actions_with_a_card(ctx):
 
 
 def test_a_trend_is_asked_for_from_the_chat(ctx, other):
-    from life.apps.stocks import repo
+    from life.apps.stocks import repo, trend
 
     card = actions.describe(ctx, "stocks.trend", {"query": "  엔비디아 "})
     assert card == {"key": "stocks.trend", "label": "티커 동향 찾기", "args": {"query": "엔비디아"}, "confirm": "card",
@@ -64,6 +64,10 @@ def test_a_trend_is_asked_for_from_the_chat(ctx, other):
     assert repo.list_for(ctx.me, 1) == []                                # the card alone asks for nothing
     made = actions.run(ctx, "stocks.trend", {"query": "  엔비디아 "}, source="chat")
     assert made == {"ok": True, "id": made["id"], "url": f"/stocks/ticker/{made['id']}"}
+    assert actions.outcome(ctx, "stocks.trend", {"query": "엔비디아"}, made) == {  # the chat's row leads to it
+        "text": "찾기 시작했어요. 3분쯤 뒤에 볼 수 있어요.", "url": made["url"]}
+    # the chat is told of it by its number while it is put together, so a sentence can delete it
+    assert trend.chat_text(ctx.me, 1).split("\n")[1] == f"- [동향 {made['id']}] 엔비디아: 아직 정리하는 중"
     row = repo.get(ctx.me, made["id"])
     assert (row["member_id"], row["query"], row["name"], row["status"], row["progress"]) == \
         (1, "엔비디아", None, "queued", "기다리는 중이에요")

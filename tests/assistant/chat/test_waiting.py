@@ -44,11 +44,34 @@ def test_a_question_without_an_action_cannot_be_answered_from_the_chat(me_conn):
         assert waiting.answer(ctx, 5, "답", [{"id": 5, "text": "?", "field_key": None, "action": ""}]) is False
 
 
-def test_what_an_app_tells_of_itself_fills_its_part_of_the_prompt():
-    reports = [report("benefits"), report("stocks", context="- 2026-12-09 엔비디아(NVDA): [중립] 엇갈려요")]
-    assert material.app_context(reports, "stocks") == "- 2026-12-09 엔비디아(NVDA): [중립] 엇갈려요"
-    assert material.app_context(reports, "benefits") == "(없음)"  # it reports, with nothing to tell
-    assert material.app_context([], "stocks") == "(없음)"  # its report failed or the app is not there
+def test_what_the_apps_tell_of_themselves_stands_under_their_names():
+    reports = [report("혜택", context="지금 있는 혜택이다.\n- [혜택 3] 월세 공제"), report("조용한 앱"),
+               report("주식", context="- [동향 7] 엔비디아(NVDA): [중립] 엇갈려요")]
+    assert material.app_notes(reports) == ("### 혜택\n지금 있는 혜택이다.\n- [혜택 3] 월세 공제\n\n"
+                                          "### 주식\n- [동향 7] 엔비디아(NVDA): [중립] 엇갈려요")
+    assert material.app_notes([report("조용한 앱")]) == "없음"  # nothing to tell
+    assert material.app_notes([]) == "없음"  # every report failed, or there is no app
+
+
+def test_what_is_coming_is_listed_with_the_key_and_date_its_action_takes(me_conn):
+    from datetime import timedelta
+
+    from life.assistant.briefing import actions as briefing_actions  # noqa: F401 - registers coming.seen
+    from life.core import actions
+    from life.core.report import Coming
+
+    with cards.ctx_of(me_conn) as ctx:
+        day = lambda n: (ctx.today + timedelta(days=n)).isoformat()  # noqa: E731
+        reports = [Report(app=AppRef(key="benefits", name="정부 혜택", icon="🏛️"),
+                          coming=[Coming(key="i5-due", date=day(3), title="월세 공제 신청", url="/items/5",
+                                         source="정부 혜택 · 신청 기한"),
+                                  Coming(key="i9-end", date=day(0), title="K-패스", url="/items/9")]),
+                   Report(app=AppRef(key="quiet", name="조용한 앱"))]
+        assert material.coming_text(ctx, reports) == (f"- [i9-end | {day(0)}] 오늘 K-패스 · 정부 혜택\n"
+                                                      f"- [i5-due | {day(3)}] D-3 월세 공제 신청 · 정부 혜택 · 신청 기한")
+        actions.run(ctx, "coming.seen", {"key": "i5-due", "date": day(3)}, source="chat")  # as the line gives them
+        assert material.coming_text(ctx, reports).split("\n")[1].endswith("신청 기한 (숨김)")
+        assert material.coming_text(ctx, []) == "없음"
 
 
 def test_the_screens_to_open_are_the_assistants_own_then_the_apps():

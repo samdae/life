@@ -105,6 +105,7 @@ def archive(ctx, app_id: int) -> dict:
 
 
 @action("app.activate", label="앱 되살리기", params={"app_id": APP_ID},
+        outcome=lambda ctx, a, result: {"url": f"/apps/{a['app_id']}"},
         describe=lambda ctx, a: f"{_named(_app(ctx, a['app_id']))}을 되살려요. 앱 서랍에 다시 보이고 기록할 수 있어요.",
         help="보관했거나 마무리한 앱을 다시 쓸 때. 지운 앱은 먼저 app.restore로 보관함에 되살린다.")
 def activate(ctx, app_id: int) -> dict:
@@ -233,9 +234,17 @@ def _describe_job_run(ctx, a: dict) -> str:
     return f"{_named(row)}의 자동 작업 ‘{job['label']}’을(를) 지금 한 번 실행해요."
 
 
+def _job_ran(ctx, a: dict, result: dict) -> dict:
+    """In the chat: a run that failed is not "했어요"; the app's sheet shows the run and its lines."""
+    if result["ok"]:
+        return {}
+    why = f" {str(result['error'])[:200]}" if result.get("error") else ""
+    return {"text": f"돌려 봤지만 끝까지 가지 못했어요.{why}", "url": f"/apps/{a['app_id']}#accounts"}
+
+
 @action("app.job_run", label="자동 작업 지금 실행",
         params={"app_id": APP_ID, "job_key": Param("str", "자동 작업의 key (앱 설계의 jobs에 적힌 key)")},
-        describe=_describe_job_run,
+        describe=_describe_job_run, outcome=_job_ran,
         help="앱의 자동 작업을 다음 차례까지 기다리지 않고 지금 한 번 돌릴 때. 세 번 실패해 멈춘 작업도 "
              "이번에 성공하면 다시 돈다.")
 def job_run(ctx, app_id: int, job_key: str) -> dict:
@@ -249,13 +258,15 @@ def job_run(ctx, app_id: int, job_key: str) -> dict:
 
 
 # An account's values never pass through the chat or a model: these two are secret (the chat gets the
-# screen's address from `where` instead of running them). `key` is optional only so that the chat can
-# ask for that address with the app alone; without a key the functions refuse like an unknown account.
+# screen's address from `where` instead of running them). Of their arguments the chat reads the app
+# alone (ACCOUNT_APP: where=True), which says whose screen; `key` is optional only so that the address
+# can be asked with the app alone, and without a key the functions refuse like an unknown account.
+ACCOUNT_APP = Param("int", APP_ID.description, where=True)
 ACCOUNT_KEY = Param("str", "계정의 key (앱 설계의 accounts에 적힌 key)", required=False)
 
 
 def _account_screen(ctx, a: dict) -> str:
-    return f"/apps/{a['app_id']}"
+    return f"/apps/{a['app_id']}#accounts"  # the page opens its 자동 작업 · 계정 sheet (apps.js)
 
 
 def _describe_account(ctx, a: dict) -> str:
@@ -263,7 +274,7 @@ def _describe_account(ctx, a: dict) -> str:
 
 
 @action("app.account_set", label="앱 계정 넣기", secret=True, where=_account_screen,
-        params={"app_id": APP_ID, "key": ACCOUNT_KEY,
+        params={"app_id": ACCOUNT_APP, "key": ACCOUNT_KEY,
                 "values": Param("object", "계정의 칸마다 값 (화면에서만 받는다)", required=False)},
         describe=_describe_account,
         help="앱이 바깥 사이트에 로그인할 때 쓰는 계정을 넣거나 바꿀 때. 값은 채팅으로 받지 않는다: 앱 화면을 알려 준다.")
@@ -281,7 +292,7 @@ def account_set(ctx, app_id: int, key: str | None = None, values: dict | None = 
 
 
 @action("app.account_delete", label="앱 계정 지우기", secret=True, where=_account_screen,
-        params={"app_id": APP_ID, "key": ACCOUNT_KEY}, describe=_describe_account,
+        params={"app_id": ACCOUNT_APP, "key": ACCOUNT_KEY}, describe=_describe_account,
         help="저장해 둔 앱 계정 값을 지울 때. 채팅으로는 하지 않는다: 앱 화면을 알려 준다.")
 def account_delete(ctx, app_id: int, key: str | None = None) -> dict:
     row = app_repo.get_app(ctx.me, app_id)

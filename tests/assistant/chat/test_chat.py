@@ -114,7 +114,9 @@ def test_the_chat_sees_the_newest_records_of_each_app(me_conn):
     assert "묶음 tasks (여러 건): 할 일" in prompt and "묶음 info (한 건): 기본 정보" in prompt
     assert '"wedding_day": "2027-05-15"' in prompt
     assert f"기록 {chat.RECORDS_IN_PROMPT + 6}건 중 최근 {chat.RECORDS_IN_PROMPT}건" in prompt
-    assert "스튜디오 촬영" not in prompt  # the oldest one is past the newest 30
+    mine = prompt.split("## 내 앱")[1].split("## 지난 앱")[0]
+    assert "스튜디오 촬영" not in mine  # the oldest one is past the newest 30
+    assert "D-3 스튜디오 촬영 · 결혼 준비" not in mine and "스튜디오 촬영 · " in prompt.split("## 다가오는 일")[1]  # its date is coming
 
 
 def test_a_record_for_a_single_collection_changes_its_one_record(me_conn):
@@ -133,3 +135,15 @@ def test_a_failed_call_marks_the_turn_as_an_error(me_conn):
     turn = run_turn(me_conn, "안녕", FakeProvider({}))
     assert turn["status"] == "error" and "답을 만들지 못했어요" in turn["error"]
     assert chat.process_next(FakeProvider({})) is False  # nothing left in the queue
+
+
+def test_the_prompt_carries_what_the_apps_tell_and_what_is_coming(me_conn, policy_conn, seeded_briefing):
+    fp = FakeProvider({"chat": answer()})
+    run_turn(me_conn, "월세 공제 신청했어", fp)
+    prompt = fp.calls[0]["prompt"]
+    notes = prompt.split("## 앱이 알려 준 것")[1].split("## 다가오는 일")[0]
+    assert "### 정부 혜택" in notes and f"- [혜택 {seeded_briefing['item_id']}] 월세 세액공제를 신청하세요" in notes
+    assert "### 주식칼럼" in notes and "stocks.trend" in notes and "(찾아본 종목 없음)" in notes
+    coming = prompt.split("## 다가오는 일")[1].split("## 열 수 있는 화면")[0]
+    assert f"- [i{seeded_briefing['item_id']}-due-{seeded_briefing['due']} | {seeded_briefing['due']}] D-5 " in coming
+    assert "{{" not in prompt

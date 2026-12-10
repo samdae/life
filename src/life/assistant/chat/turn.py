@@ -120,7 +120,8 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider) -> dict:
         profile_lines=profile_lines(profile), wanted=material.wanted(questions, profile),
         apps=apps_text(active, records),
         past_apps=material.past_apps_text(me_conn, app_repo.list_apps(me_conn, status="archived", deleted=None), said),
-        stocks=material.app_context(reports, "stocks"), targets=material.targets_text(),
+        app_notes=material.app_notes(reports), coming=material.coming_text(ctx, reports),
+        targets=material.targets_text(),
         actions=cards.catalog_text(ctx), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}

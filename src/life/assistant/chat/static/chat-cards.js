@@ -102,6 +102,45 @@
       if (dropped) refreshAtEnd();
     }
 
+    /* ---- what an action said for this one time (an invitation link) ----
+       The server keeps none of it, so it is shown now, each in a sheet with 복사, before the page
+       goes on. A path of life is shown as a whole address. */
+    function copy(field) {
+      var said = function () { Life.toast("복사했어요."); };
+      var byHand = function () {
+        field.select();
+        Life.toast("길게 눌러 복사해 주세요.");
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(field.value).then(said, byHand);
+      else byHand();
+    }
+    function showOnce(rows) {
+      var chain = Promise.resolve();
+      rows.forEach(function (row) {
+        if (!row.ok || !row.once) return;
+        chain = chain.then(function () {
+          var body = document.createElement("div");
+          var note = document.createElement("p");
+          note.textContent = "지금 한 번만 보여 드려요. 닫으면 다시 볼 수 없으니 복사해 두세요.";
+          var field = document.createElement("input");
+          field.type = "text";
+          field.readOnly = true;
+          field.value = row.once.charAt(0) === "/" ? location.origin + row.once : row.once;
+          field.setAttribute("aria-label", row.label);
+          body.append(note, field);
+          return window.LifeUI.sheet({
+            title: row.label,
+            body: body,
+            actions: [
+              { label: "닫기" },
+              { label: "복사", kind: "btn-primary", onClick: function () { copy(field); return false; } },
+            ],
+          }).closed;
+        });
+      });
+      return chain;
+    }
+
     /* ---- apply the ticked proposals of a turn ---- */
     function applyCard(card) {
       var chosen = ticked(card);
@@ -116,13 +155,15 @@
       post(card.querySelector("button[type=submit]"), body.build ? "만드는 중…" : "적용하는 중…", errorBox,
         turnUrl(card.dataset.turnId, "/apply"), body).then(function (result) {
         if (!result) return;
-        if (result.app_id && body.build) {
-          go("/apps/" + encodeURIComponent(result.app_id) + (card.hasAttribute("data-needs-accounts") ? "#accounts" : ""));
-        } else if (result.finished) {
-          go("/apps/" + encodeURIComponent(result.finished));
-        } else {
-          refreshAtEnd(); /* the turn then says, for each action card, whether it was done */
-        }
+        showOnce(result.actions || []).then(function () {
+          if (result.app_id && body.build) {
+            go("/apps/" + encodeURIComponent(result.app_id) + (card.hasAttribute("data-needs-accounts") ? "#accounts" : ""));
+          } else if (result.finished) {
+            go("/apps/" + encodeURIComponent(result.finished));
+          } else {
+            refreshAtEnd(); /* the turn then says, for each action card, whether it was done */
+          }
+        });
       });
     }
 

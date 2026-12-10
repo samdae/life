@@ -45,16 +45,26 @@ __all__ = [
     "P_COLUMNS", "P_NEWS", "P_RESOLVE", "P_SOCIAL", "P_SUMMARY", "process_next", "run", "start_worker",
     "stop_worker",
     # here
-    "chat_text",
+    "CHAT_HEAD", "CHAT_NONE", "chat_text",
 ]
 
 
+CHAT_HEAD = ("그 사람이 최근 찾아본 종목의 정리다. 물으면 이것으로 답한다. 없는 종목이나 새 동향을 찾아 달라고 하면 "
+             "stocks.trend를 고르고(그 일이 없으면 stocks_ticker 화면을 열어 찾아보라고 한다), 찾아본 것을 지워 달라고 "
+             "하면 stocks.trend_delete에 [동향 N]의 N을 쓴다. 사고팔라는 말은 하지 않는다.")
+CHAT_NONE = "(찾아본 종목 없음)"
+
+
 def chat_text(family, member_id: int) -> str:
-    """The member's last trends, a line each, for the chat's prompt."""
+    """What the chat is told of the member's trends (Report.context): how to use them, then a line
+    each with its number: the ones still being put together, then the last finished ones."""
     lines = []
+    for t in repo.list_for(family, member_id, limit=10):
+        if t["status"] in repo.WAITING:
+            lines.append(f"- [동향 {t['id']}] {t.get('name') or t['query']}: 아직 정리하는 중")
     for t in repo.recent_done(family, member_id):
         r = t.get("result") or {}
         day = (t.get("finished_at") or "")[:10]
-        lines.append(f"- {day} {t.get('name') or t['query']}({t.get('symbol') or t['query']}): "
+        lines.append(f"- [동향 {t['id']}] {day} {t.get('name') or t['query']}({t.get('symbol') or t['query']}): "
                      f"[{r.get('mood', '')}] {r.get('headline', '')} — {r.get('summary', '')[:300]}")
-    return "\n".join(lines) or "(없음)"
+    return "\n".join([CHAT_HEAD, *(lines or [CHAT_NONE])])

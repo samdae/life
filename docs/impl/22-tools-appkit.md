@@ -577,9 +577,15 @@ which state is checked inside.
   refused already; what only the run can tell (nothing to undo, the code running) is said then.
 - The two account actions are `secret`: the chat cannot run them (403 "이 일은 화면에서 직접 해 주세요.")
   and no value passes through a prompt. `actions.describe` gives the screen instead: `url`
-  `/apps/{app_id}` and "‘<name>’ 앱의 계정은 앱 메뉴의 ‘자동 작업 · 계정’에서 직접 넣거나 지워 주세요."
-  (`/apps/{app_id}#accounts` opens that sheet at once). `key` and `values` are optional only so that the
-  chat can ask for that address with the app alone.
+  `/apps/{app_id}#accounts` (the page opens its 자동 작업 · 계정 sheet at once) and "‘<name>’ 앱의 계정은 앱
+  메뉴의 ‘자동 작업 · 계정’에서 직접 넣거나 지워 주세요.". Of their arguments the chat reads `app_id` alone
+  (`ACCOUNT_APP`, a `Param(where=True)`: it says whose screen): the catalog lists no other, and
+  whatever else the model sends is dropped unread. `key` and `values` are optional only so that the
+  address can be asked with the app alone.
+- What an action says in the chat once it is done (`outcome`, chapter 10): `app.activate` gives the
+  app's page as `url` (열어 보기); `app.job_run` says nothing more when the run went well, and for a
+  run that failed "돌려 봤지만 끝까지 가지 못했어요. <the error, 200 characters>" with
+  `/apps/{app_id}#accounts` (the sheet shows the run and its lines). The others say "했어요.".
 - `app.undo` swaps the spec and the screen with the pair before; doing it again comes back. It does not
   swap the app's code (`code.undo_code` exists; nothing calls it yet).
 - `app.job_run` runs for the member who asks (their accounts, their pushes).

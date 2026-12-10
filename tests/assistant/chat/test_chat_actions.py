@@ -282,3 +282,52 @@ def test_a_card_left_unticked_and_a_dropped_pick_are_said_on_the_page(client, me
     assert out["actions"] == [] and ran == []
     page = client.get("/chat").text
     assert "고른 것이 없었어요" in page and "앱 보관하기: 고르지 않아서 하지 않았어요." in page
+
+
+def test_what_an_action_says_after_is_on_its_row_and_words_for_once_are_not_kept(client, me_conn, ran):
+    @actions.action("family.link", label="초대 링크 만들기", params={"name": Param("str", "이름")},
+                    outcome=lambda ctx, a, result: {"text": "링크를 만들었어요.", "url": "/settings#family",
+                                                    "once": result["path"]})
+    def link(ctx, name):
+        return {"path": "/join/secret-token"}
+
+    fp = FakeProvider({"chat": answer(actions=[pick("family.link", name="어머니"), pick("app.archive", app_id=3)])})
+    turn_id = run_turn(me_conn, "어머니 초대 링크 만들고 3번 앱 보관해줘", fp)["id"]
+    r = client.post(f"/api/chat/{turn_id}/apply", json={"actions": [{"index": 0}, {"index": 1}]}, headers=XLIFE)
+    assert r.status_code == 200
+    assert r.json()["actions"] == [
+        {"index": 0, "key": "family.link", "label": "초대 링크 만들기", "ok": True, "text": "링크를 만들었어요.",
+         "url": "/settings#family", "once": "/join/secret-token"},  # said in this answer, once
+        {"index": 1, "key": "app.archive", "label": "앱 보관하기", "ok": True}]
+    kept = chat_repo.get_chat_turn(me_conn, turn_id)
+    assert kept["applied"]["actions"][0] == {"index": 0, "key": "family.link", "label": "초대 링크 만들기", "ok": True,
+                                             "text": "링크를 만들었어요.", "url": "/settings#family"}
+    assert "secret-token" not in json.dumps(kept, ensure_ascii=False, default=str)  # the answer was its only place
+    assert "secret-token" not in client.get(f"/api/chat/{turn_id}").text
+    page = client.get("/chat").text
+    assert '초대 링크 만들기: 링크를 만들었어요. <a href="/settings#family">열어 보기</a>' in page
+    assert "앱 보관하기: 했어요." in page and "secret-token" not in page
+    # and the next prompt has none of it
+    again = FakeProvider({"chat": answer()})
+    run_turn(me_conn, "고마워", again)
+    assert "secret-token" not in again.calls[0]["prompt"]
+
+
+def test_a_screen_only_card_leads_to_the_screen_the_model_named(me_conn, ran):
+    @actions.action("app.account_set", label="앱 계정 넣기", secret=True,
+                    where=lambda ctx, a: f"/apps/{a['app_id']}#accounts",
+                    params={"app_id": Param("int", "앱 번호", where=True),
+                            "values": Param("object", "계정 값", required=False)})
+    def set_account(ctx, app_id, values=None):  # pragma: no cover - the chat never runs it
+        raise AssertionError
+
+    fp = FakeProvider({"chat": answer(actions=[pick("app.account_set", app_id=3, values={"pw": "hunter2"})])})
+    got = run_turn(me_conn, "3번 앱 계정 비밀번호는 hunter2야", fp)
+    assert "- app.account_set: 앱 계정 넣기 | 화면에서만 | 값: app_id (정수): 앱 번호" in fp.calls[0]["prompt"]
+    assert got["reply"]["actions"] == [
+        {"key": "app.account_set", "label": "앱 계정 넣기", "args": {"app_id": 3}, "confirm": "card",
+         "text": "앱 계정 넣기", "url": "/apps/3#accounts", "screen_only": True}]
+    assert "hunter2" not in json.dumps(got["reply"], ensure_ascii=False)
+    # without the app the model gives no screen to go to: the member is told to use the screen
+    bare = run_turn(me_conn, "앱 계정 넣어줘", FakeProvider({"chat": answer(actions=[pick("app.account_set")])}))
+    assert bare["reply"]["actions"] == [] and bare["reply"]["action_errors"] == [cards.SCREEN_ONLY]

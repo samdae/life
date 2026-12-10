@@ -341,7 +341,7 @@
   {# each action card says for itself whether it was done #}
   {% for ac in acts %}{% if not ac.screen_only %}
   {% set done = (ap.actions or [])|selectattr('index', 'equalto', loop.index0)|first %}
-  <p class="note" data-key="turn-{{ t.id }}-action-done-{{ loop.index0 }}" data-action-done="{{ ac.key }}">{{ ac.label }}: {% if not done %}고르지 않아서 하지 않았어요.{% elif done.ok %}했어요.{% else %}하지 못했어요. {{ done.error }}{% endif %}</p>
+  <p class="note" data-key="turn-{{ t.id }}-action-done-{{ loop.index0 }}" data-action-done="{{ ac.key }}">{{ ac.label }}: {% if not done %}고르지 않아서 하지 않았어요.{% elif done.ok %}{{ done.text or '했어요.' }}{% if done.url %} <a href="{{ done.url }}">열어 보기</a>{% endif %}{% else %}하지 못했어요. {{ done.error }}{% endif %}</p>
   {% endif %}{% endfor %}
   {% endif %}
   {% endif %}

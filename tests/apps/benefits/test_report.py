@@ -78,3 +78,22 @@ def test_what_waits_for_the_member_shows_as_a_tile_a_banner_and_a_note(me_conn, 
     ending = r.coming[0]
     assert ending.key == f"i{seeded['item_id']}-end-{soon}" and ending.source == "정부 혜택 · 쓰는 기간 끝남"
     assert ending.title == "월세액 세액공제" and ending.date == soon
+
+
+def test_the_chat_is_told_of_the_benefits_by_number(me_conn, policy_conn, seeded_briefing):
+    ctx = ctx_of(me_conn, policy_conn)
+    lines = report.build(ctx).context.split("\n")
+    assert lines[0] == report.CONTEXT_HEAD and "benefit.state" in lines[0] and len(lines) == 5
+    due = seeded_briefing["due"]
+    assert lines[1] == f"- [혜택 {seeded_briefing['item_id']}] 월세 세액공제를 신청하세요 (월세액 세액공제) | 해당 | {due}까지"
+    assert lines[2:] == ["- [혜택 202] 바뀐 제도 | 해당", "- [혜택 201] 새 제도 안내 (새 제도) | 해당",
+                         "- [혜택 203] 불확실한 제도 (월세액 세액공제) | 불확실"]
+    # a benefit marked as in use is listed too, with the day it ends
+    until = (ctx.today + timedelta(days=40)).isoformat()
+    benefit_repo.set_item_state(me_conn, seeded_briefing["item_id"], "using", until_day=until)
+    lines = report.build(ctx).context.split("\n")
+    assert lines[-2:] == [report.CONTEXT_USING, f"- [혜택 {seeded_briefing['item_id']}] 월세액 세액공제 | {until}까지"]
+
+
+def test_with_no_benefit_to_name_the_chat_is_told_nothing(me_conn, policy_conn, seeded):
+    assert report.build(ctx_of(me_conn, policy_conn)).context is None

@@ -602,20 +602,33 @@ CONFIRM = ("none", "card", "type_name")
 TYPES = ("int", "str", "bool", "date", "number", "list", "object")
 class ActionError(Exception): status, message
 @dataclass
-class Param: type, description="", required=True, choices=()
+class Param: type, description="", required=True, choices=(), where=False
 def action(key, *, label, params=None, confirm="card", admin_only=False, secret=False, chat=True,
-           describe=None, confirm_name=None, where=None, help="")      # decorator; fn(ctx, **args)
+           describe=None, confirm_name=None, where=None, help="", outcome=None)   # decorator; fn(ctx, **args)
 def get(key) -> Action | None; all_actions() -> list[Action]
 def clean_args(act, args) -> dict        # by the declared types; an unknown name or a wrong value is 400
 def run(ctx, key, args=None, *, typed=None, source="screen")
 def describe(ctx, key, args=None) -> dict    # {key, label, args, confirm, text, type?, url?, screen_only?}
 def catalog(ctx=None) -> list[dict]          # what the chat's model reads
+def outcome(ctx, key, args, result) -> dict  # {text?, url?, once?}: what the action says once it is done
+ADMIN_ONLY = "관리자만 할 수 있어요."
 ```
 
 - `run` checks the arguments, `admin_only`, and for `confirm="type_name"` that `typed` is
   `confirm_name(ctx, args)`; then calls the function and publishes the event `action`.
 - A `secret` action is never run with `source="chat"`: `describe` then returns
-  `screen_only` with the link from `where`.
+  `screen_only` with the link from `where`. Of an action that is not for the chat (`secret`, or
+  `chat=False`) `describe` and `catalog` read only the arguments declared `Param(..., where=True)`,
+  the ones that say which screen it is done on (the app of an account): they are checked like any
+  argument (a required one missing is 400), `describe(ctx, args)` and `where(ctx, args)` get them
+  alone, and everything else the caller sent is dropped unread. `describe` refuses an admin-only
+  action for a member who is not an admin (403 `ADMIN_ONLY`), as `run` does.
+- `outcome(ctx, key, args, result)` calls the action's `outcome(ctx, args, result)` and keeps of
+  its answer the non-empty strings `text` (a line on what came of it), `url` (a page to open: a path
+  of life, starting with one `/`) and `once` (words to show now and keep nowhere). `{}` when the
+  action has none, the key is unknown, or the function fails (the thing is done; a broken line must
+  not turn it into a failure). The chat puts `text` and `url` on the card's row and shows `once` in
+  a sheet at that moment (chapter 41); a screen's route answers with the action's own result.
 - The screen calls `POST /api/actions/{key}` (`Life.act`) or a route of its own that calls
   `actions.run`; the chat shows `describe` as a card and calls `run` when the member presses 적용
   (chapter 41). Keys in use are listed in each domain's chapter.

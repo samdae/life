@@ -22,14 +22,14 @@ the name.
 
 | Module | Job | Public names |
 |---|---|---|
-| `turn.py` | A turn from message to kept reply | `submit_message(message, member_id=OWNER_ID, attachments=None, *, skip_wait=False) -> int`, `reply_to(me_conn, turn, provider, *, strict=False) -> dict`, `build_from_plan(me_conn, turn, provider)`, `empty_reply(reply)`, `chat_schema(strict)`, `MAX_MESSAGE_CHARS` 2000, `PROGRESS_FINISH`, `LOOKUP_FAILED`, `NO_PLAN` |
-| `material.py` | What the prompt is made of besides the profile and the active apps | `wanted(me_conn, profile)`, `past_apps_text(me_conn, apps, talk)`, `stocks_text(me_conn)`, `targets_text()`, `history(turns)`, `earlier_turns(me_conn, turn_id)`, `PRIORITY_FIELDS`, `TARGETS`, `TARGET_HINTS` |
+| `turn.py` | A turn from message to kept reply | `submit_message(message, member_id=OWNER_ID, attachments=None, *, skip_wait=False) -> int`, `reply_to(me_conn, turn, provider) -> dict`, `build_from_plan(me_conn, turn, provider)`, `empty_reply(reply)`, `MAX_MESSAGE_CHARS` 2000, `PROGRESS_FINISH`, `LOOKUP_FAILED`, `NO_PLAN` |
+| `material.py` | What the prompt is made of besides the profile and the active apps | `wanted(questions, profile)`, `past_apps_text(me_conn, apps, talk)`, `app_notes(reports)`, `coming_text(ctx, reports)`, `targets()`, `targets_text()`, `history(turns)`, `earlier_turns(me_conn, turn_id)`, `PRIORITY_FIELDS`, `OWN_PAGES`, `COMING_ROWS` 30 |
 | `clean.py` | What is kept of the model's answers, records and screen to open | `answers(data, me_conn, said, photos=False)`, `records(data, apps, said, me_conn, photos=False)`, `open_target(target, targets, apps)`, `MAX_ANSWER_CHARS` 2000, `MAX_RECORDS` 30, `RECORD_ACTIONS` |
 | `cards.py` | Action cards: the catalog for the prompt, a card for each pick, running the ticked ones | `ctx_of(me_conn, member_id=None) -> Ctx`, `catalog_text(ctx)`, `from_picks(ctx, picks) -> (cards, errors)`, `run(ctx, cards, chosen) -> list[dict]`, `MAX_CARDS` 3, `SCREEN_ONLY`, `FAILED` |
 | `apply.py` | Applying what was ticked; dropping a proposed app | `apply_turn(me_conn, turn_id, *, field_keys, question_ids, record_indexes, build, seed=True, finish=False, shared=None, actions=None) -> dict`, `ticked(data)` (the body of an apply request as `apply_turn`'s arguments, or None), `discard_build(me_conn, turn_id) -> dict`, `ChatStateError` |
 | `worker.py` | The threads that answer turns; 멈추기; the push when a build is done | `process_next(provider=None) -> bool`, `start_worker(poll_seconds=1.0, workers=CHAT_WORKERS)`, `stop_worker(timeout=5.0)`, `stop_turn(me_conn, turn_id) -> bool`, `requeue_stale()`, `CHAT_WORKERS` 2 |
-| `judging.py` | The benefits app's open questions, as far as a turn goes | `open_questions(me_conn)`, `answer(me_conn, question_id, text) -> bool` |
-| `page.py` | What `chat.html` is drawn from | `view(me) -> dict`, `nudges_among(me, turns)`, `open_question_count(me)`, `CHAT_TURNS_SHOWN` 20 |
+| `waiting.py` | What the apps wait to hear from the member, as far as a turn goes | `of_reports(reports) -> list[dict]`, `open_questions(ctx)`, `answer(ctx, question_id, text, questions=None) -> bool` |
+| `page.py` | What `chat.html` is drawn from | `view(me, open_questions=0) -> dict`, `nudges_among(me, turns)`, `CHAT_TURNS_SHOWN` 20 |
 | `attach.py` | Files sent with a message | section 6 |
 | `lookup.py` | Searching every record of every app | section 7 |
 | `ask.py` | 물어보기: a question answered from the collected sources | section 8 |
@@ -37,7 +37,7 @@ the name.
 | `routes.py` | Pages and API; registers the workers | section 10 |
 | `cli.py` | `life ask "질문" [--item ID]` | `register(subparsers)` |
 
-What other folders use today (`grep -rn "assistant.chat" src tests`): `routes` (the router, loaded
+What other folders use today: `routes` (the router, loaded
 by `boot`; the shell's tests replace `routes._submit_question`), `cli.register` (`life.cli`), `repo`
 (the rows, in other domains' tests), and through the facade `chat.submit_message`,
 `chat.process_next`, `chat._empty_reply`; `ask.submit_question`, `ask.process_next`. The facade also
@@ -47,8 +47,9 @@ keeps the names that moved out of the folder: `MAX_QUESTIONS`, `MAX_ROUNDS`, `PL
 (`life.tools.appkit.describe`), `dictionary_text`, `display_value` (`life.core.profile.text`).
 
 Imports go down only: the chat uses the builder (`life.assistant.builder`), the app kit
-(`life.tools.appkit`), core, the briefing's `hub` (the header counts) and the assistant's own
-messages (`life.assistant.suggest.nudge`). What it still reads from an app directly is in section 13.
+(`life.tools.appkit`), core, the briefing's `hub` (the header counts, 다가오는 일) and the assistant's
+own messages (`life.assistant.suggest.nudge`). It imports no app: what it takes from the apps comes
+through the registry (section 13).
 
 ## 2. Tables and files
 
@@ -101,22 +102,24 @@ they can see (their own and the shared ones). `turn.reply_to` makes the reply:
 | `today` | `config.today_local()` | |
 | `dictionary` | `life.core.profile.text.dictionary_text()` | one line per input field: `- key (type): label \| 선택지 \| 단위 \| help` |
 | `profile_lines` | `profile_lines(profile)` | the known values, `- key: value`, or `없음` |
-| `wanted` | `material.wanted` | the open questions oldest first (`- [질문 <id>] (필드 <key>) <text>`), then the `PRIORITY_FIELDS` the profile lacks |
+| `wanted` | `material.wanted(questions, profile)` | the apps' open questions (`waiting.of_reports`) oldest first (`- [질문 <id>] (필드 <key>) <text>`), then the `PRIORITY_FIELDS` the profile lacks |
 | `apps` | `life.tools.appkit.describe.apps_text(active, records)` | one block per active app: head, collections and fields, totals counted in code, the newest `RECORDS_IN_PROMPT` records as `· #<id> <JSON>`; a block is cut at `APP_TEXT_CHARS` |
 | `past_apps` | `material.past_apps_text` | archived, finished and deleted apps with their stored summary; their records only when the talk names the app (`project.mentions`), else a line saying a lookup finds them |
-| `stocks` | `material.stocks_text` | the member's ticker trends (section 13) |
-| `targets` | `material.targets_text` | one `- <name>: <hint>` line per `TARGETS` entry |
+| `app_notes` | `material.app_notes(reports)` | what each app tells of itself (`Report.context`), under `### <the app's name>`; `없음` when none does (section 13) |
+| `coming` | `material.coming_text(ctx, reports)` | 다가오는 일 as the home lists it, the rows the member hid too: `- [<key> \| <date>] <오늘, D-n or n일 지남> <title> · <source>[ (숨김)]`, at most `COMING_ROWS`; the key and the date are what the action `coming.seen` takes |
+| `targets` | `material.targets_text` | one `- <name>: <hint>` line per screen: the assistant's `OWN_PAGES`, then the apps' (`registry.pages()`) |
 | `actions` | `cards.catalog_text(ctx)` | what else can be done, one line an action (section 4) |
 | `history` | `material.history(earlier_turns)` | the last `settings().chat_context_turns` finished turns, `사용자: …` / `봇: …`, with file names; before it what the assistant said first (`nudge.history_text`) |
 | `message` | the turn | `(글 없이 파일만 보냄)` when only files came |
 | `attachments` | `attach.prompt_text(files)` | section 6 |
 
-The answer follows `prompts/chat.json`: `reply`, `values`, `answers`, `ask`, `open`, `build`,
-`records`, `finish`, `lookup`, `actions`. Every key is required in the file (a real model's structured
-output needs that). `chat_schema(strict)` gives the file as it is for the server's own provider
-(`worker.process_next()` with no provider passes `strict=True`), and a copy in which `actions` may be
-missing for a provider that is handed in (a test's scripted reply written before the field existed).
-The code reads the field as `data.get("actions") or []` either way.
+The reports are read once a turn (`registry.reports(ctx)`): the open questions, the apps' notes and
+다가오는 일 all come from them.
+
+The answer follows `prompts/chat.json` (`load_schema("chat")`): `reply`, `values`, `answers`, `ask`,
+`open`, `build`, `records`, `finish`, `lookup`, `actions`. Every key is required (a real model's
+structured output needs that), whichever provider answers: a scripted reply in a test carries
+`"actions": []`.
 
 What the code keeps of the answer, in this order:
 
@@ -141,7 +144,8 @@ What the code keeps of the answer, in this order:
    Kept as `{field, label, value, display, current, quote[, source][, from_photo]}`.
 6. `answers` (`clean.answers`): answers to open questions without a field key, at most 2000
    characters, with a found quote: `{question_id, question, answer, quote}`.
-7. `open` (`clean.open_target`): a `TARGETS` name or `app:<id>` of an active app → `{url, label}`.
+7. `open` (`clean.open_target`): a name of `material.targets()` or `app:<id>` of an active app →
+   `{url, label}`.
 8. `records` (`clean.records`): per entry an active app, a known `action` and a found quote; at most
    `MAX_RECORDS`. `add`: values pass `spec.clean_record`; `change`: only the fields that change, the
    record it leaves must still pass and differ; `remove`: the record exists. Kept as `{app_id,
@@ -175,16 +179,24 @@ section "그 밖에 할 수 있는 일" of `chat.md`:
 ```
 - <key>: <label> | 값: <name> (<type>[, 다음 중 하나: a / b][, 없어도 됨])[: <description>]; … | <help>
 - <key>: <label> | 값 없음 | <help>
-- <key>: <label> | 화면에서만
+- <key>: <label> | 화면에서만[ | 값: <the arguments that say which screen>]
 ```
 
 Types are written as `정수`, `숫자`, `글자`, `true/false`, `YYYY-MM-DD`, `목록`, `객체`. An action that is
-not for the chat (`secret`, or `chat=False`: it needs the member's own device) is listed as `화면에서만`
-without its arguments. An admin-only action is not listed for a member who is not an admin. `없음`
+not for the chat (`secret`, or `chat=False`: it needs the member's own device) is listed as `화면에서만`;
+of its arguments only those that say which screen it is done on are listed (`Param(where=True)`: the
+app whose account it is), never a value it would store. An admin-only action is not listed for a
+member who is not an admin. `없음`
 when nothing is registered. The section tells the model to pick one only when the member asks for
 that very thing, never for what proposals 1 to 8 cover, at most three, to put the arguments in
-`args_json` (a JSON object as text) only when they are clear from the talk, and that 9번 (앱 지우기:
-"use the app's menu") holds only while no such action is listed.
+`args_json` (a JSON object as text) only when they are clear from the talk, that 9번 (앱 지우기:
+"use the app's menu") holds only while no such action is listed, and that for a `화면에서만` action it
+gives the key with only the values its line lists (no password, no account value): life shows the
+way to the screen.
+
+The numbers an action takes are in the prompt where the member's things are: an app's number in "내
+앱", `[질문 N]` in "알고 싶은 것", `메시지 N` and `항목 N` in what the assistant said first, `[혜택 N]`
+and `[동향 N]` in "앱이 알려 준 것" (each app's own lines, section 13), `[키 | 날짜]` in "다가오는 일".
 
 **Who.** `cards.ctx_of(me_conn, member_id)` makes the `Ctx` of a turn: the member's connection, the
 member's id, `is_admin` from `life.core.family`. Its policy connection opens on first use, so the
@@ -195,8 +207,11 @@ caller closes the Ctx (`with cards.ctx_of(...) as ctx:`); the member's connectio
 
 - no such key: left out without a word (the model made it up);
 - admin-only and the member is not an admin: left out, reason "관리자만 할 수 있어요.";
-- not for the chat: a link card made without arguments (what the model sent is never kept), or left
-  out with `SCREEN_ONLY` when the action names no screen (`where`);
+- not for the chat: a link card (`cards._link_card`). Of what the model sent only the arguments
+  that say which screen are read (`actions.describe` drops the rest unread, so a value is never
+  kept). Left out with `SCREEN_ONLY` when the action names no screen (`where`), when the model did
+  not say which (a required `where` argument is missing or wrong), or when the link is no path of
+  life; with the action's own message when it refuses for another reason (the app is not there);
 - else `actions.describe(ctx, key, args)`: an `ActionError` (wrong arguments, the thing is not there)
   leaves it out with the error's own message; any other exception with `FAILED`.
 
@@ -213,8 +228,9 @@ gives it:
 and a link card:
 
 ```
-{"key": "app.account.set", "label": "앱 계정 넣기", "args": {}, "confirm": "card",
- "text": "<the label, or the action's line without arguments>", "url": "/apps", "screen_only": true}
+{"key": "app.account_set", "label": "앱 계정 넣기", "args": {"app_id": 3}, "confirm": "card",
+ "text": "<the label, or the action's line from those arguments>", "url": "/apps/3#accounts",
+ "screen_only": true}
 ```
 
 The turn keeps the cards under `actions` and the reasons for the ones left out under `action_errors`
@@ -233,11 +249,18 @@ is ignored. Each row:
 ```
 {"index": 0, "key": "app.purge", "label": "앱 완전히 지우기", "ok": true}
 {"index": 1, "key": "app.archive", "label": "앱 보관하기", "ok": false, "error": "그 앱을 찾을 수 없어요."}
+{"index": 2, "key": "stocks.trend", "label": "티커 동향 찾기", "ok": true,
+ "text": "찾기 시작했어요. 3분쯤 뒤에 볼 수 있어요.", "url": "/stocks/ticker/12"}
+{"index": 0, "key": "family.invite", "label": "가족 초대 링크 만들기", "ok": true,
+ "text": "초대 링크를 만들었어요. …", "once": "/join/<token>"}      # `once`: in the API's answer only
 ```
 
-The rows are in the turn's applied record and in the API's answer, both under `actions`. What an
-action returns is neither kept nor shown (an action that reads something for the member needs its
-own way to show it).
+A row that went well carries what the action says once it is done (`actions.outcome`, chapter 10):
+`text` (shown in place of "했어요."), `url` (a 열어 보기 link beside it) and `once`. The rows are in
+the API's answer and, without `once`, in the turn's applied record (`apply.py`), both under
+`actions`: words meant for one moment (an invite link, which works as a key) are in the answer of
+the apply request and nowhere else, so neither the page drawn later nor the next turn's prompt has
+them.
 
 **On the page.** A runnable card is a row of the turn's proposal card: a tick (`data-kind="action"`,
 `value` = the card's index), the label (in the danger colour for `type_name`) and the text. A
@@ -246,8 +269,11 @@ own way to show it).
 says so and sends nothing), and the server checks again. A link card is drawn outside the form, with
 no tick: label, text, "이 일은 채팅으로 대신 할 수 없어요. 화면에서 직접 해 주세요." and a 화면에서 하기
 link to `url`; it stays after the turn is applied. After applying, the turn says "그 밖의 일 N건" in
-its 적용했어요 line and, for each runnable card, `<label>: 했어요.` / `하지 못했어요. <why>` / `고르지 않아서
-하지 않았어요.`.
+its 적용했어요 line and, for each runnable card, `<label>: 했어요.` (or the row's `text`, with a 열어
+보기 link when it has a `url`) / `하지 못했어요. <why>` / `고르지 않아서 하지 않았어요.`. A row with `once`
+opens a sheet before the page is drawn again (`chat-cards.js`, `showOnce`): the label, "지금 한 번만
+보여 드려요. 닫으면 다시 볼 수 없으니 복사해 두세요.", the words in a read-only box (a path of life is
+made a whole address with `location.origin`) and 복사 / 닫기; the page goes on when the sheet is closed.
 
 ## 5. Applying
 
@@ -328,35 +354,35 @@ after every record was read (`NO_RECORDS`, `NOT_FOUND`). The matches go to the `
 
 ## 8. 물어보기 (`ask.py`)
 
-A question about benefits, taxes and the collected items, answered from the sources with quotes.
+A question answered from the documents the apps hold, with quotes of the source. The asking is the
+chat's (the queue, the model call, checking the quotes, the page); what there is to read is the
+apps' (`registry.answer_contexts`), and the chat does not know which app a source is from. Today
+정부 혜택 is the one app that hands something over (chapter 30: the ranked items, each with its
+source text).
 
 ```python
 submit_question(question, item_id=None, member_id=OWNER_ID) -> int
 process_next(provider=None) -> bool     # False when no member has a queued ask
 start_worker(poll_seconds=2.0) / stop_worker(timeout=5.0)
-rank_for_question(policy_conn, question, *, limit) -> list[dict]
-search_words(question) -> str           # the question widened with official names (QUESTION_TERMS)
-item_of(policy_conn, item_id) -> dict | None      # the item a question is about, for the page
-item_titles(policy_conn, asks) -> dict[int, str]  # titles of the items past asks were about
+subject_of(ask) -> dict | None          # what a question was asked about, as the apps take it ({"item_id": n})
+subjects(ctx, ids) -> dict              # {id: {"title", "url"}}, from the app that knows each (registry.subjects)
 ```
 
-`rank_for_question` scores every current item in pure Python. With `bg(x)` the set of character
-bigrams of the normalised text and `n(s)` the size of a set:
+`process_next` tries the members in order and answers the first queued ask on that member's
+connection (`Ctx.for_member`). `registry.answer_contexts(ctx, question, subject)` gives one dict an
+app: `{"focus": <a line on the thing the question is about, or None>, "sources": [Source, …]}`
+(`life.core.report.Source`). The sources become `files`: `items.json` (each source's `row`) and
+`sources/<n>.txt` (its `text`), with an index line `- <source.key>: sources/<n>.txt` each. It runs
+the `ask` prompt with `tier="smart"` (placeholders `today`, `question`, `focus_item`, `profile_json`,
+`source_index`), checks every citation against the whole text behind the file it names
+(`source.full`, or `text`) and asks the source for the document a quote is from (`source.doc_of`),
+and stores `{answer, citations: [{file, quote, verified, doc_title, doc_url}], uncertain, missing,
+followups}`. Any exception finishes the ask with a Korean error message. Asks do not count against
+the daily budget.
 
-- `name` = the best, over the title and the aliases, of `n(bg(name) ∩ bg(q)) / n(bg(name))`;
-- `text` = `n(bg(q) ∩ bg(t)) / n(bg(q))`, where `t` is the summary joined with the audience, the
-  benefit text and the condition and action texts;
-- `score = 0.6 * name + 0.4 * text`; kept from 0.1, best first, at most `limit` items.
-
-`process_next` tries the active members in order and answers the first queued ask on that member's
-connection. Material: the focus item when given, then the ranked ones (`settings().ask_items`);
-`files`: `items.json` (per item its fields and `my_verdict` from the member's match) and
-`sources/<n>.txt` per item (`match.source_text_for_item`, `settings().ask_source_chars`, three times
-that for the focus item). It runs the `ask` prompt with `tier="smart"` (placeholders `today`,
-`question`, `focus_item`, `profile_json`, `source_index`), verifies every citation against the full
-source text behind the named file, and stores `{answer, citations: [{file, quote, verified,
-doc_title, doc_url}], uncertain, missing, followups}`. Any exception finishes the ask with a Korean
-error message. Asks do not count against the daily budget.
+The page (`GET /ask`, `ask.html`) is drawn inside the frame of the app that takes it
+(`registry.frame("ask", request, me)`: the tabs of 정부 혜택), or plainly (`ask_plain.html`) when no
+app does. `POST /api/ask` refuses an `item_id` no app knows (`ask.subjects`).
 
 ## 9. The worker: stop, send now, progress, push
 
@@ -397,7 +423,7 @@ Registered in `routes.py` (also `registry.add_worker(ask.start_worker)`,
 | `POST /api/chat/{id}/apply` | `{fields: [key], questions: [id], records: [index], build: bool, seed?: bool, finish?: bool, shared?: bool, actions?: [{index: int, typed?: str \| null}]}` | `{ok, saved, answered, recorded, changed, removed, finished, app_id, seeded, actions: [{index, key, label, ok, error?}], profile_hash}`; 400 for a body out of shape, 409 when not finished or applied before |
 | `POST /api/chat/{id}/check` | `{collection, values}` | `{values}` cleaned against the turn's proposed spec; nothing is stored |
 | `POST /api/chat/{id}/call/{func}` | `{args}` | `{ok, result}`: a test run of the proposed app's code with its starter records (the preview's `life.call`); 404 without code, 500 with the run's error |
-| `GET /ask` | `?item=` | the 물어보기 page (`ask.html`, drawn inside the benefits app: section 13) |
+| `GET /ask` | `?item=` | the 물어보기 page (`ask.html`, inside the frame of the app that takes it: section 8) |
 | `POST /api/ask` | `{question, item_id?}` | `{id}`; at most 2000 characters |
 | `GET /api/ask/{id}` | | the ask row |
 
@@ -461,19 +487,26 @@ running, in the same way as the chat (`update` starts it for a question just ask
 
 In `prompts/`: `chat.md` / `chat.json` (the turn), `lookup.md` / `lookup.json`, `ask.md` /
 `ask.json`. The finish prompt is the app kit's, the build prompts are the builder's. Prompt texts
-change model behaviour: the refactor added only the section "그 밖에 할 수 있는 일" with `{{actions}}`
-to `chat.md` and the field `actions` to `chat.json`.
+change model behaviour, so the refactor changed `chat.md` in three places only: the section "그 밖에 할
+수 있는 일" with `{{actions}}` (and the field `actions` in `chat.json`); the section "앱이 알려 준 것"
+with `{{app_notes}}`, in place of the one that named 주식칼럼 (its usage line is now the app's own:
+`trend.CHAT_HEAD`, chapter 35); and the section "다가오는 일" with `{{coming}}`.
 
-## 13. What the chat still reads from apps
+## 13. What the chat takes from the apps
 
-Each in one place, listed in `KNOWN` of `tests/test_layers.py`, to be replaced by the registry:
+Nothing by name: the chat imports no app (`tests/test_layers.py`), and a new app needs no change
+here. Everything comes through the registry (chapter 10):
 
-- `judging.py`: the benefits app's open questions (the prompt's `wanted`, the answers a turn
-  applies, the count on the page);
-- `material.stocks_text`: the member's ticker trends (`life.apps.stocks.trend.chat_text`), read
-  lazily and left out when it fails;
-- `ask.py`: the benefits' items, sources and matches;
-- `routes.py`: `/ask` is drawn with `benefit_views.sys_page` (inside the benefits app's frame).
+| What | From | Used for |
+|---|---|---|
+| open questions | `Report.questions` (`Question(id, text, field_key, action)`) | "알고 싶은 것" in the prompt; an answer the member ticks runs the question's `action` (`waiting.answer`); the count above the talk |
+| the app's own lines | `Report.context` | "앱이 알려 준 것": under the app's name, the app's own words on how to use what it holds, then its rows with the numbers its actions take (정부 혜택: `[혜택 N]` for `benefit.state`; 주식칼럼: `[동향 N]` for `stocks.trend_delete`). An app with nothing to tell gives `None` |
+| dates | `Report.coming` | "다가오는 일" (`hub.coming_rows`, as the home draws it) with the key and date `coming.seen` takes |
+| screens | `App.pages` (`registry.Page(key, url, label, hint)`) | "열 수 있는 화면" and the `open` proposal |
+| actions | `life.core.actions` | "그 밖에 할 수 있는 일" and the action cards (section 4) |
+| sources for a question | `App.answer_context`, `App.subjects`, `App.frame` | 물어보기 (section 8) |
+
+A report that fails is left out by `registry.reports` (logged); the turn goes on without that app.
 
 ## 14. Tests
 
@@ -485,7 +518,8 @@ message, fp)`; the builder's fakes come from `tests/assistant/builder/helpers.py
 | `test_chat.py` | values need the member's words, applying once and only what was ticked, answers, ask and open, records, a failed call |
 | `test_chat_records.py` | changing and removing records, finishing a project, finished apps in the prompt |
 | `test_chat_build.py` | a build through a turn: rounds of questions, the 기획서, the screen, the code and its test runs, changing an app, progress, 만들기 취소 |
-| `test_chat_actions.py` | a pick becomes a card; a bad pick is dropped; applying runs the action once with `source="chat"`; a refused card does not undo the rest; `type_name`; a secret action is only a link; an admin-only action is not offered to a member; the strict schema for the server's own provider; the page and the API |
+| `test_chat_actions.py` | a pick becomes a card; a bad pick is dropped; applying runs the action once with `source="chat"`; a refused card does not undo the rest; `type_name`; a secret action is only a link, to the screen the model named, and none of its values is kept; an admin-only action is not offered to a member; the schema asks for every key; what an action says after is on its row and words for once are not kept; the page and the API |
+| `test_waiting.py` | the open questions come from the reports and are answered through the asking app's action; the apps' notes under their names; 다가오는 일 with the key and date `coming.seen` takes; the screens to open |
 | `test_chat_worker.py` | stopping, waiting for the earlier turn, the push of a finished build |
 | `test_chat_scripts.py` | the page scripts keep to the page rules (registered for their page, `update` and `live: false`, listeners on `root` and taken off, no redraw inside a busy work), the pages load them, every row of the talk carries its key |
 | `test_chat_apps_web.py`, `test_chat_files_web.py` | the pages and the API |

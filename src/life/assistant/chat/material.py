@@ -1,15 +1,16 @@
 """What the chat's prompt is made of, besides the profile and the active apps: what life still wants
-to know, the apps that are over, what an app tells of itself, the screens it can open and the talk
-so far. docs/impl/41-assistant-chat.md
+to know, the apps that are over, what each app tells of itself, what is coming, the screens it can
+open and the talk so far. docs/impl/41-assistant-chat.md
 
 What comes from an app comes through the registry: its open questions and its own lines are in its
-report (life.core.report), its screens are its registry.Page list.
+report (life.core.report), its screens are its registry.Page list. The chat names no app.
 """
 
 from __future__ import annotations
 
 import logging
 
+from life.assistant.briefing import hub
 from life.assistant.chat import attach
 from life.assistant.chat import repo as chat_repo
 from life.core import config, registry
@@ -29,7 +30,7 @@ OWN_PAGES = [registry.Page("briefing", "/briefing", "브리핑", "모든 앱을 
              registry.Page("profile", "/profile", "내 정보", "내 정보 (프로필)"),
              registry.Page("apps", "/apps", "홈", "앱 서랍"),
              registry.Page("settings", "/settings", "설정")]
-NO_CONTEXT = "(없음)"
+COMING_ROWS = 30  # rows of 다가오는 일 the prompt lists
 
 assert all(k in fields.FIELD_BY_KEY and not fields.FIELD_BY_KEY[k].derived for k in PRIORITY_FIELDS)
 
@@ -73,10 +74,27 @@ def past_apps_text(me_conn, apps: list[dict], talk: str) -> str:
     return "\n".join(blocks) if blocks else "없음"
 
 
-def app_context(reports: list, key: str) -> str:
-    """What the app `key` tells the chat of itself (Report.context: 주식칼럼's last ticker trends), for
-    the part of the prompt that is about that app. The chat works without it."""
-    return next((r.context for r in reports if r.app.key == key and r.context), NO_CONTEXT)
+def app_notes(reports: list) -> str:
+    """What each app tells the chat of itself (Report.context: how to use what it holds for the member
+    now, and the numbers its actions take), under the app's name. An app with nothing to tell, or
+    whose report failed, is not there: the chat works without it."""
+    blocks = [f"### {r.app.name}\n{r.context}" for r in reports if r.context]
+    return "\n\n".join(blocks) if blocks else "없음"
+
+
+def coming_text(ctx, reports: list) -> str:
+    """다가오는 일 as the home and the briefing list it, a line each with the key and the date the
+    action coming.seen takes; a row the member hid is marked."""
+    rows = hub.coming_rows(ctx.me, reports, ctx.today, hidden=False)
+    hid = hub.seen_rows(ctx.me, ctx.today)
+    lines = []
+    for r in rows[:COMING_ROWS]:
+        when = "오늘" if r["days"] == 0 else f"D-{r['days']}" if r["days"] > 0 else f"{-r['days']}일 지남"
+        mark = " (숨김)" if r["key"] in hid else ""
+        lines.append(f"- [{r['key']} | {r['date']}] {when} {r['title']} · {r['source']}{mark}")
+    if len(rows) > COMING_ROWS:
+        lines.append(f"- 그 밖에 {len(rows) - COMING_ROWS}건")
+    return "\n".join(lines) if lines else "없음"
 
 
 def targets() -> dict[str, tuple[str, str]]:

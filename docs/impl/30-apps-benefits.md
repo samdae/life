@@ -503,10 +503,11 @@ The checks, with their answers:
   `question`) or, for a question in words about an item, clears that item's verdicts so that it is
   judged again.
 - **`benefit.dismiss_question`**: 404 "그 질문을 찾을 수 없어요.".
-- **`benefit.run`**: 403 "관리자만 실행할 수 있어요." unless the member is the admin (it spends the
-  model quota of the whole family); 400 "실행할 단계를 확인해 주세요." for an empty list or an
-  unknown step (`views.RUN_STEPS`). `started` is false while a run is going (below). No page calls
-  it: the scheduled runs cover it. It stays for scripts and the chat.
+- **`benefit.run`**: `admin_only` (it spends the model quota of the whole family): 403 "관리자만 할 수
+  있어요." for anyone else, on the card already, and the catalog does not list it for them; 400 "실행할
+  단계를 확인해 주세요." for an empty list or an unknown step (`views.RUN_STEPS`). `started` is false
+  while a run is going (below); in the chat the row then says "이미 돌고 있어서 새로 시작하지 않았어요."
+  (`outcome`). No page calls it: the scheduled runs cover it. It stays for scripts and the chat.
 
 The arguments are typed (`life.core.actions.Param`), so an argument of the wrong type, a missing
 required one or an unknown one is refused before the function runs with the generic 400 "요청 내용을

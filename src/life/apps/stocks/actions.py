@@ -42,6 +42,7 @@ def _describe_trend(ctx, args: dict) -> str:
                 "name": Param("str", "code를 넣을 때 그 종목의 이름 (예: 삼성전자). code가 없으면 뺀다",
                               required=False)},
         describe=_describe_trend,
+        outcome=lambda ctx, args, result: {"text": "찾기 시작했어요. 3분쯤 뒤에 볼 수 있어요.", "url": result["url"]},
         help="어떤 종목의 요즘 동향이나 분위기를 새로 알아봐 달라고 할 때 고른다. 최근 30일 SNS·뉴스와 관련 컬럼을 "
              "모아 정리하는 데 3분쯤 걸리고, 끝나면 주식칼럼의 티커 화면(결과의 url)에서 본다. 한 사람이 한 번에 "
              "3개까지 찾을 수 있다. 주가를 맞히거나 사고팔 때를 알려 주는 일이 아니다.")
