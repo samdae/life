@@ -107,7 +107,7 @@ def _describe_react(ctx, args: dict) -> str:
 
 @action("nudge.react", label="비서가 가져온 것에 답하기", describe=_describe_react,
         help="비서가 먼저 가져온 항목 하나를 두고 좋다, 관심 없다, 하겠다고 할 때. 그 항목이 말하는 일 자체"
-             "(앱 만들기 등)는 따로 한다.",
+             "(앱 만들기 등)는 따로 한다. '[이미 답함: …]'이 붙은 항목에 같은 답을 다시 하지 않는다.",
         params={
             "item_id": Param("int", "답할 항목의 번호: 대화 기록에서 비서가 먼저 보낸 글의 '항목 N'"),
             "reaction": Param("str", "acted(해 줘, 열기: 하기로 함), liked(좋아요: 이런 걸 더 가져옴), "

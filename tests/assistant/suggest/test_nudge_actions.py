@@ -211,3 +211,8 @@ def test_the_chat_reads_the_numbers_the_actions_take(me_conn):
     assert f"비서(먼저 보냄, {config.today_local().isoformat()}, 메시지 {nudge_id}): 민수님, 찾아온 게 있어요." in text
     assert f'  - (항목 {idea}) 장보기 앱 만들어 드릴까요?: 자주 사는 걸 기억해요. (해 줘 = "장보기 앱 만들어줘")' in text
     assert f"  - (항목 {news}) 겨울 캠핑장 예약 열려: '캠핑' 새 소식이에요." in text
+    # an answered item says so: 해 줘 answers first and then sends its words to the chat
+    repo.react(me_conn, idea, "acted")
+    text = repo.history_text(me_conn, None)
+    assert '(해 줘 = "장보기 앱 만들어줘") [이미 답함: 해 줘를 누름]' in text
+    assert "새 소식이에요. [" not in text

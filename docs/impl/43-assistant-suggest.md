@@ -159,7 +159,10 @@ than its own.
 | `nudge.less` | `nudge_id?` | card | 덜 자주; with `nudge_id` that message counts as answered |
 
 The chat's model learns the numbers from `repo.history_text`, which the chat puts before its history:
-each message is headed "비서(먼저 보냄, <day>, 메시지 N)" and each item starts with "(항목 N)".
+each message is headed "비서(먼저 보냄, <day>, 메시지 N)" and each item starts with "(항목 N)". An item
+the member already answered ends with "[이미 답함: 해 줘를 누름]" (or 좋아요, 관심 없어요): 해 줘 answers
+and then sends its words, and without the mark the reply offered a `nudge.react` card for the same
+answer (2026-12-10).
 
 ## 8. Prompt
 

@@ -95,16 +95,22 @@ def mark_pushed(conn, nudge_id: int) -> None:
     conn.commit()
 
 
+ANSWERED = {"acted": "해 줘를 누름", "liked": "좋아요를 누름", "dismissed": "관심 없어요를 누름"}
+
+
 def history_text(conn, since: str | None) -> str:
     """What the assistant said first since `since`, for the chat's prompt. Each message and item
     carries its number (메시지 N, 항목 N): what the actions nudge.react, nudge.less and prefs.nudge
-    take, so the member can answer in words what the bubble's buttons answer."""
+    take, so the member can answer in words what the bubble's buttons answer. An item already
+    answered says so: without it, 해 줘 (which answers and then sends its words) got a nudge.react
+    card for the same answer in the reply (2026-12-10)."""
     lines = []
     for n in reversed(list_nudges(conn, since=since, limit=5)):
         lines.append(f"비서(먼저 보냄, {n['day']}, 메시지 {n['id']}): {n['intro']}")
         for it in n["items"]:
             lines.append(f"  - (항목 {it['id']}) {it['title']}: {it['body']}"
-                         + (f" (해 줘 = \"{it['say']}\")" if it.get("say") else ""))
+                         + (f" (해 줘 = \"{it['say']}\")" if it.get("say") else "")
+                         + (f" [이미 답함: {ANSWERED[it['reaction']]}]" if it.get("reaction") in ANSWERED else ""))
     return "\n".join(lines)
 
 
