@@ -248,3 +248,41 @@ def test_a_finished_trend_shows_the_summary_and_its_sources(client):
         assert text in r.text, text
     listing = client.get("/stocks/ticker").text
     assert "NVIDIA" in listing and "기대가 커지는 중이에요" in listing
+
+
+def test_rows_that_come_and_go_have_a_key(client, gant_up):
+    """The shell keeps a row's node from one drawing of the page to the next by its data-key."""
+    first = client.post("/api/stocks/trends", json={"query": "NVDA"}, headers=XLIFE).json()
+    second = client.post("/api/stocks/trends", json={"query": "TSLA"}, headers=XLIFE).json()
+    listing = client.get("/stocks/ticker").text
+    for trend in (first, second):
+        assert f'data-key="trend-{trend["id"]}" data-trend data-trend-id="{trend["id"]}" data-status="queued"' in listing
+    assert listing.count('data-key="trend-') == 2
+    daily = client.get("/stocks").text
+    assert 'data-key="daily-224305346386"' in daily and 'data-key="column-224462251924"' in daily
+    assert 'data-key="column-224462251924"' in client.get("/stocks?view=archive").text
+
+
+def test_the_ticker_script_follows_the_page_rules():
+    """stocks.js as the shell expects a page script (docs/impl/35-apps-stocks.md 7): two pages with mount,
+    unmount and update, not live (they poll their own trends), and nothing that leaves or reloads the
+    document by itself."""
+    from pathlib import Path
+
+    from life.apps import stocks
+
+    script = (Path(stocks.__file__).parent / "static" / "stocks.js").read_text(encoding="utf-8")
+    assert script.count('Life.page("stocks_ticker", pageOf(') == 1
+    assert script.count('Life.page("stocks_trend", pageOf(') == 1 and script.count("Life.page(") == 2
+    for part in ("live: false", "mount: mount", "unmount: leave", "update: function (main)"):
+        assert script.count(part) == 1, part
+    for banned in ("location.", "fetch(", "DOMContentLoaded", "window.addEventListener", "document.addEventListener",
+                   "document.querySelector", "document.getElementById", "LifeUI", "alert("):
+        assert banned not in script, banned
+    # the page is left or drawn again only once the button is free: after Life.busy, never in its work
+    pieces = script.split("Life.busy(")[1:]
+    assert len(pieces) == 2
+    for piece in pieces:
+        work, after = piece.split(").then(function () {", 1)
+        assert "Life.go(" not in work and "Life.refresh(" not in work
+        assert "Life.go(" in after.split("});", 1)[0]

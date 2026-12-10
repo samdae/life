@@ -18,8 +18,8 @@ def test_the_kit_keeps_the_names_screens_use():
     """The screens kept in the database (apps.screen_html) call these: a name once given stays."""
     offered = set(re.findall(r"^  LifeUI\.(\w+) = ", read("life-ui.js"), re.M))
     assert offered >= {"today", "formatDate", "formatMonth", "formatTime", "daysUntil", "dday", "sheet", "confirm",
-                       "alert", "toast", "pickDate", "pickMonth", "pickTime", "pickOption", "enhance", "barChart",
-                       "ring", "monthView", "icon"}
+                       "alert", "toast", "closeLayers", "pickDate", "pickMonth", "pickTime", "pickOption", "enhance",
+                       "barChart", "ring", "monthView", "icon"}
     css = read("life-ui.css")
     for part in (".card {", ".btn {", ".btn-primary {", ".badge {", ".chip {", ".notice, .banner {", ".field {",
                  ".list-row a", ".drow > a", ".dchip {", ".set-row {", ".subtab {", ".stat {", ".widget {",
@@ -53,8 +53,8 @@ def test_every_sample_the_script_moves_is_on_the_page(client):
     script = read("gallery.js")
     names = set(re.findall(r'\b(?:demo|on)\("([a-z-]+)"', script))
     assert {"busy", "chips", "subtabs", "bars", "range-out", "month", "month-out", "pick-out", "sheet", "confirm",
-            "confirm-danger", "alert", "toast", "toast-action", "pick-date", "pick-month", "pick-time",
-            "pick-option"} == names
+            "confirm-danger", "alert", "close-layers", "toast", "toast-action", "pick-date", "pick-month",
+            "pick-time", "pick-option"} == names
     for name in names:
         assert f'data-demo="{name}"' in page, name
     assert 'id="ui-range"' in page and 'data-demo-ring="62"' in page
@@ -63,6 +63,19 @@ def test_every_sample_the_script_moves_is_on_the_page(client):
 def test_the_gallery_script_follows_the_page_rules():
     script = read("gallery.js")
     assert script.count('Life.page("ui", {') == 1 and "mount: function (root)" in script and "unmount: function ()" in script
+    # changed in place it starts again only where it must (update); the shell does not refresh it by itself (live)
+    assert script.count("update: function (root)") == 1 and script.count("live: false") == 1
     for banned in ("location.", "fetch(", "document.querySelector", "document.getElementById", "setInterval(",
                    "window.addEventListener", "document.addEventListener"):
         assert banned not in script, banned
+
+
+def test_the_kit_closes_every_layer_for_the_shell():
+    """LifeUI.closeLayers(): what the shell calls before it swaps to another page. It goes through each
+    layer's own closing (closeLayer's Promise), so the history step a layer added is popped before it
+    resolves, and it waits for a layer that is already on its way out."""
+    script = read("life-ui.js")
+    start = script.index("  LifeUI.closeLayers = function () {")
+    body = script[start:script.index("  };", start)]
+    assert "Promise.resolve()" in body and "dismiss(top)" in body and "closeLayer(top)" in body
+    assert "leaving" in body and "history." not in body and "setTimeout" not in body

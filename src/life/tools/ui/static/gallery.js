@@ -3,7 +3,12 @@
 
    A Life.page: the demos are found under root when the page is shown, and when it leaves the listeners
    and timers are taken away and the theme the page came with is put back. A sheet, dialog or toast a
-   demo opened belongs to the kit and closes as everywhere else. */
+   demo opened belongs to the kit and closes as everywhere else.
+
+   Nothing on the page is the member's data, and what it shows is what the member did to the samples,
+   so it is not live (the shell does not refresh it by itself). When the page is changed in place all
+   the same (Life.refresh), update starts the showing again if an element it listens on, writes to or
+   drew is no longer on the page. */
 (function () {
   "use strict";
 
@@ -11,19 +16,26 @@
   var UI = window.LifeUI;
   if (!UI) return;
 
-  /* Returns what takes this showing away again. */
+  /* Returns what takes this showing away again. Its root is the page it was made for, and its intact()
+     says whether that page still has every element the showing listens on, writes to or drew. */
   function show(root) {
     var html = document.documentElement;
     var saved = html.getAttribute("data-theme");
     var alive = true;
     var undo = [];
+    var held = [];
 
     function demo(name) {
       return root.querySelector('[data-demo="' + name + '"]');
     }
+    function hold(el) {
+      if (el) held.push(el);
+      return el;
+    }
     function listen(el, type, fn) {
       if (!el) return;
       el.addEventListener(type, fn);
+      hold(el);
       undo.push(function () {
         el.removeEventListener(type, fn);
       });
@@ -93,22 +105,22 @@
 
     /* ---- numbers ---- */
     root.querySelectorAll("[data-demo-ring]").forEach(function (slot) {
-      slot.replaceWith(UI.ring(+slot.getAttribute("data-demo-ring")));
+      slot.replaceWith(hold(UI.ring(+slot.getAttribute("data-demo-ring"))));
     });
     var bars = demo("bars");
     if (bars) {
-      UI.barChart(bars, [
+      hold(UI.barChart(bars, [
         { label: "예식", value: 1200 }, { label: "스드메", value: 450 }, { label: "혼수", value: 800 },
         { label: "여행", value: 600 }, { label: "예물", value: 300 },
-      ], { format: function (v) { return v + "만"; }, label: "항목별 예산" });
+      ], { format: function (v) { return v + "만"; }, label: "항목별 예산" }));
     }
     var range = root.querySelector("#ui-range");
-    var rangeOut = demo("range-out");
+    var rangeOut = hold(demo("range-out"));
     if (rangeOut) listen(range, "input", function () { rangeOut.textContent = range.value; });
 
     /* ---- calendar ---- */
     var month = demo("month");
-    var monthOut = demo("month-out");
+    var monthOut = hold(demo("month-out"));
     if (month) {
       var today = UI.today();
       var base = today.slice(0, 8);
@@ -117,16 +129,16 @@
       marks[base + "10"] = "드레스 피팅";
       marks[base + "17"] = "청첩장";
       marks[base + "24"] = "리허설";
-      UI.monthView(month, {
+      hold(UI.monthView(month, {
         marks: marks,
         onSelect: function (date) {
           monthOut.textContent = UI.formatDate(date) + (marks[date] ? " · " + marks[date] : " · 일정 없음");
         },
-      });
+      }).el);
     }
 
     /* ---- layers and pickers ---- */
-    var pickOut = demo("pick-out");
+    var pickOut = hold(demo("pick-out"));
     function picked(label, value) {
       if (!alive) return; /* answered after the page left */
       pickOut.textContent = value === null ? label + ": 닫았어요" : label + ": " + (value === "" ? "(지움)" : value);
@@ -177,6 +189,16 @@
     on("alert", function () {
       UI.alert("알림 권한은 휴대폰 설정에서 바꿀 수 있어요.", { title: "안내" }).then(function () { picked("안내 창", "확인"); });
     });
+    on("close-layers", function () {
+      /* a dialog over a sheet, closed together as the shell closes what is open before it shows another page */
+      UI.sheet({ title: "아래 시트", body: "조금 뒤에 위의 창과 함께 닫혀요." });
+      UI.alert("두 창이 곧 함께 닫혀요.", { title: "위 창" });
+      wait(1500).then(function () {
+        return UI.closeLayers();
+      }).then(function () {
+        picked("겹친 창", "함께 닫았어요");
+      });
+    });
     on("toast", function () {
       UI.toast("저장했어요.");
     });
@@ -200,16 +222,25 @@
       }).then(function (v) { picked("목록", v); });
     });
 
-    return function () {
+    function end() {
       alive = false;
       undo.splice(0).forEach(function (stop) {
         stop();
       });
+    }
+    end.root = root;
+    end.intact = function () {
+      /* a ring's place without its ring is a sample the server sent again */
+      return !root.querySelector("[data-demo-ring]") && held.every(function (el) {
+        return root.contains(el);
+      });
     };
+    return end;
   }
 
   var leave = null;
   Life.page("ui", {
+    live: false,
     mount: function (root) {
       if (leave) leave();
       leave = show(root);
@@ -217,6 +248,11 @@
     unmount: function () {
       if (leave) leave();
       leave = null;
+    },
+    update: function (root) {
+      if (leave && leave.root === root && leave.intact()) return;
+      if (leave) leave();
+      leave = show(root);
     },
   });
 })();
