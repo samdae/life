@@ -14,3 +14,4 @@ life.toml
 secrets/
 *.key
 *.pass
+.claude/worktrees/
