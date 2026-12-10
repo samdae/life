@@ -1,5 +1,5 @@
 """The family's members, invitation links and the marks the members see of each other.
-See docs/IMPLEMENTATION.md section 4.5 and DESIGN 4 "가족".
+See docs/impl/10-core.md section 3 and DESIGN 4 "가족".
 
 Works on a family connection or a member connection (the family's tables are attached to it).
 Nothing here returns a password hash except password_hash_of, and nothing logs one.

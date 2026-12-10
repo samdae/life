@@ -28,8 +28,8 @@ docs/impl/NN-<구획>.md       구획마다 챕터 하나 (목차: docs/IMPLEMEN
 - **템플릿·정적 파일·프롬프트는 이름으로 찾는다**(구획 폴더 어디에 있든). 이름이 겹치면 오류.
 - **모든 기능은 채팅으로도**: 버튼이 하는 일은 `actions.py`에 함수로 한 번 쓰고, 화면과 채팅이 같이 부른다.
 - **앱은 그리지 않고 보고한다**: 홈·브리핑·푸시에 나올 것은 `report.py`가 데이터로 내고 비서가 그린다.
-- **화면 JS**: `Life.page(이름, {mount, unmount})`, 바뀐 뒤엔 `Life.refresh()`, 이동은 `Life.go()`.
-  `location.reload()`와 인라인 스크립트는 쓰지 않는다.
+- **화면 JS**: `Life.page(이름, {mount, update, unmount})`, 바뀐 뒤엔 `Life.refresh()`, 이동은 `Life.go()`.
+  `location.reload()`와 인라인 스크립트는 쓰지 않는다. `update`가 있어야 화면이 제자리에서 바뀐다.
 
 ## 일하는 순서
 

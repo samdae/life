@@ -1,4 +1,4 @@
-"""LLM token usage log. See docs/IMPLEMENTATION.md section 6.4.
+"""LLM token usage log. See docs/impl/11-core-llm.md section 4.
 
 Every model run appends one JSON line to logs_dir()/llm-usage.jsonl. Budgets read it to stop a
 run when the day's token cap is reached, and `life status` and the settings page show it.

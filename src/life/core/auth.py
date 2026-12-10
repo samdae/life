@@ -1,7 +1,7 @@
 """Login for each family member: scrypt password hash, signed session cookie that names the
 member, login rate limit.
 
-See docs/IMPLEMENTATION.md section 9.2. Nothing in this module logs or prints a password.
+See docs/impl/10-core.md section 5. Nothing in this module logs or prints a password.
 """
 
 from __future__ import annotations

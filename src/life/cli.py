@@ -1,4 +1,4 @@
-"""Command line entry point. See docs/IMPLEMENTATION.md section 10."""
+"""Command line entry point. See docs/impl/10-core.md section 11."""
 
 from __future__ import annotations
 

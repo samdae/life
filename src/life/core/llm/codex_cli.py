@@ -1,4 +1,4 @@
-"""Codex CLI provider. See docs/IMPLEMENTATION.md section 6.2."""
+"""Codex CLI provider. See docs/impl/11-core-llm.md section 2."""
 
 from __future__ import annotations
 

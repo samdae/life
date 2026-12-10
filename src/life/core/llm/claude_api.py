@@ -1,4 +1,4 @@
-"""Claude API provider. See docs/IMPLEMENTATION.md section 6.5.
+"""Claude API provider. See docs/impl/11-core-llm.md section 5.
 
 One request per run: the prompt (files inlined) as one user message, the answer constrained to
 the task's JSON schema with structured outputs, streamed so that a long extraction cannot hit a

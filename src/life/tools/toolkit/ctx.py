@@ -112,21 +112,21 @@ class Ctx:
         except ValueError:
             seen = []
         known = set(seen)
+        fresh: list[str] = []  # the keys this run saw first, each once, in order
 
         def key_of(item: Any) -> str:
             value = key(item) if callable(key) else (item.get(key) if isinstance(item, dict) and key else item)
             raw = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
             return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
-        new, keys = [], []
+        new = []
         for item in items:
             k = key_of(item)
-            keys.append(k)
             if k not in known:
                 new.append(item)
                 known.add(k)
-        seen = (seen + [k for k in keys if k not in set(seen)])[-DIFF_KEEP:]
-        path.write_text(json.dumps(seen), encoding="utf-8")
+                fresh.append(k)
+        path.write_text(json.dumps((seen + fresh)[-DIFF_KEEP:]), encoding="utf-8")
         return new
 
     # ---- the app's own records ----

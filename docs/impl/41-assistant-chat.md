@@ -316,6 +316,10 @@ bytes)])` checks all of them before it writes any, so a refused upload leaves no
 - names are cleaned (`clean_name`: the last path part, NFC, no control characters, at most
   `NAME_CHARS` 80 with the extension kept).
 
+Before it is sent, `chat.js` draws a photo again (not a GIF) at most `PHOTO_SIDE` 1600 px on its
+longest side as JPEG 0.85, turned as the camera held it: smaller to send and to read, and the
+phone's location data is gone. A browser that cannot draw it sends the original.
+
 The turn keeps `attachments: [{n, kind 'image'|'document', format, name, size, file, text_file,
 chars}]` (paths relative to the data folder). `path_of` / `text_of` read only files inside
 `data/uploads` (a stored path that leads elsewhere gives None). `image_paths` are the photos still
@@ -351,6 +355,12 @@ after every record was read (`NO_RECORDS`, `NOT_FOUND`). The matches go to the `
 `메모하기` call per part (notes of at most `NOTES_CHARS` 4,000), condensed again when needed, then one
 `답하기` call (`MAX_PARTS` 100 is a safety stop). The answer (`lookup.json`): `reply`, `found`,
 `notes`. Progress texts: `PROGRESS_SEARCH`, `PROGRESS_WIDE`, `PROGRESS_ALL`, `PROGRESS_JOIN`.
+
+`material` is one line per record (`record_line`), at most `LINE_CHARS` 600: `#<id> [<app> ·
+<collection>] <label> <value> · … (적은 날 <day>, 적은 사람 <name>)`, the writer only for a shared
+app. `totals` (`totals_text`) is counted in code, never by the model: per app and collection the
+matching records out of all, the sums of the money and number fields, and the same per month and per
+value of the first `CHOICE_GROUPS` 3 choice fields.
 
 ## 8. 물어보기 (`ask.py`)
 

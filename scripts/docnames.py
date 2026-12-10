@@ -65,6 +65,7 @@ def corpus() -> str:
                 continue
     for extra in ("pyproject.toml", "CLAUDE.md"):
         if (ROOT / extra).is_file():
+            parts.append(extra)  # the file's own name is a name too
             parts.append((ROOT / extra).read_text(encoding="utf-8"))
     return "\n".join(parts)
 

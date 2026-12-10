@@ -1,4 +1,4 @@
-"""SQLite connections for policy.db and me.db. See docs/IMPLEMENTATION.md section 4.1."""
+"""SQLite connections for policy.db and me.db. See docs/impl/10-core.md section 2.1."""
 
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ COMMIT;
 
 OWNER_ID = 1  # the first member: the person who set life up, the family's admin
 
-# Version 6: the family (DESIGN 4 "가족", IMPLEMENTATION 4.1). The personal tables move to the first
+# Version 6: the family (DESIGN 4 "가족", docs/impl/10-core.md 2.1). The personal tables move to the first
 # member's own file; me.db keeps what the family shares.
 PERSONAL_TABLES = ("profile", "questions", "points", "matches", "triage", "item_states", "briefings",
                    "asks")
@@ -434,7 +434,7 @@ MIGRATIONS: dict[str, dict[int, Any]] = {"policy": {2: _POLICY_2},
 
 
 class LifeConnection(sqlite3.Connection):
-    """A connection that knows whose it is: member_id is set by connect_member (IMPLEMENTATION 4.4
+    """A connection that knows whose it is: member_id is set by connect_member (docs/impl/10-core.md 2.2
     says how the repos use it: core/db/util.py member_of) and None on a family connection."""
 
     member_id: int | None = None
@@ -470,7 +470,7 @@ def connect_policy() -> sqlite3.Connection:
 
 
 def connect_family() -> LifeConnection:
-    """me.db alone: what the family shares (IMPLEMENTATION 4.1)."""
+    """me.db alone: what the family shares (docs/impl/10-core.md 2.1)."""
     return _open(config.me_db_path(), "schema_me.sql", "me")
 
 

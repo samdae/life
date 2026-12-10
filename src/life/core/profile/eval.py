@@ -1,4 +1,4 @@
-"""Condition evaluation against a profile. See docs/IMPLEMENTATION.md section 5."""
+"""Condition evaluation against a profile. See docs/impl/10-core.md section 4."""
 
 from __future__ import annotations
 

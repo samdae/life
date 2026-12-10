@@ -1,4 +1,4 @@
-"""Version 6 of me.db: the family (DESIGN 4 "가족", IMPLEMENTATION 4.1). A version 5 database with
+"""Version 6 of me.db: the family (DESIGN 4 "가족", docs/impl/10-core.md 2.1). A version 5 database with
 one owner becomes the family database plus the owner's own file, losing nothing."""
 
 from __future__ import annotations

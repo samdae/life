@@ -146,6 +146,8 @@ def test_diff_gives_what_earlier_runs_did_not_see(test_ctx, tmp_path, monkeypatc
     assert ctx.diff("seen", items + [{"id": 3, "t": "다"}], key="id") == [{"id": 3, "t": "다"}]
     assert ctx.diff("seen", [{"id": 1, "t": "바뀜"}], key="id") == []        # the key decides, not the rest
     assert ctx.diff("seen", [{"id": 4}, {"id": 4}], key="id") == [{"id": 4}]  # once in one run too
+    kept = json.loads((ctx.folder / "state" / "diff-seen.json").read_text(encoding="utf-8"))
+    assert len(kept) == len(set(kept)) == 4                                 # and remembered once
     assert ctx.diff("by-fn", items, key=lambda item: item["t"]) == items
     assert ctx.diff("by-fn", [{"id": 9, "t": "가"}], key=lambda item: item["t"]) == []
     assert ctx.diff("whole", ["a", "b"]) == ["a", "b"] and ctx.diff("whole", ["b", "c"]) == ["c"]

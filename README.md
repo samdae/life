@@ -4,8 +4,10 @@
 
 | 문서 | 내용 |
 |---|---|
+| `docs/PRODUCT.md` | 무엇을 만드는지: 기능과 기획 |
 | `docs/DESIGN.md` | 왜 이렇게 만들었는지: 구조, 결정, 확인한 사실, 남은 위험 |
-| `docs/IMPLEMENTATION.md` | 모듈 간 계약 (구현 명세) |
+| `docs/IMPLEMENTATION.md`, `docs/impl/` | 모듈 간 계약 (구현 명세): 목차와 구획마다 한 챕터 |
+| `CLAUDE.md` | 폴더 지도와 일하는 규칙 |
 | `docs/BUILD_PROMPT.md` | 비개발자가 AI 코딩 도구에 넣어 같은 기능을 처음부터 만들게 하는 빌드 프롬프트 (개인 정보 없음) |
 | `deploy/README.md` | 휴대폰에서 열기: Cloudflare 터널과 Access, 예약 작업, 알림 |
 

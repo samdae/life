@@ -1,4 +1,4 @@
-"""Stopping a model call from another thread: the chat's 멈추기 (docs/IMPLEMENTATION.md 6.1).
+"""Stopping a model call from another thread: the chat's 멈추기 (docs/impl/11-core-llm.md section 1).
 
 A worker runs its calls inside `watching(event)`. Setting the event from another thread makes
 the call in flight end at once (the Codex process tree is killed, the Claude stream is closed)

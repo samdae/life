@@ -1,4 +1,4 @@
--- members/<id>.db: one family member's own data (DESIGN 4 "가족", IMPLEMENTATION 4.1).
+-- members/<id>.db: one family member's own data (DESIGN 4 "가족", docs/impl/10-core.md 2.1).
 -- Opened with me.db (the family's database) attached as `family`; a table of the same name must
 -- never exist in both files, except kv (this one holds the member's settings).
 -- item_id columns refer to policy.db items.id. The shapes are those of me.db version 5.
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS points (
   created_at   TEXT NOT NULL
 );
 
--- Verdict for one item version (see schema_me.sql and IMPLEMENTATION 8.5).
+-- Verdict for one item version (see schema_me.sql and docs/impl/32-apps-benefits-pipeline.md, match).
 CREATE TABLE IF NOT EXISTS matches (
   id           INTEGER PRIMARY KEY,
   item_id      INTEGER NOT NULL,

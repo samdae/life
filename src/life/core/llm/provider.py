@@ -1,4 +1,4 @@
-"""LLM provider interface and shared helpers. See docs/IMPLEMENTATION.md section 6.1."""
+"""LLM provider interface and shared helpers. See docs/impl/11-core-llm.md section 1."""
 
 from __future__ import annotations
 

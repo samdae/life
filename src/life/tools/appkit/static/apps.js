@@ -213,7 +213,7 @@
           Life.busy(run, async function () {
             var r = await Life.api("POST", "/api/apps/" + appId + "/jobs/" + encodeURIComponent(job.key) + "/run");
             Life.toast(r.ok ? "실행했어요." : "실패했어요: " + (r.error || ""));
-          }, "실행하는 중…");
+          }, "실행하는 중…").catch(function (e) { Life.toast(e.message || "실행하지 못했어요."); }); /* refused: running already, not in use */
         });
         li.append(text, run);
         if (job.stopped || (job.last && job.last.ok === false)) {
@@ -244,7 +244,12 @@
           del.type = "button";
           del.addEventListener("click", async function () {
             if (!(await LifeUI.confirm("저장한 계정 값을 지울까요?", { ok: "지우기", danger: true }))) return;
-            await Life.api("POST", "/api/apps/" + appId + "/accounts/" + encodeURIComponent(account.key) + "/delete");
+            try {
+              await Life.api("POST", "/api/apps/" + appId + "/accounts/" + encodeURIComponent(account.key) + "/delete");
+            } catch (e) {
+              Life.toast(e.message || "지우지 못했어요.");
+              return;
+            }
             accountsChanged(sheet, appId, name);
           });
           li.append(del);

@@ -1,4 +1,4 @@
-"""Scripted provider for tests. See docs/IMPLEMENTATION.md section 6.3."""
+"""Scripted provider for tests. See docs/impl/11-core-llm.md section 3."""
 
 from __future__ import annotations
 

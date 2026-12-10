@@ -1,4 +1,4 @@
-"""Polite HTTP client: per-host delay, retries, fixed User-Agent. See IMPLEMENTATION.md 7.1."""
+"""Polite HTTP client: per-host delay, retries, fixed User-Agent. See docs/impl/10-core.md section 8."""
 
 from __future__ import annotations
 

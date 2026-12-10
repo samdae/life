@@ -1,4 +1,4 @@
-"""Paths, clock helpers and settings. See docs/IMPLEMENTATION.md section 3."""
+"""Paths, clock helpers and settings. See docs/impl/10-core.md section 1."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def members_dir() -> Path:
 
 
 def member_db_path(member_id: int) -> Path:
-    """One family member's own database (IMPLEMENTATION 4.1)."""
+    """One family member's own database (docs/impl/10-core.md 2.1)."""
     return members_dir() / f"{int(member_id)}.db"
 
 

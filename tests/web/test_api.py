@@ -1,4 +1,4 @@
-"""Every JSON route of docs/IMPLEMENTATION.md section 9.1."""
+"""Every JSON route of the built-in pages (each domain's chapter under docs/impl/ lists its own)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Quote verification and evidence windows. See docs/IMPLEMENTATION.md section 8.1."""
+"""Quote verification and evidence windows. See docs/impl/10-core.md section 7."""
 
 from __future__ import annotations
 

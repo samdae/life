@@ -1,4 +1,4 @@
-"""Shared fixtures for every test folder. See docs/IMPLEMENTATION.md section 12.
+"""Shared fixtures for every test folder. See docs/impl/00-ground-rules.md section 9.
 
 Imports of life modules happen inside the fixtures so that this file can always be loaded.
 """

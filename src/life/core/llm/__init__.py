@@ -1,1 +1,1 @@
-"""LLM access. See docs/IMPLEMENTATION.md section 6."""
+"""LLM access. See docs/impl/11-core-llm.md."""

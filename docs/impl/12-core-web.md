@@ -12,7 +12,8 @@ server.py     folders of every domain, static_url, render, the answers, the gate
 routes.py     core's own addresses: /healthz, login and logout, POST /api/actions/{key},
               GET /api/events, the push devices, sw.js, the icons
 live.py       the watch on the database files behind GET /api/events
-fmt.py        template filters (kdate, dday, kdatetime, safe_url, ...)
+fmt.py        template filters: kdate, dday, dday_class, kdatetime, kstamp, safe_url, emph,
+              ktokens (token counts: 4,500 / 12.3만 / 1.2억), group_int
 templates/    base.html, login.html, setup.html, error.html, _macros.html
 static/       app.js, motion.js, sw.js, style.css, icons/, manifest.webmanifest
 ```
@@ -26,8 +27,14 @@ installs the shell (`server.install`) and includes each module's `router`. On st
 `registry.run_startup()`, and `registry.start_workers()` unless `LIFE_DISABLE_WORKER=1`.
 
 Anything that reads the registry outside the server (a script, a test) calls `boot.load()` first;
-`tests/conftest.py` does it once per session. `life serve` (`cli_web.py`) runs `create_app()` under
-uvicorn on `127.0.0.1:<settings().port>`.
+`tests/conftest.py` does it once per session.
+
+`cli_web.py` adds three commands (`register(subparsers)`): `serve [--host 127.0.0.1] [--port N]`
+runs `create_app()` under uvicorn (the port from the settings unless given); `set-password
+[--member N]` sets a member's password (the first member unless given; asked twice without echo,
+"<name>의 새 비밀번호 (N자 이상)"; exit 1 for no active member of that id or two different entries; the
+member's sessions end: this is how a forgotten password is reset); `push-test` sends a test push to
+every member's devices.
 
 ## 2. `server.py`
 
@@ -180,7 +187,15 @@ async def stream(member_id, gone, ...) -> AsyncIterator[str]
 - `motion.js`: `LifeMotion.here(doc?)`, `LifeMotion.type(from, now, traverse)`, `LifeMotion.served`;
   sets the transition's type on a full load (`pagereveal`).
 - `sw.js`: web push only (shows the notice; a tap focuses or opens the app at the notice's `url`;
-  `quiet_on` skips a notice about a page that is open in front). It caches nothing.
+  `quiet_on` skips a notice about a page that is open in front). It caches nothing. `GET /sw.js`
+  answers with `Service-Worker-Allowed: /` and `Cache-Control: no-cache`.
+- `manifest.webmanifest`: name `life`, `display: standalone`, `start_url: /`, the icons (`icon-192`,
+  `icon-512` with `purpose: any`; `maskable-192`, `maskable-512` full bleed; `favicon.svg`) and three
+  shortcuts shown on a long press of the app icon (채팅 `/chat`, 내 혜택 `/wallet`, 브리핑 `/briefing`).
+  `base.html` links it with `crossorigin="use-credentials"` (it is behind the same login).
+- `icons/`: every file is written by `scripts/make_icons.py` (standard library only) and committed:
+  the app icons above, `apple-touch-icon.png` (180), `favicon-32.png`, `favicon.ico` (16/32/48) and
+  `badge-96.png` (white on transparent: the small icon of a notification).
 - `style.css`: the shared rules (shell, tab bar, cards, rows, motion). A domain's own rules go in its
   own file (`server.add_stylesheet`).
 - `app.js` is the shell alone. It holds no page's and no app's buttons: 다가오는 일 ✓ is the

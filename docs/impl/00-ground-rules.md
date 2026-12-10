@@ -194,11 +194,16 @@ does not depend on it: the live refresh watches the databases (chapter 12).
   or `python -m pytest tests/apps/benefits -q`. `python scripts/names.py` lists names used but never
   bound (after moving code); `python scripts/docnames.py` lists names a chapter mentions that the
   code no longer has (after renaming). The venv has no pip; run with `%USERPROFILE%\.life\venv\Scripts\python.exe`.
+- `pyproject.toml` holds only pytest's settings: `pythonpath = ["src", "."]`, and
+  `--import-mode=importlib`, so test files in different folders may share a base name. Test modules
+  do not import each other: what two of them need is a fixture in a `conftest.py` or `tests/support/`.
 - A change is done when the whole suite passes, not only the domain's.
 
 ## 10. Running and deploying
 
-- The package is not installed: `PYTHONPATH=src`, `python -X utf8 -m life <command>` (`scripts\life.ps1`).
+- The package is not installed (a `.pth` file breaks on the Korean path): `PYTHONPATH=src`,
+  `python -X utf8 -m life <command>`. `scripts\life.ps1` does that with the venv's Python and
+  `PYTHONDONTWRITEBYTECODE=1`, and ends with Python's exit code.
   `life serve` is the web app (`life.boot:create_app`), `life run-daily` the daily job.
 - The real server runs from the `main` checkout's `src` (scheduled task "Life Server", port 8054).
   Work happens on a branch in a worktree; `main` changes only at deploy.

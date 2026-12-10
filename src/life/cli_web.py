@@ -1,4 +1,4 @@
-"""Web commands: serve, set-password, push-test. See docs/IMPLEMENTATION.md section 9.5."""
+"""Web commands: serve, set-password, push-test. See docs/impl/12-core-web.md section 1."""
 
 from __future__ import annotations
 
