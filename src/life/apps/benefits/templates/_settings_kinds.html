@@ -4,7 +4,7 @@
   {% if hidden_kinds %}
   <p class="card-why">이 종류는 브리핑 맨 아래 &lsquo;참고&rsquo;에 접혀 있어요.</p>
   <div class="actions">
-    {% for k, label in hidden_kinds %}<button type="button" class="btn" data-kind-hide="{{ k }}" data-hidden="0">{{ label }} 다시 보기</button>{% endfor %}
+    {% for k, label in hidden_kinds %}<button type="button" class="btn" data-kind-hide="{{ k }}" data-hidden="0" data-key="kind-{{ k }}">{{ label }} 다시 보기</button>{% endfor %}
   </div>
   {% else %}
   <p class="card-why">없어요. 항목 화면에서 &lsquo;이런 종류는 참고로만&rsquo;을 누르면 여기에 생겨요.</p>

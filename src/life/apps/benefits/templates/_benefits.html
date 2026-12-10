@@ -18,7 +18,7 @@
 {%- set bits = [] -%}
 {%- if e.headline and e.title and e.headline != e.title %}{% set _ = bits.append(e.title) %}{% endif -%}
 {%- if e.due %}{% set _ = bits.append((e.due|kdate) ~ '까지 ' ~ (e.due|dday)) %}{% endif -%}
-<li class="drow"><a href="/items/{{ e.item_id }}">
+<li class="drow"{% if e.item_id %} data-key="benefit-{{ e.item_id }}"{% endif %}><a href="/items/{{ e.item_id }}">
   <span class="drow-text"><span class="drow-main">{{ e.headline or e.title }}</span>{% if bits %}<span class="drow-sub">{{ bits|join(' · ') }}</span>{% endif %}</span>
   <span class="drow-end">{% if e.others %}{{ badge(e.others[0].label, 'ok') }}{% elif e.fresh %}{{ badge('새로', 'blue') }}{% elif e.changed %}{{ badge('바뀜', 'blue') }}{% else %}{{ verdict_badge(e.verdict) }}{% endif %}</span></a></li>
 {%- endmacro %}
@@ -45,7 +45,7 @@
 {%- endmacro %}
 
 {% macro entry_card(e, actions=true, level=3) %}
-<article class="card{% if e.grade == 1 %} card-top{% endif %}" data-entry data-item-id="{{ e.item_id }}">
+<article class="card{% if e.grade == 1 %} card-top{% endif %}" data-entry data-item-id="{{ e.item_id }}"{% if e.item_id %} data-key="benefit-{{ e.item_id }}"{% endif %}>
   {% if e.headline and e.title and e.headline != e.title %}<p class="eyebrow">{{ e.title }}</p>{% endif %}
   <h{{ level }} class="card-title">{% if e.item_id %}<a href="/items/{{ e.item_id }}">{{ e.headline or e.title }}</a>{% else %}{{ e.headline or e.title }}{% endif %}</h{{ level }}>
   {{ chips(e.chips) }}

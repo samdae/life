@@ -6,7 +6,7 @@
   {% if runs %}
   <ul class="plain runs">
     {% for r in runs %}
-    <li>
+    <li data-key="run-{{ r.id }}">
       <span>{{ r.job_label }}</span>
       {% if r.status == 'ok' %}{{ badge(r.status_label, 'ok') }}{% elif r.status == 'running' %}{{ badge(r.status_label, 'blue') }}{% elif r.status == 'partial' %}{{ badge(r.status_label, 'warn') }}{% else %}{{ badge(r.status_label, 'danger') }}{% endif %}
       <span class="meta-text">{{ r.started_at|kdatetime }}</span>

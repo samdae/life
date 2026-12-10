@@ -589,21 +589,48 @@ and `ask.html` (the chat) extends `sysapp.html`: keep these names and arguments.
 Life.page("questions", {
   mount: function (root) { /* one click listener on root */ },
   unmount: function () { /* stop the wait for the refresh, take the listener off */ },
+  update: function () {},  /* refreshed in place: nothing to do */
 });
 ```
 
-It keeps nothing between showings and looks elements up when a click comes. 건너뛰기 posts
-`/api/questions/<id>/dismiss` and calls `Life.refresh()`. 저장 reads the card's input with
-`LifeFields.read` (`fields.js`, the profile's), refuses an empty one ("값을 입력해 주세요. 모르면
-건너뛰기를 누르세요."), posts `/api/questions/<id>/answer` with `{value}` (the button reads "저장 중…"),
-toasts "저장했어요." and calls `Life.refresh()` half a second later; `unmount` stops that wait. An
-error is shown in the card's `[data-error]`.
+It keeps nothing between showings: the one listener is on the page itself and the card, its input
+and its error box are looked up when a click comes. So `update` is empty and the page is refreshed
+in place (by `Life.refresh()`, and by itself when the member's data changes): a card that stays is
+the same node, with what was typed into it. It has no `live: false` (it polls nothing) and no
+listener on `window` or `document`.
 
-The state buttons (`[data-set-state]` inside an element with `data-item-id`: the cards and the item
-page's panel) and the kind buttons (`[data-kind-hide]`) are handled by the shell's `app.js` (chapter
-12), which posts the two routes above; the app's pages only carry the attributes: `data-set-state`
-(`done`, `using`, `ignored`, `later`, `clear`), `data-again-days`, `data-done-note`, `data-note`,
-`data-until-from` (the id of the date input), `data-kind-hide` with `data-hidden` (`1` or `0`).
+건너뛰기 posts `/api/questions/<id>/dismiss`. 저장 reads the card's input with `LifeFields.read`
+(`fields.js`, the profile's), refuses an empty one ("값을 입력해 주세요. 모르면 건너뛰기를 누르세요."),
+posts `/api/questions/<id>/answer` with `{value}` (the button reads "저장 중…") and toasts
+"저장했어요.". Both show the page again with `Life.refresh()` once `Life.busy` is over, never inside
+its work (busy puts the button's own label back when the work returns): 건너뛰기 at once, 저장 half
+a second after the toast. `unmount` stops that wait, and a page that left while the request was on
+its way is not refreshed. An error is shown in the card's `[data-error]`.
+
+**Rows carry `data-key`**, so that a refresh in place follows a row when its list changes:
+
+| element | `data-key` |
+|---|---|
+| a question card (`questions.html`) | `question-<question id>` |
+| whatever is drawn for one item: `entry_card`, `entry_row`, a card of 내 혜택, a row of 걸러낸 것 (both lists), a card of 관련 혜택 | `benefit-<item id>` |
+| a row of the 내 혜택 strip on `/benefits` | `wallet-<item id>` |
+| a tier on `/benefits` | `tier-<tier id>` |
+| a category group of 내 혜택 | `wallet-group-<category>` |
+| a run in 설정 > 최근 실행 | `run-<run id>` |
+| a "다시 보기" button in 설정 > 참고로만 보는 종류 | `kind-<kind>` |
+
+The category heads and "더 보기" folds of `/benefits` and the groups of 걸러낸 것 have none: the
+shell's page tests match their markup letter for letter. The lists of the item page (conditions,
+steps, amendments, quotes, sources, versions) have none either: nothing is kept per row, and they
+change only with a new version of the item. Inside a question card the profile's input already has
+a `data-key` of its own, the field's key (`_profile.html`).
+
+The other pages have no script of their own. The state buttons (`[data-set-state]` inside an
+element with `data-item-id`: the cards and the item page's panel) and the kind buttons
+(`[data-kind-hide]`) are handled by the shell's `app.js` (chapter 12), which posts the two routes
+above; the app's pages only carry the attributes: `data-set-state` (`done`, `using`, `ignored`,
+`later`, `clear`), `data-again-days`, `data-done-note`, `data-note`, `data-until-from` (the id of
+the date input), `data-kind-hide` with `data-hidden` (`1` or `0`).
 
 ## Prompts
 
@@ -634,6 +661,8 @@ schema each). They are the pipeline's: chapter 32.
 - `test_repo_policy.py`: the policy repo through `repo/policy.py`: sources, documents and their
   versions, sections, items with their versions and evidence, the key, the search; also the
   connection set-up and the migration of a version 1 database.
+- `test_page_keys.py`: the `data-key` of question cards, of what is drawn for an item on `/benefits`,
+  `/wallet` and `/filtered`, and of the rows of the two 설정 cards.
 - `collect/` and `pipeline/`: chapters 31 and 32.
 
 The pages and the API as a whole are checked by the shell's `tests/web` (`test_pages.py`,

@@ -21,7 +21,7 @@
 {% endif %}
 
 {% for r in rows %}
-<article class="card">
+<article class="card" data-key="benefit-{{ r.item.id }}">
   <h2 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h2>
   <div class="meta">
     {{ badge(r.match.verdict, 'green' if r.match.verdict == '해당' else 'warn') }}
