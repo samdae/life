@@ -133,7 +133,7 @@ def make_entry(item_id: int, **overrides) -> dict:
 def seeded_briefing(me_conn, seeded):
     """A daily briefing for today with entries in several sections."""
     from life.core.config import today_local
-    from life.core.db import me_repo
+    from life.apps.benefits.repo import member as benefit_repo
 
     from datetime import timedelta
 
@@ -159,7 +159,7 @@ def seeded_briefing(me_conn, seeded):
             {"id": "ongoing", "title": "계속 해당되는 것", "entries": []},
         ],
     }
-    briefing_id = me_repo.save_briefing(me_conn, day=today.isoformat(), kind="daily",
+    briefing_id = benefit_repo.save_briefing(me_conn, day=today.isoformat(), kind="daily",
                                         title=f"{today.month}월 {today.day}일 브리핑", body=body,
                                         entry_count=4, notify_count=3)
     return {"id": briefing_id, "item_id": item_id, "due": due}

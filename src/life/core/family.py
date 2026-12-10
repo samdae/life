@@ -168,7 +168,7 @@ def set_invite_member(conn, invite_id: int, member_id: int) -> None:
 
 def others_marks(conn, member_id: int) -> dict[int, list[dict]]:
     """{item_id: [{member_id, name, state}]}: the benefits other active members marked 신청함 or
-    쓰는 중 (me_repo.set_item_state keeps the rows)."""
+    쓰는 중 (benefit_repo.set_item_state keeps the rows)."""
     rows = conn.execute(
         "SELECT m.item_id, m.state, m.member_id, p.name FROM item_marks m "
         "JOIN members p ON p.id = m.member_id WHERE m.member_id<>? AND p.status='active' "

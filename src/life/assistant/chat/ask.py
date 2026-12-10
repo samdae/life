@@ -11,7 +11,9 @@ import unicodedata
 from life.core import config
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.assistant.chat import repo as chat_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.provider import LLMProvider, get_provider, load_schema, render_prompt
 from life.core.evidence import quote_in_text
@@ -54,7 +56,7 @@ def search_words(question: str) -> str:
 def submit_question(question: str, item_id: int | None = None, member_id: int = db_conn.OWNER_ID) -> int:
     conn = db_conn.connect_member(member_id)
     try:
-        return me_repo.create_ask(conn, question, item_id=item_id)
+        return chat_repo.create_ask(conn, question, item_id=item_id)
     finally:
         conn.close()
 
@@ -103,7 +105,7 @@ def _answer(policy_conn, me_conn, ask: dict, provider: LLMProvider) -> dict:
         if all(item["id"] != i["id"] for i in items):
             items.append(item)
 
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     item_rows, files, fulls, owners, index = [], {}, {}, {}, []
     for n, item in enumerate(items, 1):
         is_focus = focus is not None and item["id"] == focus["id"]
@@ -112,7 +114,7 @@ def _answer(policy_conn, me_conn, ask: dict, provider: LLMProvider) -> dict:
         name = f"sources/{n}.txt"
         files[name], fulls[name], owners[name] = windows, full, item
         index.append(f"- {item['key']}: {name}")
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         item_rows.append({
             "id": item["id"], "key": item["key"], "title": item["title"], "summary": item["summary"],
             "kind": item["kind"], "status": item["status"], "confirmed": item["confirmed"],
@@ -158,17 +160,17 @@ def process_next(provider: LLMProvider | None = None) -> bool:
 def _process_member(member_id: int, provider: LLMProvider | None) -> bool:
     me = db_conn.connect_member(member_id)
     try:
-        ask = me_repo.claim_next_ask(me)
+        ask = chat_repo.claim_next_ask(me)
         if ask is None:
             return False
         policy = None
         try:
             policy = db_conn.connect_policy()
             answer = _answer(policy, me, ask, provider or get_provider())
-            me_repo.finish_ask(me, ask["id"], answer=answer)
+            chat_repo.finish_ask(me, ask["id"], answer=answer)
         except Exception as exc:
             log.exception("ask %s failed", ask["id"])
-            me_repo.finish_ask(me, ask["id"], error=f"답변을 만들지 못했습니다: {exc}")
+            chat_repo.finish_ask(me, ask["id"], error=f"답변을 만들지 못했습니다: {exc}")
         finally:
             if policy is not None:
                 policy.close()

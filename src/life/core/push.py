@@ -15,7 +15,8 @@ from datetime import date
 from pathlib import Path
 
 from life.core import config
-from life.core.db import me_repo
+from life.core.config import now_iso
+from life.core.db.util import member_of, row as _row
 
 log = logging.getLogger("life.web.push")
 
@@ -60,6 +61,52 @@ def briefing_lines(briefing: dict | None, limit: int = PUSH_LINES) -> list[str]:
             if len(out) >= limit:
                 return out
     return out
+
+
+# --- the devices that take pushes (table push_subscriptions) -----------------------------------
+
+
+def upsert_subscription(conn, *, endpoint: str, p256dh: str, auth: str,
+                        user_agent: str | None = None) -> int:
+    """A device's subscription, for the member of the connection (a phone that changes hands
+    moves to the member who subscribed last)."""
+    from life.core.db.conn import OWNER_ID
+
+    conn.execute(
+        """INSERT INTO push_subscriptions (endpoint, p256dh, auth, user_agent, created_at, member_id)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth,
+             user_agent=excluded.user_agent, fail_count=0, member_id=excluded.member_id""",
+        (endpoint, p256dh, auth, user_agent, now_iso(), member_of(conn) or OWNER_ID))
+    conn.commit()
+    return conn.execute("SELECT id FROM push_subscriptions WHERE endpoint=?",
+                        (endpoint,)).fetchone()[0]
+
+
+def list_subscriptions(conn) -> list[dict]:
+    """The member's devices; every device on a family connection."""
+    member = member_of(conn)
+    if member is None:
+        rows = conn.execute("SELECT * FROM push_subscriptions ORDER BY id").fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM push_subscriptions WHERE member_id=? ORDER BY id",
+                            (member,)).fetchall()
+    return [_row(r) for r in rows]
+
+
+def delete_subscription(conn, endpoint: str) -> None:
+    conn.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
+    conn.commit()
+
+
+def mark_subscription_result(conn, endpoint: str, *, ok: bool) -> None:
+    if ok:
+        conn.execute("UPDATE push_subscriptions SET last_ok_at=?, fail_count=0 WHERE endpoint=?",
+                     (now_iso(), endpoint))
+    else:
+        conn.execute("UPDATE push_subscriptions SET fail_count=fail_count+1 WHERE endpoint=?",
+                     (endpoint,))
+    conn.commit()
 
 
 def _b64url(data: bytes) -> str:
@@ -113,7 +160,7 @@ def _status_of(exc: Exception) -> int | None:
 def send_push(me_conn, payload: dict) -> dict:
     """Send payload to every subscription. 404 and 410 delete the subscription."""
     result = {"sent": 0, "removed": 0, "failed": 0}
-    subscriptions = me_repo.list_subscriptions(me_conn)
+    subscriptions = list_subscriptions(me_conn)
     if not subscriptions:
         return result
     key_path, _public = ensure_vapid_keys()
@@ -126,14 +173,14 @@ def send_push(me_conn, payload: dict) -> dict:
         except Exception as exc:  # noqa: BLE001 - every failure is counted, none may stop the loop
             status = _status_of(exc)
             if status in (404, 410):
-                me_repo.delete_subscription(me_conn, sub["endpoint"])
+                delete_subscription(me_conn, sub["endpoint"])
                 result["removed"] += 1
             else:
-                me_repo.mark_subscription_result(me_conn, sub["endpoint"], ok=False)
+                mark_subscription_result(me_conn, sub["endpoint"], ok=False)
                 result["failed"] += 1
                 log.warning("push failed (status %s): %s", status, type(exc).__name__)
             continue
-        me_repo.mark_subscription_result(me_conn, sub["endpoint"], ok=True)
+        mark_subscription_result(me_conn, sub["endpoint"], ok=True)
         result["sent"] += 1
     return result
 

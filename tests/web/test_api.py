@@ -9,7 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from life.core.config import today_local
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
+from life.assistant.chat import repo as chat_repo
+from life.core import push
+from life.apps.benefits.repo import runs as runs_repo
 from life.web import app as app_module
 from life.core import push
 
@@ -23,10 +27,10 @@ def test_item_state_done_and_clear(client, me_conn, seeded):
     item_id = seeded["item_id"]
     r = client.post(f"/api/items/{item_id}/state", json={"state": "done"}, headers=XLIFE)
     assert r.status_code == 200 and r.json()["ok"] is True
-    assert me_repo.get_item_states(me_conn)[item_id]["state"] == "done"
+    assert benefit_repo.get_item_states(me_conn)[item_id]["state"] == "done"
     r = client.post(f"/api/items/{item_id}/state", json={"state": None}, headers=XLIFE)
     assert r.status_code == 200
-    assert item_id not in me_repo.get_item_states(me_conn)
+    assert item_id not in benefit_repo.get_item_states(me_conn)
 
 
 def test_item_state_later_sets_snooze_date(client, me_conn, seeded):
@@ -35,10 +39,10 @@ def test_item_state_later_sets_snooze_date(client, me_conn, seeded):
                     headers=XLIFE)
     expected = (today_local() + timedelta(days=3)).isoformat()
     assert r.json()["snooze_until"] == expected
-    assert me_repo.get_item_states(me_conn)[item_id]["snooze_until"] == expected
+    assert benefit_repo.get_item_states(me_conn)[item_id]["snooze_until"] == expected
     # default is a week
     client.post(f"/api/items/{item_id}/state", json={"state": "later"}, headers=XLIFE)
-    assert me_repo.get_item_states(me_conn)[item_id]["snooze_until"] == \
+    assert benefit_repo.get_item_states(me_conn)[item_id]["snooze_until"] == \
         (today_local() + timedelta(days=7)).isoformat()
 
 
@@ -60,36 +64,36 @@ def test_item_state_validation(client, seeded):
 
 
 def test_answer_question_with_field_key_writes_profile(client, me_conn):
-    qid = me_repo.open_question(me_conn, text="월세는 얼마인가요?", field_key="monthly_rent")
+    qid = benefit_repo.open_question(me_conn, text="월세는 얼마인가요?", field_key="monthly_rent")
     r = client.post(f"/api/questions/{qid}/answer", json={"value": "650,000"}, headers=XLIFE)
     assert r.status_code == 200
     body = r.json()
-    assert body["ok"] is True and body["profile_hash"] == me_repo.profile_hash(me_conn)
-    assert me_repo.get_profile(me_conn)["monthly_rent"] == 650000
-    assert me_repo.get_question(me_conn, qid)["status"] == "answered"
+    assert body["ok"] is True and body["profile_hash"] == profile_repo.profile_hash(me_conn)
+    assert profile_repo.get_profile(me_conn)["monthly_rent"] == 650000
+    assert benefit_repo.get_question(me_conn, qid)["status"] == "answered"
 
 
 def test_answer_question_validates_field_value(client, me_conn):
-    qid = me_repo.open_question(me_conn, text="결혼 상태는?", field_key="marital_status")
+    qid = benefit_repo.open_question(me_conn, text="결혼 상태는?", field_key="marital_status")
     r = client.post(f"/api/questions/{qid}/answer", json={"value": "모름"}, headers=XLIFE)
     assert r.status_code == 400
     assert "목록" in r.json()["error"]
     r = client.post(f"/api/questions/{qid}/answer", json={"value": ""}, headers=XLIFE)
     assert r.status_code == 400
-    assert me_repo.get_question(me_conn, qid)["status"] == "open"
-    assert "marital_status" not in me_repo.get_profile(me_conn)
+    assert benefit_repo.get_question(me_conn, qid)["status"] == "open"
+    assert "marital_status" not in profile_repo.get_profile(me_conn)
 
 
 def test_answer_free_text_question_rejudges_item(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="x", verdict="불확실",
+    benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="x", verdict="불확실",
                        stage="llm", why="모르겠음")
-    qid = me_repo.open_question(me_conn, text="전입신고를 하셨나요?", item_id=item_id)
+    qid = benefit_repo.open_question(me_conn, text="전입신고를 하셨나요?", item_id=item_id)
     r = client.post(f"/api/questions/{qid}/answer", json={"value": "  네, 했어요  "}, headers=XLIFE)
     assert r.status_code == 200
-    assert me_repo.get_question(me_conn, qid)["answer"] == "네, 했어요"
-    assert me_repo.latest_match_for_item(me_conn, item_id) is None
-    qid2 = me_repo.open_question(me_conn, text="다른 질문")
+    assert benefit_repo.get_question(me_conn, qid)["answer"] == "네, 했어요"
+    assert benefit_repo.latest_match_for_item(me_conn, item_id) is None
+    qid2 = benefit_repo.open_question(me_conn, text="다른 질문")
     assert client.post(f"/api/questions/{qid2}/answer", json={"value": "  "},
                        headers=XLIFE).status_code == 400
     assert client.post(f"/api/questions/{qid2}/answer", json={"value": 3},
@@ -100,7 +104,7 @@ def test_answer_free_text_question_rejudges_item(client, me_conn, seeded):
 def test_answer_question_errors(client, me_conn):
     assert client.post("/api/questions/999/answer", json={"value": "x"},
                        headers=XLIFE).status_code == 404
-    qid = me_repo.open_question(me_conn, text="질문", field_key="isa_account")
+    qid = benefit_repo.open_question(me_conn, text="질문", field_key="isa_account")
     assert client.post(f"/api/questions/{qid}/answer", json={"value": True},
                        headers=XLIFE).status_code == 200
     assert client.post(f"/api/questions/{qid}/answer", json={"value": False},
@@ -108,10 +112,10 @@ def test_answer_question_errors(client, me_conn):
 
 
 def test_dismiss_question(client, me_conn):
-    qid = me_repo.open_question(me_conn, text="질문", field_key="isa_account")
+    qid = benefit_repo.open_question(me_conn, text="질문", field_key="isa_account")
     r = client.post(f"/api/questions/{qid}/dismiss", headers=XLIFE)
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert me_repo.get_question(me_conn, qid)["status"] == "dismissed"
+    assert benefit_repo.get_question(me_conn, qid)["status"] == "dismissed"
     assert client.post("/api/questions/999/dismiss", headers=XLIFE).status_code == 404
 
 
@@ -127,8 +131,8 @@ def test_profile_save_valid_values(client, me_conn):
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is True and body["errors"] == {}
-    assert body["profile_hash"] == me_repo.profile_hash(me_conn)
-    profile = me_repo.get_profile(me_conn)
+    assert body["profile_hash"] == profile_repo.profile_hash(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     assert profile["birth_year"] == 1990
     assert profile["monthly_rent"] == 1200000
     assert profile["disabled_self"] is False
@@ -138,11 +142,11 @@ def test_profile_save_valid_values(client, me_conn):
 
 
 def test_profile_null_deletes_key(client, me_conn):
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990, "gender": "남성"})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990, "gender": "남성"})
     r = client.put("/api/profile", json={"values": {"birth_year": None, "gender": ""}},
                    headers=XLIFE)
     assert r.status_code == 200
-    assert me_repo.get_profile(me_conn) == {}
+    assert profile_repo.get_profile(me_conn) == {}
 
 
 def test_profile_invalid_value_saves_nothing(client, me_conn):
@@ -155,7 +159,7 @@ def test_profile_invalid_value_saves_nothing(client, me_conn):
     assert body["ok"] is False
     assert set(body["errors"]) == {"monthly_rent", "gender", "nope", "age"}
     assert body["errors"]["monthly_rent"] == "숫자를 입력하세요"
-    assert me_repo.get_profile(me_conn) == {}
+    assert profile_repo.get_profile(me_conn) == {}
 
 
 def test_profile_bad_payload(client):
@@ -214,8 +218,8 @@ def test_ask_unavailable_when_pipeline_import_fails(client, monkeypatch):
 
 
 def test_ask_get_returns_row(client, me_conn):
-    ask_id = me_repo.create_ask(me_conn, "질문")
-    me_repo.finish_ask(me_conn, ask_id, answer={"answer": "답", "citations": [], "uncertain": False,
+    ask_id = chat_repo.create_ask(me_conn, "질문")
+    chat_repo.finish_ask(me_conn, ask_id, answer={"answer": "답", "citations": [], "uncertain": False,
                                                 "missing": [], "followups": []})
     r = client.get(f"/api/ask/{ask_id}")
     assert r.status_code == 200
@@ -243,14 +247,14 @@ SUB = {"endpoint": "https://push.example.test/abc", "keys": {"p256dh": "P", "aut
 def test_push_subscribe_and_unsubscribe(client, me_conn):
     r = client.post("/api/push/subscribe", json=SUB, headers={**XLIFE, "User-Agent": "TestUA"})
     assert r.status_code == 200 and r.json() == {"ok": True}
-    subs = me_repo.list_subscriptions(me_conn)
+    subs = push.list_subscriptions(me_conn)
     assert len(subs) == 1 and subs[0]["endpoint"] == SUB["endpoint"]
     assert subs[0]["p256dh"] == "P" and subs[0]["user_agent"] == "TestUA"
     client.post("/api/push/subscribe", json=SUB, headers=XLIFE)
-    assert len(me_repo.list_subscriptions(me_conn)) == 1
+    assert len(push.list_subscriptions(me_conn)) == 1
     r = client.post("/api/push/unsubscribe", json={"endpoint": SUB["endpoint"]}, headers=XLIFE)
     assert r.json() == {"ok": True}
-    assert me_repo.list_subscriptions(me_conn) == []
+    assert push.list_subscriptions(me_conn) == []
 
 
 @pytest.mark.parametrize("payload", [
@@ -261,7 +265,7 @@ def test_push_subscribe_and_unsubscribe(client, me_conn):
 def test_push_subscribe_rejects_bad_payload(client, me_conn, payload):
     r = client.post("/api/push/subscribe", json=payload, headers=XLIFE)
     assert r.status_code == 400
-    assert me_repo.list_subscriptions(me_conn) == []
+    assert push.list_subscriptions(me_conn) == []
 
 
 def test_push_unsubscribe_rejects_bad_payload(client):
@@ -276,7 +280,7 @@ def test_push_test_uses_fake_sender(client, me_conn, monkeypatch):
     r = client.post("/api/push/test", headers=XLIFE)
     assert r.json() == {"sent": 1, "removed": 0, "failed": 0}
     assert sent[0][0]["endpoint"] == SUB["endpoint"]
-    assert me_repo.list_subscriptions(me_conn)[0]["last_ok_at"]
+    assert push.list_subscriptions(me_conn)[0]["last_ok_at"]
 
 
 # --- run ----------------------------------------------------------------------------------------
@@ -311,7 +315,7 @@ def test_run_starts_background_thread(client, monkeypatch):
 def test_run_not_started_while_daily_run_is_running(client, me_conn, monkeypatch):
     called = []
     monkeypatch.setattr(app_module, "_run_daily", lambda steps: called.append(steps))
-    me_repo.start_run(me_conn, "daily")
+    runs_repo.start_run(me_conn, "daily")
     r = client.post("/api/run", json={}, headers=XLIFE)
     assert r.json() == {"started": False}
     _join_run_thread()
@@ -348,10 +352,10 @@ def test_run_thread_survives_a_failing_run(client, monkeypatch):
 def test_run_status(client, me_conn):
     r = client.get("/api/run/status")
     assert r.json() == {"running": False, "runs": []}
-    run_id = me_repo.start_run(me_conn, "daily")
+    run_id = runs_repo.start_run(me_conn, "daily")
     body = client.get("/api/run/status").json()
     assert body["running"] is True and body["runs"][0]["id"] == run_id
-    me_repo.finish_run(me_conn, run_id, status="ok", stats={"a": 1})
+    runs_repo.finish_run(me_conn, run_id, status="ok", stats={"a": 1})
     body = client.get("/api/run/status").json()
     assert body["running"] is False and body["runs"][0]["stats"] == {"a": 1}
 

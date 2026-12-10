@@ -4,7 +4,8 @@ import pytest
 
 from life import cli
 from life.core.db import conn as db_conn
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.apps.benefits.repo import policy as policy_repo
 
 
@@ -31,9 +32,9 @@ def test_status_empty_and_filled(life_home, capsys):
     policy_repo.replace_sections(p, doc, [{"seq": 1, "heading": None, "text_path": "t", "text_chars": 1}])
     p.close()
     m = db_conn.connect_me()
-    me_repo.open_question(m, text="질문")
-    run = me_repo.start_run(m, "daily")
-    me_repo.finish_run(m, run, status="ok")
+    benefit_repo.open_question(m, text="질문")
+    run = runs_repo.start_run(m, "daily")
+    runs_repo.finish_run(m, run, status="ok")
     m.close()
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out

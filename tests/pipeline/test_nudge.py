@@ -10,7 +10,8 @@ from life.core import config
 from life.tools.appkit.spec import validate_spec
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError
 from life.assistant.suggest import nudge
@@ -52,7 +53,7 @@ def shared_app_by_another(name="장보기 같이"):
         family.close()
     conn = db_conn.connect_member(other)
     try:
-        return me_repo.create_app(conn, spec(name), shared=True)
+        return app_repo.create_app(conn, spec(name), shared=True)
     finally:
         conn.close()
 
@@ -78,8 +79,8 @@ def test_quiet_hours_and_off_send_nothing(me_conn, pushed):
 def test_a_bundle_picks_from_the_candidates_and_the_ideas_with_real_quotes(me_conn, pushed):
     past_intro(me_conn)
     app_id = shared_app_by_another()
-    me_repo.create_chat_turn(me_conn, "장보기 목록에 우유 넣어줘")
-    me_repo.create_chat_turn(me_conn, "장보기 목록에 계란도 추가해줘")
+    chat_repo.create_chat_turn(me_conn, "장보기 목록에 우유 넣어줘")
+    chat_repo.create_chat_turn(me_conn, "장보기 목록에 계란도 추가해줘")
     provider = FakeProvider({"nudge": {
         "interests": [{"topic": "장보기", "strength": 0.8, "quote": "장보기 목록에 우유"},
                       {"topic": "골프", "strength": 0.9, "quote": "골프 치러 가자"}],  # never said: dropped

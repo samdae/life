@@ -7,7 +7,10 @@ import json
 import pytest
 
 from life.tools.appkit.spec import validate_spec
-from life.core.db import me_repo
+from life.assistant.chat import repo as chat_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.tools.appkit import repo as app_repo
 from life.core.llm.fake import FakeProvider
 from life.assistant.chat import chat
 
@@ -81,18 +84,18 @@ def plan(**over) -> dict:
 
 def run_turn(me_conn, message, fp, *, through_plan=True):
     """One turn; a new app's 기획서 is confirmed (만들기) and the turn that makes it is returned."""
-    turn_id = me_repo.create_chat_turn(me_conn, message)
+    turn_id = chat_repo.create_chat_turn(me_conn, message)
     assert chat.process_next(fp) is True
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     if through_plan and (turn.get("reply") or {}).get("build_plan"):
-        made = me_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=turn_id)
+        made = chat_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=turn_id)
         assert chat.process_next(fp) is True
-        return me_repo.get_chat_turn(me_conn, made)
+        return chat_repo.get_chat_turn(me_conn, made)
     return turn
 
 
 def test_values_need_the_owners_own_words(me_conn):
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
     fp = FakeProvider({"chat": answer(values=[
         value("employment_types", ["프리랜서(3.3% 원천징수)"], "IT 프리랜서로 일하고"),
         value("region_sido", "경기도", "경기도 고양에 살아"),
@@ -108,7 +111,7 @@ def test_values_need_the_owners_own_words(me_conn):
     call = fp.calls[0]
     assert call["tier"] == "mid"
     assert "region_sido: 사는 곳(시·도)" in call["prompt"]  # asked for while it is empty
-    assert me_repo.get_profile(me_conn).get("region_sido") is None  # nothing saved before apply
+    assert profile_repo.get_profile(me_conn).get("region_sido") is None  # nothing saved before apply
 
 
 def test_apply_saves_only_what_was_ticked_and_only_once(me_conn):
@@ -120,16 +123,16 @@ def test_apply_saves_only_what_was_ticked_and_only_once(me_conn):
     out = chat.apply_turn(me_conn, turn["id"], field_keys=["region_sido"], question_ids=[],
                           record_indexes=[], build=False)
     assert out["saved"] == 1 and out["app_id"] is None
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     assert profile["region_sido"] == "경기도" and "employment_types" not in profile
-    assert me_repo.get_chat_turn(me_conn, turn["id"])["applied"]["fields"] == ["region_sido"]
+    assert chat_repo.get_chat_turn(me_conn, turn["id"])["applied"]["fields"] == ["region_sido"]
     with pytest.raises(chat.ChatStateError):
         chat.apply_turn(me_conn, turn["id"], field_keys=["employment_types"], question_ids=[],
                         record_indexes=[], build=False)
 
 
 def test_answers_to_open_questions(me_conn):
-    qid = me_repo.open_question(me_conn, text="올해 이사할 계획이 있나요?")
+    qid = benefit_repo.open_question(me_conn, text="올해 이사할 계획이 있나요?")
     fp = FakeProvider({"chat": answer(answers=[
         {"question_id": qid, "answer": "내년 봄에 이사할 예정", "quote": "내년 봄에 이사 가"},
         {"question_id": 999, "answer": "없는 질문", "quote": "내년 봄에 이사 가"},
@@ -138,18 +141,18 @@ def test_answers_to_open_questions(me_conn):
     assert [a["question_id"] for a in turn["reply"]["answers"]] == [qid]
     assert f"[질문 {qid}]" in fp.calls[0]["prompt"]
     chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[qid], record_indexes=[], build=False)
-    assert me_repo.get_question(me_conn, qid)["status"] != "open"
+    assert benefit_repo.get_question(me_conn, qid)["status"] != "open"
 
 
 def test_ask_and_open_and_earlier_turns(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(ledger_spec()))
+    app_id = app_repo.create_app(me_conn, validate_spec(ledger_spec()))
     fp = FakeProvider({"chat": [answer(reply="첫 답"),
                                 answer(ask="프리랜서도 근로장려금을 받을 수 있나?", open=f"app:{app_id}"),
                                 answer(open="nowhere")]})
     run_turn(me_conn, "안녕", fp)
     turn = run_turn(me_conn, "근로장려금 나도 받아?", fp)
     reply = turn["reply"]
-    assert me_repo.get_ask(me_conn, reply["ask_id"])["question"] == "프리랜서도 근로장려금을 받을 수 있나?"
+    assert chat_repo.get_ask(me_conn, reply["ask_id"])["question"] == "프리랜서도 근로장려금을 받을 수 있나?"
     assert reply["open"] == {"url": f"/apps/{app_id}", "label": "가계부"}
     assert "사용자: 안녕\n봇: 첫 답" in fp.calls[1]["prompt"]  # the earlier turn is given
     assert f"[앱 {app_id}]" in fp.calls[1]["prompt"]
@@ -157,7 +160,7 @@ def test_ask_and_open_and_earlier_turns(me_conn):
 
 
 def test_records_for_apps(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(ledger_spec()))
+    app_id = app_repo.create_app(me_conn, validate_spec(ledger_spec()))
     rec = {"action": "add", "app_id": app_id, "record_id": None, "collection": "main",
            "values_json": json.dumps({"day": "2026-12-07", "amount": 15000, "category": "병원비"}),
            "quote": "어제 병원비 15000원"}
@@ -171,16 +174,16 @@ def test_records_for_apps(me_conn):
     assert records[0]["collection"] == "main"
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[0], build=False)
     assert out["recorded"] == 1
-    saved = me_repo.list_records(me_conn, app_id)[0]
+    saved = app_repo.list_records(me_conn, app_id)[0]
     assert saved["values"]["amount"] == 15000 and saved["collection"] == "main"
 
 
 def test_the_chat_sees_the_newest_records_of_each_app(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    me_repo.add_record(me_conn, app_id, {"title": "스튜디오 촬영", "due": "2026-12-13"}, "tasks")
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    app_repo.add_record(me_conn, app_id, {"title": "스튜디오 촬영", "due": "2026-12-13"}, "tasks")
     for i in range(chat.RECORDS_IN_PROMPT + 5):
-        me_repo.add_record(me_conn, app_id, {"title": f"할 일 {i}"}, "tasks")
-    me_repo.add_record(me_conn, app_id, {"wedding_day": "2027-05-15"}, "info")
+        app_repo.add_record(me_conn, app_id, {"title": f"할 일 {i}"}, "tasks")
+    app_repo.add_record(me_conn, app_id, {"wedding_day": "2027-05-15"}, "info")
     fp = FakeProvider({"chat": answer(reply="다음 할 일은 스튜디오 촬영이에요.")})
     run_turn(me_conn, "결혼 준비 다음 할 일 뭐야?", fp)
     prompt = fp.calls[0]["prompt"]
@@ -191,14 +194,14 @@ def test_the_chat_sees_the_newest_records_of_each_app(me_conn):
 
 
 def test_a_record_for_a_single_collection_changes_its_one_record(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    me_repo.add_record(me_conn, app_id, {"wedding_day": "2027-05-15", "place": "강남"}, "info")
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    app_repo.add_record(me_conn, app_id, {"wedding_day": "2027-05-15", "place": "강남"}, "info")
     rec = {"action": "add", "app_id": app_id, "record_id": None, "collection": "info",
            "values_json": json.dumps({"wedding_day": "2027-06-12"}),
            "quote": "식 날짜 6월 12일로 바뀌었어"}
     turn = run_turn(me_conn, "식 날짜 6월 12일로 바뀌었어", FakeProvider({"chat": answer(records=[rec])}))
     chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[0], build=False)
-    rows = me_repo.list_records(me_conn, app_id, "info")
+    rows = app_repo.list_records(me_conn, app_id, "info")
     assert len(rows) == 1 and rows[0]["values"] == {"wedding_day": "2027-06-12", "place": "강남"}
 
 
@@ -215,19 +218,19 @@ def test_build_plans_then_writes_the_screen_and_makes_the_app_only_when_applied(
     assert "첫 화면에 D-day와 이번 주 할 일." in fp.calls[2]["prompt"]  # the plan's brief goes to the screen call
     assert '"title": "상견례"' in fp.calls[2]["prompt"]  # and the starter records as a sample
     assert reply["reply"].startswith("기획서대로 만들었어요.")
-    first = me_repo.get_chat_turn(me_conn, turn["plan_turn"])["reply"]
+    first = chat_repo.get_chat_turn(me_conn, turn["plan_turn"])["reply"]
     assert first["reply"] == "만들어 볼게요.\n\n결혼 준비 앱을 만들었어요." and first["build"] is None
     assert first["build_plan"]["features"] == ["할 일 체크", "D-day"]
     b = reply["build"]
     assert b["app_id"] is None and b["screen"] == SCREEN and b["screen_error"] is None and b["dropped"] == []
     assert [s["collection"] for s in b["seed"]] == ["tasks", "info"]
     assert b["summary"][0] == "기본 정보 (한 건): 결혼식 날(날짜), 장소(글)"
-    assert me_repo.list_apps(me_conn) == []
+    assert app_repo.list_apps(me_conn) == []
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[], build=True)
-    app = me_repo.get_app(me_conn, out["app_id"])
+    app = app_repo.get_app(me_conn, out["app_id"])
     assert app["screen_html"] == SCREEN and app["spec"]["color"] == "pink" and out["seeded"] == 2
-    assert me_repo.list_records(me_conn, app["id"], "info")[0]["values"] == {"wedding_day": "2027-05-15"}
-    assert me_repo.get_chat_turn(me_conn, turn["id"])["applied"]["seeded"] == 2
+    assert app_repo.list_records(me_conn, app["id"], "info")[0]["values"] == {"wedding_day": "2027-05-15"}
+    assert chat_repo.get_chat_turn(me_conn, turn["id"])["applied"]["seeded"] == 2
 
 
 def test_starter_records_can_be_left_out(me_conn):
@@ -236,7 +239,7 @@ def test_starter_records_can_be_left_out(me_conn):
     turn = run_turn(me_conn, "결혼 준비 앱", fp)
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[], build=True,
                           seed=False)
-    assert out["seeded"] == 0 and me_repo.list_records(me_conn, out["app_id"]) == []
+    assert out["seeded"] == 0 and app_repo.list_records(me_conn, out["app_id"]) == []
 
 
 def test_a_new_app_asks_in_rounds_then_shows_a_plan_then_makes_it(me_conn):
@@ -263,10 +266,10 @@ def test_a_new_app_asks_in_rounds_then_shows_a_plan_then_makes_it(me_conn):
     r = turn["reply"]
     assert r["build_questions"] is None and r["build"] is None and r["build_plan"]["spec"]["name"] == "결혼 준비"
     assert [c["task"] for c in fp.calls].count("build_screen") == 0  # nothing made before 만들기
-    made = me_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=turn["id"])
+    made = chat_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=turn["id"])
     assert chat.process_next(fp) is True
     assert fp.calls[-1]["task"] == "build_screen" and fp.calls[-2]["task"] == "build"  # no chat call
-    assert me_repo.get_chat_turn(me_conn, made)["reply"]["build"]["screen"] == SCREEN
+    assert chat_repo.get_chat_turn(me_conn, made)["reply"]["build"]["screen"] == SCREEN
 
 
 def test_this_as_it_is_skips_the_questions(me_conn):
@@ -295,9 +298,9 @@ def test_a_screen_that_breaks_a_rule_is_written_again_once(me_conn):
                        "build": plan(), "build_screen": {"html": bad}})
     b = run_turn(me_conn, "결혼 준비 앱 하나 더", fp)["reply"]["build"]
     assert b["screen"] is None and "alert()" in b["screen_error"] and len(fp.calls) == 4
-    out = chat.apply_turn(me_conn, me_repo.list_chat_turns(me_conn)[0]["id"], field_keys=[], question_ids=[],
+    out = chat.apply_turn(me_conn, chat_repo.list_chat_turns(me_conn)[0]["id"], field_keys=[], question_ids=[],
                           record_indexes=[], build=True)
-    assert me_repo.get_app(me_conn, out["app_id"])["screen_html"] is None  # the basic screen shows it
+    assert app_repo.get_app(me_conn, out["app_id"])["screen_html"] is None  # the basic screen shows it
 
 
 def test_a_failed_screen_call_still_offers_the_spec(me_conn):
@@ -310,8 +313,8 @@ def test_a_failed_screen_call_still_offers_the_spec(me_conn):
 
 
 def test_changing_an_app_keeps_its_records_and_can_be_undone(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(ledger_spec()))  # an app from before collections
-    me_repo.add_record(me_conn, app_id, {"day": "2026-12-01", "amount": 5000, "category": "식비"})
+    app_id = app_repo.create_app(me_conn, validate_spec(ledger_spec()))  # an app from before collections
+    app_repo.add_record(me_conn, app_id, {"day": "2026-12-01", "amount": 5000, "category": "식비"})
     new = {"name": "가계부", "icon": "💰", "description": "", "color": "amber",
            "collections": [{"key": "main", "label": "지출", "single": False, "fields": [
                f("day", "날짜", "date", required=True), f("amount", "금액", "money", required=True),
@@ -325,14 +328,14 @@ def test_changing_an_app_keeps_its_records_and_can_be_undone(me_conn):
     assert '"category": "식비"' in fp.calls[2]["prompt"]  # the screen call sees the app's records
     assert turn["reply"]["build"]["dropped"] == ["기록의 분류"]
     chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[], build=True)
-    app = me_repo.get_app(me_conn, app_id)
+    app = app_repo.get_app(me_conn, app_id)
     assert app["screen_html"] == SCREEN and app["spec"]["collections"][0]["label"] == "지출"
-    assert me_repo.list_records(me_conn, app_id)[0]["values"]["category"] == "식비"  # kept, only hidden
-    assert me_repo.undo_app_spec(me_conn, app_id) is True
-    back = me_repo.get_app(me_conn, app_id)
+    assert app_repo.list_records(me_conn, app_id)[0]["values"]["category"] == "식비"  # kept, only hidden
+    assert app_repo.undo_app_spec(me_conn, app_id) is True
+    back = app_repo.get_app(me_conn, app_id)
     assert back["screen_html"] is None and back["spec"]["collections"][0]["label"] == "기록"
-    assert me_repo.undo_app_spec(me_conn, app_id) is True  # undo of the undo: the new pair again
-    assert me_repo.get_app(me_conn, app_id)["screen_html"] == SCREEN
+    assert app_repo.undo_app_spec(me_conn, app_id) is True  # undo of the undo: the new pair again
+    assert app_repo.get_app(me_conn, app_id)["screen_html"] == SCREEN
 
 
 def test_a_bad_spec_or_a_failed_build_keeps_the_rest_of_the_turn(me_conn):
@@ -357,7 +360,7 @@ def test_build_progress_is_shown_while_it_runs(me_conn):
     seen = []
 
     def screen(prompt, files):
-        seen.append(me_repo.list_chat_turns(me_conn)[0]["progress"])
+        seen.append(chat_repo.list_chat_turns(me_conn)[0]["progress"])
         return {"html": SCREEN}
 
     fp = FakeProvider({"chat": answer(build={"app_id": None, "request": "결혼 준비"}), "build": plan(),
@@ -381,10 +384,10 @@ def change(app_id, record_id, values, quote, action="change"):
 
 
 def test_a_record_is_changed_by_words_and_only_when_applied(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    rid = me_repo.add_record(me_conn, app_id, {"title": "드레스 투어", "due": "2026-12-12", "status": "예정"}, "tasks")
-    other = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    stranger = me_repo.add_record(me_conn, other, {"title": "남의 기록"}, "tasks")
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    rid = app_repo.add_record(me_conn, app_id, {"title": "드레스 투어", "due": "2026-12-12", "status": "예정"}, "tasks")
+    other = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    stranger = app_repo.add_record(me_conn, other, {"title": "남의 기록"}, "tasks")
     said = "드레스 투어 끝났어. 날짜는 지워줘"
     fp = FakeProvider({"chat": answer(records=[
         change(app_id, rid, {"status": "완료", "due": None}, "드레스 투어 끝났어"),
@@ -400,30 +403,30 @@ def test_a_record_is_changed_by_words_and_only_when_applied(me_conn):
     assert len(records) == 1
     assert records[0]["action"] == "change" and records[0]["record_id"] == rid and records[0]["title"] == "드레스 투어"
     assert records[0]["display"] == [["언제까지", "2026-12-12", "(비움)"], ["상태", "예정", "완료"]]
-    assert me_repo.get_record(me_conn, rid)["values"]["status"] == "예정"  # nothing before apply
+    assert app_repo.get_record(me_conn, rid)["values"]["status"] == "예정"  # nothing before apply
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[0], build=False)
     assert out["changed"] == 1 and out["recorded"] == 0
-    assert me_repo.get_record(me_conn, rid)["values"] == {"title": "드레스 투어", "status": "완료"}
-    assert me_repo.get_chat_turn(me_conn, turn["id"])["applied"]["changed"] == [rid]
+    assert app_repo.get_record(me_conn, rid)["values"] == {"title": "드레스 투어", "status": "완료"}
+    assert chat_repo.get_chat_turn(me_conn, turn["id"])["applied"]["changed"] == [rid]
 
 
 def test_a_record_is_removed_by_words_and_a_gone_one_is_skipped(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    keep = me_repo.add_record(me_conn, app_id, {"title": "본식"}, "tasks")
-    gone = me_repo.add_record(me_conn, app_id, {"title": "스튜디오 촬영", "due": "2027-01-10"}, "tasks")
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    keep = app_repo.add_record(me_conn, app_id, {"title": "본식"}, "tasks")
+    gone = app_repo.add_record(me_conn, app_id, {"title": "스튜디오 촬영", "due": "2027-01-10"}, "tasks")
     fp = FakeProvider({"chat": [answer(records=[change(app_id, gone, {}, "스튜디오 예약 취소됐어", "remove")])]})
     turn = run_turn(me_conn, "스튜디오 예약 취소됐어. 지워줘", fp)
     rec = turn["reply"]["records"][0]
     assert rec["action"] == "remove" and rec["title"] == "스튜디오 촬영"
     assert rec["display"] == [["할 일", "스튜디오 촬영"], ["언제까지", "2027-01-10"]]
-    me_repo.delete_record(me_conn, gone)  # removed on the basic screen meanwhile
+    app_repo.delete_record(me_conn, gone)  # removed on the basic screen meanwhile
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[0], build=False)
     assert out["removed"] == 0
     turn = run_turn(me_conn, "본식 기록 지워줘", FakeProvider({"chat": answer(records=[
         change(app_id, keep, {}, "본식 기록 지워줘", "remove")])}))
     assert chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[0],
                            build=False)["removed"] == 1
-    assert me_repo.list_records(me_conn, app_id) == []
+    assert app_repo.list_records(me_conn, app_id) == []
 
 
 # --- finishing a project, and asking about it later ---------------------------------------------------
@@ -437,9 +440,9 @@ def summary(**over) -> dict:
 
 
 def test_finishing_proposes_the_profile_values_the_end_of_it_changes(me_conn):
-    me_repo.set_profile_values(me_conn, {"marital_status": "미혼", "planned_events": ["결혼", "이사"]})
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    me_repo.add_record(me_conn, app_id, {"title": "본식", "status": "완료"}, "tasks")
+    profile_repo.set_profile_values(me_conn, {"marital_status": "미혼", "planned_events": ["결혼", "이사"]})
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    app_repo.add_record(me_conn, app_id, {"title": "본식", "status": "완료"}, "tasks")
     found = [
         {"field": "marital_status", "value_json": '"기혼"', "quote": '"title": "본식", "status": "완료"'},
         {"field": "planned_events", "value_json": '["이사"]', "quote": "결혼 준비 끝났어"},
@@ -459,15 +462,15 @@ def test_finishing_proposes_the_profile_values_the_end_of_it_changes(me_conn):
     assert "values" not in turn["reply"]["finish"]
     chat.apply_turn(me_conn, turn["id"], field_keys=["marital_status"], question_ids=[], record_indexes=[],
                     build=False, finish=True)
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     assert profile["marital_status"] == "기혼" and profile["planned_events"] == ["결혼", "이사"]  # only the ticked
-    assert me_repo.get_app(me_conn, app_id)["status"] == "archived"
+    assert app_repo.get_app(me_conn, app_id)["status"] == "archived"
 
 
 def test_finishing_writes_a_summary_and_archives_only_when_applied(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec({**wedding_spec(), "keywords": ["신혼부부"]}))
-    me_repo.add_record(me_conn, app_id, {"title": "예식장 계약", "status": "완료"}, "tasks")
-    me_repo.add_record(me_conn, app_id, {"title": "신혼여행", "status": "예정"}, "tasks")
+    app_id = app_repo.create_app(me_conn, validate_spec({**wedding_spec(), "keywords": ["신혼부부"]}))
+    app_repo.add_record(me_conn, app_id, {"title": "예식장 계약", "status": "완료"}, "tasks")
+    app_repo.add_record(me_conn, app_id, {"title": "신혼여행", "status": "예정"}, "tasks")
     fp = FakeProvider({"chat": answer(reply="정리해 볼게요.", finish=app_id), "finish": summary()})
     turn = run_turn(me_conn, "결혼 준비 끝났어, 마무리해줘", fp)
     assert [(c["task"], c["tier"]) for c in fp.calls] == [("chat", "mid"), ("finish", "mid")]
@@ -477,30 +480,30 @@ def test_finishing_writes_a_summary_and_archives_only_when_applied(me_conn):
     assert end["app_id"] == app_id and end["title"] == "2027년 5월 결혼 준비"
     assert end["highlights"] == ["예식장: 강남 OO홀", "스드메 300만원"]  # the empty line dropped
     assert ["할 일", "2건 (완료 1건)"] in end["facts"]
-    assert me_repo.get_app(me_conn, app_id)["status"] == "active"  # nothing before apply
+    assert app_repo.get_app(me_conn, app_id)["status"] == "active"  # nothing before apply
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[], build=False,
                           finish=True)
     assert out["finished"] == app_id
-    app = me_repo.get_app(me_conn, app_id)
+    app = app_repo.get_app(me_conn, app_id)
     assert app["status"] == "archived" and app["finished_at"]
     assert app["summary"]["summary"] == "11월부터 준비해서 잘 끝냈어요." and app["summary"]["facts"] == end["facts"]
-    assert len(me_repo.list_records(me_conn, app_id)) == 2  # the records stay
+    assert len(app_repo.list_records(me_conn, app_id)) == 2  # the records stay
 
 
 def test_finishing_is_left_out_when_not_ticked_or_the_app_is_unknown(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
     fp = FakeProvider({"chat": [answer(finish=app_id), answer(finish=404)], "finish": RuntimeError("한도")})
     turn = run_turn(me_conn, "결혼 준비 마무리해줘", fp)
     assert turn["reply"]["finish"] is None and "정리하지 못했어요" in turn["reply"]["finish_error"]
     turn = run_turn(me_conn, "없는 앱 마무리해줘", fp)
     assert turn["reply"]["finish_error"] == "마무리할 앱을 찾지 못했어요."
-    assert me_repo.get_app(me_conn, app_id)["status"] == "active"
+    assert app_repo.get_app(me_conn, app_id)["status"] == "active"
 
 
 def test_the_chat_sees_finished_apps_and_their_records_when_they_are_named(me_conn):
-    app_id = me_repo.create_app(me_conn, validate_spec(wedding_spec()))
-    me_repo.add_record(me_conn, app_id, {"title": "스드메", "status": "완료"}, "tasks")
-    me_repo.finish_app(me_conn, app_id, {"title": "2027년 결혼 준비", "summary": "잘 끝냈어요.",
+    app_id = app_repo.create_app(me_conn, validate_spec(wedding_spec()))
+    app_repo.add_record(me_conn, app_id, {"title": "스드메", "status": "완료"}, "tasks")
+    app_repo.finish_app(me_conn, app_id, {"title": "2027년 결혼 준비", "summary": "잘 끝냈어요.",
                                          "highlights": [], "facts": [["할 일", "1건 (완료 1건)"]]})
     def past_of(fp):
         prompt = fp.calls[0]["prompt"]
@@ -524,10 +527,10 @@ def test_the_chat_sees_finished_apps_and_their_records_when_they_are_named(me_co
 
 
 def test_a_waiting_turn_can_be_stopped_before_it_starts(me_conn):
-    turn_id = me_repo.create_chat_turn(me_conn, "안녕")
+    turn_id = chat_repo.create_chat_turn(me_conn, "안녕")
     assert chat.stop_turn(me_conn, turn_id) is True
     assert chat.process_next(FakeProvider({"chat": answer()})) is False  # nothing left to answer
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     assert turn["status"] == "error" and turn["stopped_at"] and turn["error"] is None
     assert chat.stop_turn(me_conn, turn_id) is False  # finished: nothing to stop
 
@@ -539,7 +542,7 @@ def test_stopping_a_running_build_cuts_off_its_calls_and_keeps_the_stop(me_conn,
     planned = run_turn(me_conn, "결혼 준비 앱", fp, through_plan=False)
     assert sent[0]["title"] == "기획서가 준비됐어요"
     sent.clear()
-    turn_id = me_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=planned["id"])
+    turn_id = chat_repo.create_chat_turn(me_conn, chat.PLAN_CONFIRM, plan_turn=planned["id"])
 
     def screen(prompt, files):
         assert chat.stop_turn(me_conn, turn_id) is True  # the member presses 멈추기 mid-call
@@ -548,22 +551,22 @@ def test_stopping_a_running_build_cuts_off_its_calls_and_keeps_the_stop(me_conn,
     fp.responses["build_screen"] = screen
     assert chat.process_next(fp) is True
     assert [c["task"] for c in fp.calls] == ["chat", "build", "build_screen"]  # no second screen call
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     assert turn["status"] == "error" and turn["stopped_at"] and turn["reply"] is None
     assert sent == [] and chat._running == {}
 
 
 def test_a_turn_waits_for_the_members_earlier_turn_unless_sent_now(me_conn):
-    first = me_repo.create_chat_turn(me_conn, "가계부 앱 만들어 줘")
-    assert me_repo.claim_next_chat_turn(me_conn)["id"] == first
-    after = me_repo.create_chat_turn(me_conn, "병원비 칸도 넣어 줘")
-    now = me_repo.create_chat_turn(me_conn, "오늘 날씨 어때?", skip_wait=True)
-    assert me_repo.get_chat_turn(me_conn, now)["skip_wait"] is True
-    assert me_repo.claim_next_chat_turn(me_conn)["id"] == now  # answered alongside the build
-    assert me_repo.claim_next_chat_turn(me_conn) is None  # 'after' waits for the build
-    me_repo.finish_chat_turn(me_conn, first, reply={"reply": "만들었어요."})
-    me_repo.finish_chat_turn(me_conn, now, reply={"reply": "맑아요."})
-    assert me_repo.claim_next_chat_turn(me_conn)["id"] == after
+    first = chat_repo.create_chat_turn(me_conn, "가계부 앱 만들어 줘")
+    assert chat_repo.claim_next_chat_turn(me_conn)["id"] == first
+    after = chat_repo.create_chat_turn(me_conn, "병원비 칸도 넣어 줘")
+    now = chat_repo.create_chat_turn(me_conn, "오늘 날씨 어때?", skip_wait=True)
+    assert chat_repo.get_chat_turn(me_conn, now)["skip_wait"] is True
+    assert chat_repo.claim_next_chat_turn(me_conn)["id"] == now  # answered alongside the build
+    assert chat_repo.claim_next_chat_turn(me_conn) is None  # 'after' waits for the build
+    chat_repo.finish_chat_turn(me_conn, first, reply={"reply": "만들었어요."})
+    chat_repo.finish_chat_turn(me_conn, now, reply={"reply": "맑아요."})
+    assert chat_repo.claim_next_chat_turn(me_conn)["id"] == after
 
 
 def test_a_finished_build_is_pushed_and_other_turns_are_not(me_conn, monkeypatch):
@@ -606,11 +609,11 @@ def test_discarding_a_build_drops_it_and_keeps_the_rest(me_conn):
         "build": plan(), "build_screen": {"html": SCREEN}}))
     dropped = chat.discard_build(me_conn, turn["id"])
     assert dropped == {"name": "결혼 준비", "icon": "💍", "app_id": None}
-    reply = me_repo.get_chat_turn(me_conn, turn["id"])["reply"]
+    reply = chat_repo.get_chat_turn(me_conn, turn["id"])["reply"]
     assert reply["build"] is None and reply["build_discarded"] == dropped
-    assert me_repo.get_chat_turn(me_conn, turn["plan_turn"])["reply"]["values"]  # the plan turn keeps its values
+    assert chat_repo.get_chat_turn(me_conn, turn["plan_turn"])["reply"]["values"]  # the plan turn keeps its values
     out = chat.apply_turn(me_conn, turn["id"], field_keys=[], question_ids=[], record_indexes=[], build=True)
-    assert out["app_id"] is None and me_repo.list_apps(me_conn) == []
+    assert out["app_id"] is None and app_repo.list_apps(me_conn) == []
     with pytest.raises(chat.ChatStateError):
         chat.discard_build(me_conn, turn["id"])
     with pytest.raises(KeyError):

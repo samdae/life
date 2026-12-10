@@ -9,7 +9,8 @@ import logging
 from datetime import date, timedelta
 
 from life.core import config
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.apps.benefits.pipeline import arrange, classify
 from life.apps.benefits.pipeline.lifecycle import upcoming_dues
@@ -73,9 +74,9 @@ def wallet_ending(policy_conn, states: dict[int, dict], day: date) -> list[dict]
 def build_briefing(policy_conn, me_conn, *, day: date | None = None) -> dict:
     day = day or config.today_local()
     day_s = day.isoformat()
-    profile = me_repo.get_profile(me_conn)
-    states = me_repo.get_item_states(me_conn)
-    prev = me_repo.previous_briefing(me_conn, before_day=day_s)
+    profile = profile_repo.get_profile(me_conn)
+    states = benefit_repo.get_item_states(me_conn)
+    prev = benefit_repo.previous_briefing(me_conn, before_day=day_s)
     prev_entries = _previous_entries(prev)
     urgent_days = config.settings().urgent_days
     hidden = classify.hidden_kinds(me_conn)
@@ -84,12 +85,12 @@ def build_briefing(policy_conn, me_conn, *, day: date | None = None) -> dict:
     notify = 0
     left_out = 0
     for item in policy_repo.list_items(policy_conn):
-        if me_repo.state_hides(states.get(item["id"]), day_s):
+        if benefit_repo.state_hides(states.get(item["id"]), day_s):
             continue
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         stale = False
         if match is None:
-            match = me_repo.latest_match_for_item(me_conn, item["id"])
+            match = benefit_repo.latest_match_for_item(me_conn, item["id"])
             stale = True
         if match is None or match["verdict"] not in _SHOWN_VERDICTS:
             continue
@@ -155,7 +156,7 @@ def build_briefing(policy_conn, me_conn, *, day: date | None = None) -> dict:
     for entries in sections.values():
         entries.sort(key=entry_order)
 
-    open_questions = me_repo.list_questions(me_conn, status="open")
+    open_questions = benefit_repo.list_questions(me_conn, status="open")
     since = prev["created_at"] if prev else None
     notify += sum(1 for q in open_questions if since is None or q["created_at"] > since)
 
@@ -171,7 +172,7 @@ def build_briefing(policy_conn, me_conn, *, day: date | None = None) -> dict:
         "wallet": {"using": sum(1 for s in states.values() if s["state"] == "using"), "ending": ending},
     }
     title = f"{day.month}월 {day.day}일 브리핑"
-    briefing_id = me_repo.save_briefing(me_conn, day=day_s, kind="daily", title=title, body=body,
+    briefing_id = benefit_repo.save_briefing(me_conn, day=day_s, kind="daily", title=title, body=body,
                                         entry_count=entry_count, notify_count=notify)
     return {"id": briefing_id, "day": day_s, "title": title, "body": body,
             "entry_count": entry_count, "notify_count": notify}

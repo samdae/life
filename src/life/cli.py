@@ -9,7 +9,8 @@ import sys
 
 from life.core import config
 from life.core.db import conn as db_conn
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm import usage
 
@@ -51,8 +52,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         n_enabled = policy.execute("SELECT COUNT(*) FROM sources WHERE enabled=1").fetchone()[0]
         pending = policy.execute(
             "SELECT COUNT(*) FROM sections WHERE status='pending'").fetchone()[0]
-        n_questions = len(me_repo.list_questions(me, status="open"))
-        runs = me_repo.list_runs(me, limit=5)
+        n_questions = len(benefit_repo.list_questions(me, status="open"))
+        runs = runs_repo.list_runs(me, limit=5)
 
         print(f"출처: {n_sources}개 (사용 {n_enabled}개)")
         print(f"문서: {_fmt(_grouped(policy, 'documents', 'status'))}")

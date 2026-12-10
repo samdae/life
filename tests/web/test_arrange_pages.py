@@ -6,7 +6,7 @@ import re
 from datetime import timedelta
 
 from life.core.config import today_local
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 
 from .conftest import XLIFE, make_entry
@@ -56,7 +56,7 @@ def test_briefing_is_tiers_then_categories_without_left_out_items(client, me_con
     ]
     body = {"day": today, "generated_at": "2026-12-08T00:00:00Z", "notify_count": 0, "open_questions": 0,
             "sections": [{"id": "ongoing", "title": "계속 해당되는 것", "entries": entries}]}
-    me_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=6,
+    benefit_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=6,
                           notify_count=0)
     html = client.get("/benefits").text
     text = _text(html)
@@ -86,7 +86,7 @@ def test_the_category_with_the_most_useful_entry_comes_first(client, me_conn, po
     entries.append(make_entry(birth, title="첫만남이용권", headline="바우처 받기", importance=1, tags=tags()))
     body = {"day": today, "generated_at": "2026-12-08T00:00:00Z", "left_out": 2,
             "sections": [{"id": "new", "title": "새로 해당되는 것", "entries": entries}]}
-    me_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=4,
+    benefit_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=4,
                           notify_count=0)
     html = client.get("/benefits").text
     assert html.index('class="cat-head">임신·출산') < html.index('class="cat-head">문화·환경')
@@ -102,10 +102,10 @@ def test_filtered_page_folds_by_category_and_lists_what_the_briefing_left_out(cl
     proposal = add_item(policy_conn, doc, "정부안 제도", status="예고", confirmed=False)
     ended = add_item(policy_conn, doc, "지난 해외연수", field="고용·창업", due_text="2020. 3월")
     for item_id in (a, b, c):
-        me_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="비해당",
+        benefit_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="비해당",
                            stage="llm", why=f"이유{item_id}")
     for item_id in (proposal, ended):
-        me_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="해당",
+        benefit_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="해당",
                            stage="llm", why="해당", headline=f"헤드라인{item_id}")
     html = client.get("/filtered").text
     text = _text(html)
@@ -124,7 +124,7 @@ def test_wallet_groups_flagged_first_then_by_category(client, me_conn, policy_co
     a = add_item(policy_conn, doc, "문화누리카드", field="문화·환경")
     b = add_item(policy_conn, doc, "교통비 지원", field="생활안정")
     for item_id in (a, b, seeded["item_id"]):
-        me_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="해당",
+        benefit_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="해당",
                            stage="llm", why="해당")
     soon = (today_local() + timedelta(days=2)).isoformat()
     for item_id, until in ((a, None), (b, None), (seeded["item_id"], soon)):
@@ -138,10 +138,10 @@ def test_wallet_groups_flagged_first_then_by_category(client, me_conn, policy_co
 
 def test_item_page_button_and_state_words_follow_the_kind(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    mid = me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
+    mid = benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
                              stage="llm", why="확인", deps={}, headline="확인하세요")
-    me_repo.set_match_tags(me_conn, mid, tags(kind="other"))
+    benefit_repo.set_match_tags(me_conn, mid, tags(kind="other"))
     page = client.get(f"/items/{item_id}").text
     assert ">확인함</button>" in page and "계속 쓰는 혜택이에요" not in page
-    me_repo.set_item_state(me_conn, item_id, "done")
+    benefit_repo.set_item_state(me_conn, item_id, "done")
     assert "확인했다고 표시했어요." in client.get(f"/items/{item_id}").text

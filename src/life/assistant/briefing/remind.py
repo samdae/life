@@ -23,7 +23,9 @@ from life.core import config
 from life.tools.appkit import project
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import kv
+from life.tools.appkit import repo as app_repo
+from life.apps.benefits.repo import member as benefit_repo
 
 log = logging.getLogger("life.pipeline")
 
@@ -35,11 +37,11 @@ POLL_SECONDS = 600
 
 def due_soon(me_conn, today: date) -> list[dict]:
     out = []
-    for app in me_repo.list_apps(me_conn, status="active"):
+    for app in app_repo.list_apps(me_conn, status="active"):
         if app.get("remind") is False:
             continue
         out += [{**e, "app_name": app["name"]}
-                for e in project.due_for_reminder(app, me_repo.list_records(me_conn, app["id"]), today)]
+                for e in project.due_for_reminder(app, app_repo.list_records(me_conn, app["id"]), today)]
     out.sort(key=lambda e: (e["days"], e["date"]))
     return out
 
@@ -64,8 +66,8 @@ def weekly_body(me_conn, today: date) -> str:
     from life.core.push import PUSH_LINES, clip, dday_label
 
     lines = []
-    for app in me_repo.list_apps(me_conn, status="active"):
-        records = me_repo.list_records(me_conn, app["id"])
+    for app in app_repo.list_apps(me_conn, status="active"):
+        records = app_repo.list_records(me_conn, app["id"])
         if not records:
             continue
         bits = []
@@ -86,9 +88,9 @@ def check(me_conn, now: datetime) -> dict:
     today = now.date()
     day = today.isoformat()
     result: dict = {}
-    if me_repo.kv_get(me_conn, KV_DAY) != day:
+    if kv.get(me_conn, KV_DAY) != day:
         due = due_soon(me_conn, today)
-        briefing = me_repo.get_briefing(me_conn, day=day, kind="daily")
+        briefing = benefit_repo.get_briefing(me_conn, day=day, kind="daily")
         fresh = 0
         if briefing is not None and not briefing.get("pushed_at"):
             fresh = max(int(briefing.get("notify_count") or 0), 0)
@@ -97,20 +99,20 @@ def check(me_conn, now: datetime) -> dict:
                                    "url": "/briefing", "tag": "briefing"})
             result["remind"] = sent
             if fresh and (not isinstance(sent, dict) or sent.get("sent", 0) > 0 or not sent.get("failed")):
-                me_repo.mark_briefing_pushed(me_conn, briefing["id"])
-        me_repo.kv_set(me_conn, KV_DAY, day)
-    if today.weekday() == config.settings().weekly_weekday and me_repo.kv_get(me_conn, KV_WEEK) != day:
-        busy = any(me_repo.list_records(me_conn, a["id"]) for a in me_repo.list_apps(me_conn, status="active"))
+                benefit_repo.mark_briefing_pushed(me_conn, briefing["id"])
+        kv.set(me_conn, KV_DAY, day)
+    if today.weekday() == config.settings().weekly_weekday and kv.get(me_conn, KV_WEEK) != day:
+        busy = any(app_repo.list_records(me_conn, a["id"]) for a in app_repo.list_apps(me_conn, status="active"))
         if busy:
             result["weekly"] = _send(me_conn, {"title": "이번 주 프로젝트", "body": weekly_body(me_conn, today),
                                                "url": "/briefing#apps", "tag": "weekly"})
-        me_repo.kv_set(me_conn, KV_WEEK, day)
+        kv.set(me_conn, KV_WEEK, day)
     return result
 
 
 def morning_sent(me_conn, now: datetime) -> bool:
     """Whether the morning push of `now`'s day has gone (or had nothing to say)."""
-    return me_repo.kv_get(me_conn, KV_DAY) == now.date().isoformat()
+    return kv.get(me_conn, KV_DAY) == now.date().isoformat()
 
 
 def check_now() -> dict:

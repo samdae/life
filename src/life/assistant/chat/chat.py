@@ -37,7 +37,11 @@ from life.tools.appkit import spec as app_spec
 from life.tools.appkit import store as app_store
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import util as db_util
+from life.assistant.chat import repo as chat_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.tools.appkit import repo as app_repo
+from life.core.profile import repo as profile_repo
 from life.core.llm import cancel
 from life.core.llm.provider import LLMCancelled, LLMProvider, get_provider, load_schema, render_prompt
 from life.assistant.chat import attach, lookup
@@ -98,7 +102,7 @@ def submit_message(message: str, member_id: int = db_conn.OWNER_ID,
                    attachments: list[dict] | None = None, *, skip_wait: bool = False) -> int:
     conn = db_conn.connect_member(member_id)
     try:
-        return me_repo.create_chat_turn(conn, message, attachments, skip_wait=skip_wait)
+        return chat_repo.create_chat_turn(conn, message, attachments, skip_wait=skip_wait)
     finally:
         conn.close()
 
@@ -137,7 +141,7 @@ def build_stage(turn: dict, now: datetime | None = None) -> dict | None:
 def family_text(me_conn) -> str:
     """Who is in the family and who is talking, for the build prompt's shared choice."""
     members = family_repo.list_members(me_conn)
-    me = me_repo.member_of(me_conn)
+    me = db_util.member_of(me_conn)
     if len(members) <= 1:
         return "가족 1명. 혼자 쓰는 life다."
     names = ", ".join(m["name"] for m in members)
@@ -185,7 +189,7 @@ def _profile_lines(profile: dict) -> str:
 
 def _wanted(me_conn, profile: dict) -> str:
     lines = []
-    for q in reversed(me_repo.list_questions(me_conn, status="open")):  # oldest first
+    for q in reversed(benefit_repo.list_questions(me_conn, status="open")):  # oldest first
         field = f" (필드 {q['field_key']})" if q["field_key"] else ""
         lines.append(f"- [질문 {q['id']}]{field} {q['text']}")
     for key in PRIORITY_FIELDS:
@@ -252,7 +256,7 @@ def past_apps_text(me_conn, apps: list[dict], talk: str) -> str:
         for label, text in summary.get("facts") or []:
             lines.append(f"  · {label}: {text}")
         if project.mentions(app["spec"], talk):
-            lines += _app_body(app, me_repo.list_records(me_conn, app["id"]))
+            lines += _app_body(app, app_repo.list_records(me_conn, app["id"]))
         else:
             lines.append("  (기록은 여기 안 보여요. 물으면 lookup으로 찾아요)")
         blocks.append(_cut_app("\n".join(lines)))
@@ -293,7 +297,7 @@ def _earlier_turns(me_conn, turn_id: int) -> list[dict]:
     n = max(0, config.settings().chat_context_turns)
     if n == 0:
         return []
-    done = [t for t in me_repo.list_chat_turns(me_conn, limit=n + 20)
+    done = [t for t in chat_repo.list_chat_turns(me_conn, limit=n + 20)
             if t["id"] < turn_id and t["status"] == "done"]
     return list(reversed(done[:n]))  # oldest first
 
@@ -348,7 +352,7 @@ def _clean_values(data: dict, profile: dict, said: str, photos: bool = False) ->
 
 
 def _clean_answers(data: dict, me_conn, said: str, photos: bool = False) -> list[dict]:
-    open_free = {q["id"]: q for q in me_repo.list_questions(me_conn, status="open") if not q["field_key"]}
+    open_free = {q["id"]: q for q in benefit_repo.list_questions(me_conn, status="open") if not q["field_key"]}
     out: dict[int, dict] = {}
     for a in data.get("answers") or []:
         q = open_free.get(a.get("question_id"))
@@ -437,7 +441,7 @@ def _clean_records(data: dict, apps: dict[int, dict], said: str, me_conn, photos
                 item = _record_add(app, r)
             else:
                 rid = r.get("record_id")
-                rec = me_repo.get_record(me_conn, rid) if isinstance(rid, int) and not isinstance(rid, bool) else None
+                rec = app_repo.get_record(me_conn, rid) if isinstance(rid, int) and not isinstance(rid, bool) else None
                 if rec is None or rec["app_id"] != app["id"]:
                     log.info("chat: dropped a %s of a record that app %s does not have", action, app["id"])
                     continue
@@ -469,9 +473,9 @@ def _finish(me_conn, turn_id: int, app: dict, message: str, profile: dict, provi
     """The summary of a project the owner is finishing: numbers worked out by code, words by the
     model, and the profile values the end of it changes (e.g. a wedding done: married), each
     quoting the records or the owner's words. Nothing is stored until the owner applies it."""
-    me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_FINISH)
+    chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_FINISH)
     today = config.today_local()
-    records = me_repo.list_records(me_conn, app["id"])
+    records = app_repo.list_records(me_conn, app["id"])
     facts = project.facts(app, records, today)
     spec = app["spec"]
     records_text = _records_for_finish(app, records)
@@ -586,7 +590,7 @@ def _write_code(me_conn, turn_id: int, request: str, spec: dict, code_brief: str
     from life.tools.appkit import runner
 
     current = app_code.read_code(app["id"]) if app else None
-    member = me_repo.member_of(me_conn) or db_conn.OWNER_ID
+    member = db_util.member_of(me_conn) or db_conn.OWNER_ID
     problem, code, tests = "없음", None, []
     for attempt in range(1, CODE_TRIES + 1):
         prompt = render_prompt(
@@ -602,7 +606,7 @@ def _write_code(me_conn, turn_id: int, request: str, spec: dict, code_brief: str
             problem = f"파이썬 문법 오류: {exc}"
             tests = [{"key": "app.py", "kind": "코드", "label": "코드", "ok": False, "error": problem,
                       "notifications": [], "records": {}, "result": None, "logs": [], "seconds": 0}]
-            me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE_FIX)
+            chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE_FIX)
             continue
         target = {"name": spec["name"], "spec": spec}
         tests, results = [], []
@@ -619,7 +623,7 @@ def _write_code(me_conn, turn_id: int, request: str, spec: dict, code_brief: str
             return {"code": code, "tests": tests, "error": None, "tries": attempt}
         problem = _problem_text(tests, results)
         log.info("chat: code attempt %d failed: %s", attempt, problem[:300])
-        me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE_FIX)
+        chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE_FIX)
     failed = [t for t in tests if not t["ok"]]
     return {"code": code, "tests": tests, "tries": CODE_TRIES,
             "error": "시험 실행에서 다 되지 않았어요: " + ", ".join(f"{t['label']} ({t['error']})" for t in failed)[:400]}
@@ -630,7 +634,7 @@ def _make(me_conn, turn_id: int, request: str, spec: dict, seed: list[dict], bri
     """The app itself from a settled design: its code (written and test-run) and its screen."""
     code = None
     if app_spec.has_code(spec):
-        me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE)
+        chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_CODE)
         try:
             code = _write_code(me_conn, turn_id, request, spec, code_brief, seed, app, history, provider)
         except LLMCancelled:
@@ -638,13 +642,13 @@ def _make(me_conn, turn_id: int, request: str, spec: dict, seed: list[dict], bri
         except Exception as exc:  # noqa: BLE001 - the screen and the records still stand
             log.warning("chat: code call failed: %s", exc)
             code = {"code": None, "tests": [], "error": "앱 코드를 받지 못했어요.", "tries": 0}
-    records = me_repo.list_records(me_conn, app["id"]) if app else []
+    records = app_repo.list_records(me_conn, app["id"]) if app else []
     sample = _data_sample(seed, records)
     if code and code.get("tests"):
         brief = (brief + "\n\n시험 실행에서 앱 코드가 돌려준 값(화면이 life.call로 받는 모양):\n"
                  + "\n".join(f"- {t['key']}: {t['result']}" for t in code["tests"] if t.get("result"))).strip()
 
-    me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_SCREEN)
+    chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_SCREEN)
     screen = screen_error = None
     problem = "없음"
     try:
@@ -656,7 +660,7 @@ def _make(me_conn, turn_id: int, request: str, spec: dict, seed: list[dict], bri
             except app_spec.SpecError as exc:
                 log.info("chat: screen attempt %d broke a rule: %s", attempt, exc)
                 problem = screen_error = str(exc)
-                me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_FIX)
+                chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_FIX)
         if screen is not None:
             screen_error = None
     except LLMCancelled:
@@ -676,7 +680,7 @@ def _build(me_conn, turn_id: int, request: str, app: dict | None, history: str, 
            provider: LLMProvider, *, round_no: int = 1) -> dict:
     """The build calls for one app request: {build, plan, questions, error, reply}. A new app stops
     at its 기획서 (plan); the member's 만들기 makes it (build_from_plan)."""
-    me_repo.set_chat_progress(me_conn, turn_id, PROGRESS_PLAN)
+    chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_PLAN)
     prompt = render_prompt(
         "build", today=config.today_local().isoformat(), request=request,
         current_spec=json.dumps(app["spec"], ensure_ascii=False) if app else "없음",
@@ -716,7 +720,7 @@ def _empty_reply(reply: str) -> dict:
 
 def build_from_plan(me_conn, turn: dict, provider: LLMProvider) -> dict:
     """만들기 on a 기획서 card: make the app the plan describes (no chat call)."""
-    source = me_repo.get_chat_turn(me_conn, turn["plan_turn"])
+    source = chat_repo.get_chat_turn(me_conn, turn["plan_turn"])
     plan = ((source or {}).get("reply") or {}).get("build_plan")
     if not plan:
         return _empty_reply("기획서를 찾지 못했어요. 다시 말해 주세요.")
@@ -748,11 +752,11 @@ def _rounds_asked(earlier: list[dict]) -> tuple[int, bool]:
 def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
     if turn.get("plan_turn"):
         return build_from_plan(me_conn, turn, provider)
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     earlier = _earlier_turns(me_conn, turn["id"])
-    active = me_repo.list_apps(me_conn, status="active")
+    active = app_repo.list_apps(me_conn, status="active")
     apps = {a["id"]: a for a in active}
-    records = {a["id"]: me_repo.list_records(me_conn, a["id"]) for a in active}
+    records = {a["id"]: app_repo.list_records(me_conn, a["id"]) for a in active}
     history = _history(earlier)
     try:  # what the assistant said first (life.assistant.suggest.nudge), so "응, 해 줘" has something to go on
         from life.assistant.suggest import nudge
@@ -772,7 +776,7 @@ def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
         "chat", today=config.today_local().isoformat(), dictionary=dictionary_text(),
         profile_lines=_profile_lines(profile), wanted=_wanted(me_conn, profile),
         apps=apps_text(active, records),
-        past_apps=past_apps_text(me_conn, me_repo.list_apps(me_conn, status="archived", deleted=None), said),
+        past_apps=past_apps_text(me_conn, app_repo.list_apps(me_conn, status="archived", deleted=None), said),
         stocks=_stocks_text(me_conn), targets=_targets_text(), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}
@@ -783,17 +787,17 @@ def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
     ask_id = None
     ask = (data.get("ask") or "").strip() if isinstance(data.get("ask"), str) else ""
     if ask:
-        ask_id = me_repo.create_ask(me_conn, ask[:MAX_MESSAGE_CHARS])
+        ask_id = chat_repo.create_ask(me_conn, ask[:MAX_MESSAGE_CHARS])
 
     # A question the prompt's records cannot answer: search every record of every app the member
     # sees (wider and wider), and let the lookup's answer stand for the chat's "찾아볼게요".
     found = None
     wanted = lookup.clean_request(data.get("lookup"))
     if wanted is not None:
-        me_repo.set_chat_progress(me_conn, turn["id"], lookup.PROGRESS_SEARCH)
+        chat_repo.set_chat_progress(me_conn, turn["id"], lookup.PROGRESS_SEARCH)
         try:
             done = lookup.run(me_conn, wanted, question=turn["message"], history=history, provider=provider,
-                              progress=lambda text: me_repo.set_chat_progress(me_conn, turn["id"], text))
+                              progress=lambda text: chat_repo.set_chat_progress(me_conn, turn["id"], text))
             reply = done.pop("reply")
             found = done
         except LLMCancelled:
@@ -863,7 +867,7 @@ _running_lock = threading.Lock()
 def stop_turn(me_conn, turn_id: int) -> bool:
     """멈추기: the turn ends now (stopped) and the model call it is in is cut off. False when the
     turn is not the member's or has finished."""
-    if not me_repo.stop_chat_turn(me_conn, turn_id):
+    if not chat_repo.stop_chat_turn(me_conn, turn_id):
         return False
     with _running_lock:
         event = _running.get(turn_id)
@@ -911,7 +915,7 @@ def process_next(provider: LLMProvider | None = None) -> bool:
     connection. A turn stopped while it runs keeps its stop: its answer is dropped."""
     family = db_conn.connect_family()
     try:
-        turn = me_repo.claim_next_chat_turn(family)
+        turn = chat_repo.claim_next_chat_turn(family)
     finally:
         family.close()
     if turn is None:
@@ -925,7 +929,7 @@ def process_next(provider: LLMProvider | None = None) -> bool:
             with cancel.watching(event):
                 reply = reply_to(me, turn, provider or get_provider())
                 cancel.check()
-            if me_repo.finish_chat_turn(me, turn["id"], reply=reply):
+            if chat_repo.finish_chat_turn(me, turn["id"], reply=reply):
                 _push_build(me, turn["id"], reply)
         except LLMCancelled:
             log.info("chat turn %s stopped by the member", turn["id"])
@@ -934,7 +938,7 @@ def process_next(provider: LLMProvider | None = None) -> bool:
                 log.info("chat turn %s stopped by the member (%s)", turn["id"], type(exc).__name__)
             else:
                 log.exception("chat turn %s failed", turn["id"])
-                me_repo.finish_chat_turn(me, turn["id"], error=f"답을 만들지 못했어요: {exc}")
+                chat_repo.finish_chat_turn(me, turn["id"], error=f"답을 만들지 못했어요: {exc}")
         return True
     finally:
         with _running_lock:
@@ -945,7 +949,7 @@ def process_next(provider: LLMProvider | None = None) -> bool:
 def discard_build(me_conn, turn_id: int) -> dict:
     """만들기 취소: drop the app a finished turn proposed (its preview goes with it). The turn's
     other proposals stay to apply. Returns what was dropped."""
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     if turn is None:
         raise KeyError(turn_id)
     reply = turn.get("reply") or {}
@@ -954,7 +958,7 @@ def discard_build(me_conn, turn_id: int) -> dict:
         raise ChatStateError("이미 만들었거나 취소한 앱이에요.")
     spec = build.get("spec") or {}
     dropped = {"name": spec.get("name") or "앱", "icon": spec.get("icon") or "", "app_id": build.get("app_id")}
-    me_repo.set_chat_reply(me_conn, turn_id, {**reply, "build": None, "build_discarded": dropped})
+    chat_repo.set_chat_reply(me_conn, turn_id, {**reply, "build": None, "build_discarded": dropped})
     return dropped
 
 
@@ -974,7 +978,7 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
     chosen_fields = set(field_keys)
     chosen_questions = set(question_ids)
     chosen_records = set(record_indexes)
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     if turn is None:
         raise KeyError(turn_id)
     if turn["status"] != "done" or turn.get("applied") is not None:
@@ -991,20 +995,20 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
             if value is not None:
                 values[v["field"]] = value
     if values:
-        me_repo.set_profile_values(me_conn, values, source="chat")
+        profile_repo.set_profile_values(me_conn, values, source="chat")
 
     answered = []
     for a in reply.get("answers") or []:
-        q = me_repo.get_question(me_conn, a["question_id"])
+        q = benefit_repo.get_question(me_conn, a["question_id"])
         if a["question_id"] in chosen_questions and q is not None and q["status"] == "open":
-            me_repo.answer_question(me_conn, q["id"], a["answer"])
+            benefit_repo.answer_question(me_conn, q["id"], a["answer"])
             answered.append(q["id"])
 
     recorded, changed, removed = [], [], []
     for index, rec in enumerate(reply.get("records") or []):
         if index not in chosen_records:
             continue
-        app = me_repo.get_app(me_conn, rec["app_id"])
+        app = app_repo.get_app(me_conn, rec["app_id"])
         if app is None or app["status"] != "active":
             continue
         action = rec.get("action") or "add"
@@ -1015,7 +1019,7 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
                 continue
             recorded.append(saved["id"])
             continue
-        record = me_repo.get_record(me_conn, rec.get("record_id"))
+        record = app_repo.get_record(me_conn, rec.get("record_id"))
         if record is None or record["app_id"] != app["id"]:
             continue  # gone since: nothing to change or remove
         if action == "change":
@@ -1025,15 +1029,15 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
                 continue
             changed.append(record["id"])
         elif action == "remove":
-            me_repo.delete_record(me_conn, record["id"])
+            app_repo.delete_record(me_conn, record["id"])
             removed.append(record["id"])
 
     finished = None
     end = reply.get("finish")
     if finish and end:
-        app = me_repo.get_app(me_conn, end["app_id"])
+        app = app_repo.get_app(me_conn, end["app_id"])
         if app is not None and app["status"] == "active":
-            me_repo.finish_app(me_conn, app["id"], {k: end[k] for k in
+            app_repo.finish_app(me_conn, app["id"], {k: end[k] for k in
                                                      ("title", "summary", "highlights", "facts", "written_on")})
             finished = app["id"]
 
@@ -1044,12 +1048,12 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
         spec = app_spec.validate_spec(plan["spec"])
         screen = app_screen.check_screen(plan["screen"]) if plan.get("screen") else None
         if plan.get("app_id") is not None:
-            app = me_repo.get_app(me_conn, plan["app_id"])
+            app = app_repo.get_app(me_conn, plan["app_id"])
             if app is not None and app["status"] == "active":
-                me_repo.update_app(me_conn, app["id"], spec, screen)
+                app_repo.update_app(me_conn, app["id"], spec, screen)
                 app_id = app["id"]
         else:
-            app_id = me_repo.create_app(me_conn, spec, screen,
+            app_id = app_repo.create_app(me_conn, spec, screen,
                                         shared=bool(plan.get("shared")) if shared is None else shared)
         if app_id is not None and plan.get("code"):
             from life.tools.appkit import code as app_code
@@ -1058,12 +1062,12 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
         if app_id is not None and seed:
             seeded = app_store.add_seed(me_conn, app_id, plan.get("seed") or [])
 
-    me_repo.mark_chat_applied(me_conn, turn_id, {"fields": sorted(values), "questions": answered,
+    chat_repo.mark_chat_applied(me_conn, turn_id, {"fields": sorted(values), "questions": answered,
                                                   "records": recorded, "changed": changed, "removed": removed,
                                                   "app_id": app_id, "seeded": seeded, "finished": finished})
     return {"saved": len(values), "answered": len(answered), "recorded": len(recorded),
             "changed": len(changed), "removed": len(removed), "app_id": app_id, "seeded": seeded,
-            "finished": finished, "profile_hash": me_repo.profile_hash(me_conn)}
+            "finished": finished, "profile_hash": profile_repo.profile_hash(me_conn)}
 
 
 # --- worker ------------------------------------------------------------------------------------------

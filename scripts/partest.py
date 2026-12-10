@@ -42,7 +42,7 @@ def main(argv: list[str]) -> int:
         shards[i].append(f)
         loads[i] += f.stat().st_size
     started = time.monotonic()
-    procs = [subprocess.Popen([sys.executable, "-X", "utf8", "-m", "pytest", "-q", "-x", *extra,
+    procs = [subprocess.Popen([sys.executable, "-X", "utf8", "-m", "pytest", "-q", *extra,
                                *[str(f.relative_to(ROOT)) for f in shard]],
                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                               errors="replace")

@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.apps.benefits.pipeline.brief import build_briefing
 
@@ -20,7 +21,7 @@ def mk(policy_conn, me_conn, put_item, extracted):
         item = put_item(extracted(title=title, summary=title, **over), url=f"https://x/{n['i']}")
         if todo is None:
             todo = [step(due)] if due else []
-        me_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h",
+        benefit_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h",
                            verdict=verdict, stage="llm", why="이유", deps=deps or {},
                            headline=headline, todo=todo, importance=importance, **kw)
         if judged:
@@ -63,7 +64,7 @@ def test_first_briefing_sections_and_sort(policy_conn, me_conn, mk):
                                                          "reference"]
     assert section(r, "new")[0]["due"] == "2026-12-20" and section(r, "new")[2]["due"] is None
     assert r["entry_count"] == 5 and r["notify_count"] == 5
-    saved = me_repo.get_briefing(me_conn, day="2026-12-03")
+    saved = benefit_repo.get_briefing(me_conn, day="2026-12-03")
     assert saved["id"] == r["id"] and saved["entry_count"] == 5 and saved["body"] == r["body"]
     e = section(r, "urgent")[0]
     assert e["item_version"] == 1 and e["stale"] is False and e["headline"] == "행동하세요"
@@ -83,7 +84,7 @@ def test_second_day_changed_ongoing_notify(policy_conn, me_conn, mk, extracted):
         as_of="2026-12-01", body=b["body"], document_id=b["body"]["base"]["document_id"],
         section_id=None, change_summary="공제율이 바뀌었다")
     d = mk("라제도")
-    me_repo.open_question(me_conn, text="새 질문입니다?")
+    benefit_repo.open_question(me_conn, text="새 질문입니다?")
     r = build_briefing(policy_conn, me_conn, day=D2)
     assert titles(r, "urgent") == ["가제도"]
     assert titles(r, "changed") == ["나제도"] and titles(r, "new") == ["라제도"]
@@ -113,18 +114,18 @@ def test_urgent_notify_rules(policy_conn, me_conn, mk):
 
 def test_states(policy_conn, me_conn, mk):
     done = mk("완료제도"); ign = mk("무시제도"); later = mk("나중제도"); past = mk("지난제도"); nosnooze = mk("무기한제도")
-    me_repo.set_item_state(me_conn, done["id"], "done")
-    me_repo.set_item_state(me_conn, ign["id"], "ignored")
-    me_repo.set_item_state(me_conn, later["id"], "later", snooze_until="2026-12-10")
-    me_repo.set_item_state(me_conn, past["id"], "later", snooze_until="2026-12-03")
-    me_repo.set_item_state(me_conn, nosnooze["id"], "later")
+    benefit_repo.set_item_state(me_conn, done["id"], "done")
+    benefit_repo.set_item_state(me_conn, ign["id"], "ignored")
+    benefit_repo.set_item_state(me_conn, later["id"], "later", snooze_until="2026-12-10")
+    benefit_repo.set_item_state(me_conn, past["id"], "later", snooze_until="2026-12-03")
+    benefit_repo.set_item_state(me_conn, nosnooze["id"], "later")
     r = build_briefing(policy_conn, me_conn, day=D1)
     assert sorted(titles(r, "new")) == sorted(["지난제도", "무기한제도"])
 
 
 def test_stale_entries(policy_conn, me_conn, mk, put_item, extracted):
     a = mk("가제도", deps={"housing_type": None})
-    me_repo.set_profile_values(me_conn, {"housing_type": "월세"})
+    profile_repo.set_profile_values(me_conn, {"housing_type": "월세"})
     r = build_briefing(policy_conn, me_conn, day=D1)
     assert section(r, "new")[0]["stale"] is True
     no_match = put_item(extracted(title="아무 판정 없음"), url="https://x/z")

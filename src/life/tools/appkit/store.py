@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from life.tools.appkit.spec import SpecError, clean_record, clean_seed, collection
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
 
 
 def record_view(record: dict) -> dict:
@@ -26,7 +26,7 @@ def add(conn, app: dict, collection_key: Any, values: Any) -> dict:
     if coll["single"]:
         return set_single(conn, app, coll["key"], values)
     clean = clean_record(app["spec"], coll["key"], values)
-    return record_view(me_repo.get_record(conn, me_repo.add_record(conn, app["id"], clean, coll["key"])))
+    return record_view(app_repo.get_record(conn, app_repo.add_record(conn, app["id"], clean, coll["key"])))
 
 
 def update(conn, app: dict, record: dict, changes: Any, *, merge: bool) -> dict:
@@ -48,13 +48,13 @@ def update(conn, app: dict, record: dict, changes: Any, *, merge: bool) -> dict:
         values = changes
     clean = clean_record(app["spec"], coll_key, values)
     kept = {k: v for k, v in old.items() if k not in own}
-    me_repo.update_record(conn, record["id"], {**kept, **clean})
-    return record_view(me_repo.get_record(conn, record["id"]))
+    app_repo.update_record(conn, record["id"], {**kept, **clean})
+    return record_view(app_repo.get_record(conn, record["id"]))
 
 
 def get_single(conn, app: dict, collection_key: Any) -> dict | None:
     coll = collection(app["spec"], collection_key)
-    rows = me_repo.list_records(conn, app["id"], coll["key"])
+    rows = app_repo.list_records(conn, app["id"], coll["key"])
     return rows[0] if rows else None
 
 
@@ -69,12 +69,12 @@ def set_single(conn, app: dict, collection_key: Any, changes: Any) -> dict:
     if not isinstance(changes, dict):
         raise SpecError("기록 내용이 올바르지 않아요.")
     clean = clean_record(app["spec"], coll["key"], {k: v for k, v in changes.items() if v is not None})
-    return record_view(me_repo.get_record(conn, me_repo.add_record(conn, app["id"], clean, coll["key"])))
+    return record_view(app_repo.get_record(conn, app_repo.add_record(conn, app["id"], clean, coll["key"])))
 
 
 def add_seed(conn, app_id: int, seed: Any) -> int:
     """Starter records of a build (already shown to the owner). Returns how many went in."""
-    app = me_repo.get_app(conn, app_id)
+    app = app_repo.get_app(conn, app_id)
     if app is None:
         return 0
     n = 0

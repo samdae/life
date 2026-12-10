@@ -10,7 +10,8 @@ import pytest
 
 from life.apps.benefits.collect import gov24
 from life.apps.benefits.collect.sources import seed_sources
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import Budget, LLMOutputError
@@ -41,7 +42,7 @@ def items(policy_conn, me_conn):
     gov = next(s for s in policy_repo.list_sources(policy_conn) if s["key"] == "gov24.services")
     services = [svc("A1", "아동수당", 50), svc("F1", "어업인 안전보험", 900), svc("P1", "부모급여", 300)]
     policy_repo.sync_catalog_entries(policy_conn, gov["id"], gov24.to_rows(services, []))
-    me_repo.set_profile_values(me_conn, PROFILE)
+    profile_repo.set_profile_values(me_conn, PROFILE)
 
 
 def keys_in(prompt):
@@ -74,7 +75,7 @@ def test_triage_drops_what_plainly_does_not_apply_and_judges_the_rest(policy_con
     assert titles == ["어업인 안전보험", "부모급여", "아동수당"]
     assert "현금 지원 현금 지원" not in triage_call["prompt"] and "- birth_year: 1990" in triage_call["prompt"]
     by_title = {i["title"]: i for i in policy_repo.list_items(policy_conn)}
-    dropped = me_repo.get_match(me_conn, by_title["어업인 안전보험"]["id"], 1)
+    dropped = benefit_repo.get_match(me_conn, by_title["어업인 안전보험"]["id"], 1)
     assert dropped["verdict"] == "비해당" and dropped["stage"] == "triage" and dropped["importance"] == 3
     assert dropped["why"] == "간단 검토: 어업인 아님" and "employment_types" in dropped["deps"]
     # judged most viewed first too
@@ -97,7 +98,7 @@ def test_a_kept_item_waits_for_the_judge_without_a_second_triage(policy_conn, me
 def test_a_profile_change_in_a_used_field_triages_again(policy_conn, me_conn, items):
     match_all(policy_conn, me_conn, FakeProvider({"triage": triage_drop("어업인 안전보험"), "judge": judge_ok}),
               budget=Budget(10), as_of=AS_OF)
-    me_repo.set_profile_values(me_conn, {"employment_types": ["개인사업자"]})
+    profile_repo.set_profile_values(me_conn, {"employment_types": ["개인사업자"]})
     fp = FakeProvider({"triage": triage_drop(), "judge": judge_ok})
     stats = match_all(policy_conn, me_conn, fp, budget=Budget(10), as_of=AS_OF)
     # only the dropped one rested on employment_types; the two judged ones still stand
@@ -111,7 +112,7 @@ def test_force_triages_again(policy_conn, me_conn, items):
     stats = match_all(policy_conn, me_conn, fp, budget=Budget(10), as_of=AS_OF, force=True)
     assert stats["triaged"] == 3 and stats["triaged_out"] == 0 and stats["judged"] == 3
     item = next(i for i in policy_repo.list_items(policy_conn) if i["title"] == "어업인 안전보험")
-    assert me_repo.get_match(me_conn, item["id"], 1)["stage"] == "llm"
+    assert benefit_repo.get_match(me_conn, item["id"], 1)["stage"] == "llm"
 
 
 def test_triage_stops_on_the_budget(policy_conn, me_conn, items, monkeypatch):

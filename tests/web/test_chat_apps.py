@@ -8,7 +8,10 @@ import pytest
 
 from life.tools.appkit.spec import validate_spec
 from life.core.config import today_local
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 
 from .conftest import XLIFE, make_entry
 
@@ -34,13 +37,13 @@ def ledger() -> dict:
 
 @pytest.fixture
 def app_id(me_conn):
-    return me_repo.create_app(me_conn, ledger())
+    return app_repo.create_app(me_conn, ledger())
 
 
 def finish(me_conn, message, reply):
-    turn_id = me_repo.create_chat_turn(me_conn, message)
-    assert me_repo.claim_next_chat_turn(me_conn)["id"] == turn_id
-    me_repo.finish_chat_turn(me_conn, turn_id, reply=reply)
+    turn_id = chat_repo.create_chat_turn(me_conn, message)
+    assert chat_repo.claim_next_chat_turn(me_conn)["id"] == turn_id
+    chat_repo.finish_chat_turn(me_conn, turn_id, reply=reply)
     return turn_id
 
 
@@ -137,7 +140,7 @@ def test_a_proposal_is_shown_and_applied(client, me_conn):
     assert bad.status_code == 400
     r = client.post(f"/api/chat/{turn_id}/apply", json={"fields": ["region_sido"]}, headers=XLIFE)
     assert r.status_code == 200 and r.json()["saved"] == 1
-    assert me_repo.get_profile(me_conn)["region_sido"] == "경기도"
+    assert profile_repo.get_profile(me_conn)["region_sido"] == "경기도"
     assert "적용했어요: 프로필 1개" in client.get("/chat").text
     again = client.post(f"/api/chat/{turn_id}/apply", json={"fields": ["region_sido"]}, headers=XLIFE)
     assert again.status_code == 409
@@ -155,29 +158,29 @@ def test_applying_a_build_makes_the_app(client, me_conn):
     assert "고른 것만 적용돼요" not in page  # nothing to pick: the app is the one thing
     r = client.post(f"/api/chat/{turn_id}/apply", json={"build": True}, headers=XLIFE)
     new_id = r.json()["app_id"]
-    assert me_repo.get_app(me_conn, new_id)["name"] == "가계부"
+    assert app_repo.get_app(me_conn, new_id)["name"] == "가계부"
     assert f'<a href="/apps/{new_id}">가계부 열기</a>' in client.get("/chat").text
 
 
 def test_a_build_error_and_a_failed_turn_are_shown(client, me_conn):
     finish(me_conn, "앱 만들어 줘", reply(build_error="칸은 1~15개여야 해요."))
-    turn_id = me_repo.create_chat_turn(me_conn, "또")
-    me_repo.claim_next_chat_turn(me_conn)
-    me_repo.finish_chat_turn(me_conn, turn_id, error="답을 만들지 못했어요: 한도")
+    turn_id = chat_repo.create_chat_turn(me_conn, "또")
+    chat_repo.claim_next_chat_turn(me_conn)
+    chat_repo.finish_chat_turn(me_conn, turn_id, error="답을 만들지 못했어요: 한도")
     page = client.get("/chat").text
     assert "앱 설계도를 만들지 못했어요. 칸은 1~15개여야 해요." in page
     assert "답을 만들지 못했어요: 한도" in page
 
 
 def test_a_message_can_skip_the_wait_and_a_waiting_one_says_so(client, me_conn):
-    first = me_repo.create_chat_turn(me_conn, "가계부 앱 만들어 줘")
-    me_repo.claim_next_chat_turn(me_conn)
-    me_repo.set_chat_progress(me_conn, first, "앱을 설계하는 중이에요.")
+    first = chat_repo.create_chat_turn(me_conn, "가계부 앱 만들어 줘")
+    chat_repo.claim_next_chat_turn(me_conn)
+    chat_repo.set_chat_progress(me_conn, first, "앱을 설계하는 중이에요.")
     assert client.post("/api/chat", json={"message": "또", "now": "yes"}, headers=XLIFE).status_code == 400
     after = client.post("/api/chat", json={"message": "병원비 칸도"}, headers=XLIFE).json()["id"]
     now = client.post("/api/chat", json={"message": "오늘 뭐 해?", "now": True}, headers=XLIFE).json()["id"]
-    assert me_repo.get_chat_turn(me_conn, after)["skip_wait"] is False
-    assert me_repo.get_chat_turn(me_conn, now)["skip_wait"] is True
+    assert chat_repo.get_chat_turn(me_conn, after)["skip_wait"] is False
+    assert chat_repo.get_chat_turn(me_conn, now)["skip_wait"] is True
     page = client.get("/chat").text
     assert page.count("앞 답이 끝나면 이어서 답할게요.") == 1  # the 'after' one only
     assert page.count("data-turn-stop") == 3
@@ -220,7 +223,7 @@ def test_a_proposed_app_can_be_discarded(client, me_conn):
 def test_the_drawer_lists_active_apps(client, me_conn, app_id):
     page = client.get("/apps").text
     assert f'href="/apps/{app_id}"' in page and "가계부" in page
-    me_repo.set_app_status(me_conn, app_id, "archived")
+    app_repo.set_app_status(me_conn, app_id, "archived")
     page = client.get("/apps").text
     drawer = page[page.index('aria-label="앱"'):page.index("</nav>", page.index('aria-label="앱"'))]
     assert f'href="/apps/{app_id}"' not in drawer  # not in the drawer: under 지난 프로젝트
@@ -246,18 +249,18 @@ def test_records_add_update_delete(client, me_conn, app_id):
     r = client.post(f"/api/apps/{app_id}/records/{rid}",
                     json={"values": {"day": day, "amount": 9000, "category": "병원비"}}, headers=XLIFE)
     assert r.status_code == 200
-    assert me_repo.get_record(me_conn, rid)["values"]["amount"] == 9000
+    assert app_repo.get_record(me_conn, rid)["values"]["amount"] == 9000
     assert client.post(f"/api/apps/{app_id}/records/{rid}/delete", headers=XLIFE).status_code == 200
-    assert me_repo.list_records(me_conn, app_id) == []
+    assert app_repo.list_records(me_conn, app_id) == []
     assert client.post(f"/api/apps/{app_id}/records/{rid}/delete", headers=XLIFE).status_code == 404
     assert client.get("/apps/999").status_code == 404
 
 
 def test_an_update_keeps_values_of_fields_the_spec_dropped(client, me_conn, app_id):
-    rid = me_repo.add_record(me_conn, app_id, {"day": "2026-12-01", "amount": 1000, "old": "남은 값"})
+    rid = app_repo.add_record(me_conn, app_id, {"day": "2026-12-01", "amount": 1000, "old": "남은 값"})
     client.post(f"/api/apps/{app_id}/records/{rid}", json={"values": {"day": "2026-12-02", "amount": 2000}},
                 headers=XLIFE)
-    assert me_repo.get_record(me_conn, rid)["values"] == {"day": "2026-12-02", "amount": 2000, "old": "남은 값"}
+    assert app_repo.get_record(me_conn, rid)["values"] == {"day": "2026-12-02", "amount": 2000, "old": "남은 값"}
 
 
 def test_archive_restore_and_undo(client, me_conn, app_id):
@@ -265,10 +268,10 @@ def test_archive_restore_and_undo(client, me_conn, app_id):
     assert client.post(f"/api/apps/{app_id}/undo", headers=XLIFE).status_code == 409
     changed = ledger()
     changed["name"] = "새 가계부"
-    me_repo.update_app_spec(me_conn, app_id, changed)
+    app_repo.update_app_spec(me_conn, app_id, changed)
     assert "바로 전으로 되돌리기" in client.get(f"/apps/{app_id}").text
     assert client.post(f"/api/apps/{app_id}/undo", headers=XLIFE).status_code == 200
-    assert me_repo.get_app(me_conn, app_id)["name"] == "가계부"
+    assert app_repo.get_app(me_conn, app_id)["name"] == "가계부"
     assert client.post(f"/api/apps/{app_id}/status", json={"status": "gone"}, headers=XLIFE).status_code == 400
     assert client.post(f"/api/apps/{app_id}/status", json={"status": "archived"}, headers=XLIFE).status_code == 200
     page = client.get(f"/apps/{app_id}").text
@@ -282,14 +285,14 @@ def test_archive_restore_and_undo(client, me_conn, app_id):
 
 def test_a_profile_link_is_offered_and_applied(client, me_conn, app_id):
     day = today_local().isoformat()
-    me_repo.add_record(me_conn, app_id, {"day": day, "amount": 30000, "category": "병원비"})
-    me_repo.add_record(me_conn, app_id, {"day": day, "amount": 5000, "category": "식비"})
+    app_repo.add_record(me_conn, app_id, {"day": day, "amount": 30000, "category": "병원비"})
+    app_repo.add_record(me_conn, app_id, {"day": day, "amount": 5000, "category": "식비"})
     page = client.get(f"/apps/{app_id}").text
     assert "올해 &#39;병원비&#39; 금액 합계가 <strong>30,000원</strong>" in page and "data-app-link=\"0\"" in page
     assert client.post(f"/api/apps/{app_id}/links/3", headers=XLIFE).status_code == 404
     r = client.post(f"/api/apps/{app_id}/links/0", headers=XLIFE)
     assert r.status_code == 200 and r.json()["value"] == 30000
-    assert me_repo.get_profile(me_conn)["medical_expenses"] == 30000
+    assert profile_repo.get_profile(me_conn)["medical_expenses"] == 30000
     assert "data-app-link" not in client.get(f"/apps/{app_id}").text  # equal now: no offer
 
 
@@ -314,7 +317,7 @@ def test_grade_3_folds_into_reference_and_hiding_a_kind_moves_entries(client, me
                 {"id": "reference", "title": "참고", "entries": [
                     make_entry(302, title="누구나 쓰는 안내", headline="안내", tags=tags(basis="anyone", money=False))]},
             ]}
-    me_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=3,
+    benefit_repo.save_briefing(me_conn, day=today, kind="daily", title="오늘", body=body, entry_count=3,
                           notify_count=1)
     page = client.get("/benefits").text
     assert "section-reference" in page and "누구나 쓰는 안내" in page
@@ -330,9 +333,9 @@ def test_grade_3_folds_into_reference_and_hiding_a_kind_moves_entries(client, me
 
 def test_item_page_shows_chips_and_the_using_button(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    mid = me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
+    mid = benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
                              stage="llm", why="월세", deps={}, headline="월세 공제")
-    me_repo.set_match_tags(me_conn, mid, tags(pattern="repeat", how="결제할 때 카드를 보여 줘요",
+    benefit_repo.set_match_tags(me_conn, mid, tags(pattern="repeat", how="결제할 때 카드를 보여 줘요",
                                                until="2027-02-28", health="benefit"))
     page = client.get(f"/items/{item_id}").text
     assert "결제할 때 카드를 보여 줘요" in page
@@ -343,9 +346,9 @@ def test_item_page_shows_chips_and_the_using_button(client, me_conn, seeded):
 def test_using_state_and_the_wallet(client, me_conn, seeded):
     item_id = seeded["item_id"]
     assert "아직 없어요" in client.get("/wallet").text
-    mid = me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
+    mid = benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
                              stage="llm", why="월세", deps={})
-    me_repo.set_match_tags(me_conn, mid, tags(pattern="ongoing", until="2027-02-28"))
+    benefit_repo.set_match_tags(me_conn, mid, tags(pattern="ongoing", until="2027-02-28"))
     bad = client.post(f"/api/items/{item_id}/state", json={"state": "using", "until": "내년"}, headers=XLIFE)
     assert bad.status_code == 400
     r = client.post(f"/api/items/{item_id}/state", json={"state": "using"}, headers=XLIFE)
@@ -370,5 +373,5 @@ def test_done_with_again_days(client, me_conn, seeded):
     assert bad.status_code == 400
     r = client.post(f"/api/items/{item_id}/state", json={"state": "done", "again_days": 365}, headers=XLIFE)
     assert r.status_code == 200
-    state = me_repo.get_item_states(me_conn)[item_id]
+    state = benefit_repo.get_item_states(me_conn)[item_id]
     assert state["state"] == "done" and state["until_day"] == (today_local() + timedelta(days=365)).isoformat()

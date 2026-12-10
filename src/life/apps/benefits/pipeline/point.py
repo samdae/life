@@ -7,7 +7,8 @@ import logging
 from typing import Any
 
 from life.core import config
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMProvider, load_schema,
                                render_prompt)
 from life.core.profile import fields
@@ -40,11 +41,11 @@ def plain_profile_list(profile: dict[str, Any]) -> str:
 
 
 def ensure_point(me_conn, provider: LLMProvider, *, budget: Budget) -> str:
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     if not profile:
         return ""
-    phash = me_repo.profile_hash(me_conn)
-    stored = me_repo.get_point(me_conn, phash)
+    phash = profile_repo.profile_hash(me_conn)
+    stored = benefit_repo.get_point(me_conn, phash)
     if stored is not None:
         return stored
     try:
@@ -59,5 +60,5 @@ def ensure_point(me_conn, provider: LLMProvider, *, budget: Budget) -> str:
     except (LLMError, BudgetExhausted) as exc:
         log.warning("point generation failed (%s); using a plain list", type(exc).__name__)
         return plain_profile_list(profile)
-    me_repo.save_point(me_conn, phash, text)
+    benefit_repo.save_point(me_conn, phash, text)
     return text

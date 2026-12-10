@@ -2,7 +2,9 @@ import time
 
 import pytest
 
-from life.core.db import me_repo
+from life.assistant.chat import repo as chat_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError
 from life.assistant.chat import ask
@@ -38,7 +40,7 @@ def test_rank_finds_official_name_for_everyday_word(policy_conn, put_item, extra
 
 def test_submit_only_queues(me_conn):
     aid = ask.submit_question("질문?", item_id=None)
-    row = me_repo.get_ask(me_conn, aid)
+    row = chat_repo.get_ask(me_conn, aid)
     assert row["status"] == "queued" and row["question"] == "질문?"
 
 
@@ -49,16 +51,16 @@ def test_process_next_empty(life_home):
 def test_process_next_answer_and_citations(policy_conn, me_conn, put_item, extracted):
     item = put_item(extracted(), title="월세 안내 문서")
     other = put_item(extracted(title="아동수당 지급 제도"), url="https://x/b")
-    me_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h", verdict="해당",
+    benefit_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h", verdict="해당",
                        stage="llm", why="이유", headline="신청")
-    me_repo.set_profile_values(me_conn, {"total_salary": 1})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 1})
     aid = ask.submit_question("월세 세액공제 되나요", item_id=item["id"])
     fp = FakeProvider(answer(citations=[
         {"file": "sources/1.txt", "quote": QUOTE},
         {"file": "sources/1.txt", "quote": "원문에 없는 문장입니다"},
         {"file": "sources/99.txt", "quote": QUOTE}]))
     assert ask.process_next(fp) is True
-    row = me_repo.get_ask(me_conn, aid)
+    row = chat_repo.get_ask(me_conn, aid)
     assert row["status"] == "done"
     a = row["answer"]
     assert [c["verified"] for c in a["citations"]] == [True, False, False]
@@ -87,7 +89,7 @@ def test_process_next_no_items(life_home, me_conn):
 def test_process_next_error_message(life_home, me_conn):
     aid = ask.submit_question("질문")
     assert ask.process_next(FakeProvider({"ask": LLMError("down")})) is True
-    row = me_repo.get_ask(me_conn, aid)
+    row = chat_repo.get_ask(me_conn, aid)
     assert row["status"] == "error" and "답변을 만들지 못했습니다" in row["error"]
 
 
@@ -123,6 +125,6 @@ def test_worker_idempotent_and_never_dies(life_home, me_conn, stop, monkeypatch)
     assert ask._thread is t and t.daemon
     aid = ask.submit_question("질문")
     # the fake provider from settings has no 'ask' response -> a Korean error, not a dead worker
-    assert wait_for(lambda: me_repo.get_ask(me_conn, aid)["status"] == "error")
-    assert "답변을 만들지 못했습니다" in me_repo.get_ask(me_conn, aid)["error"]
+    assert wait_for(lambda: chat_repo.get_ask(me_conn, aid)["status"] == "error")
+    assert "답변을 만들지 못했습니다" in chat_repo.get_ask(me_conn, aid)["error"]
     assert t.is_alive()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.assistant.chat import repo as chat_repo
 from life.core import auth
 
 XLIFE = {"X-Life": "1"}
@@ -16,7 +16,7 @@ def test_a_message_with_files_queues_one_turn_and_shows_them(client, me_conn):
                     files=[("files", ("영수증.jpg", JPEG, "image/jpeg")),
                            ("files", ("메모.txt", "점심 12,000원 카드로 계산했음".encode(), "text/plain"))])
     assert r.status_code == 200, r.text
-    turn = me_repo.get_chat_turn(me_conn, r.json()["id"])
+    turn = chat_repo.get_chat_turn(me_conn, r.json()["id"])
     assert turn["message"] == "이 영수증 가계부에 넣어줘" and turn["status"] == "queued"
     assert [a["name"] for a in turn["attachments"]] == ["영수증.jpg", "메모.txt"]
 
@@ -34,7 +34,7 @@ def test_a_message_with_files_queues_one_turn_and_shows_them(client, me_conn):
 
 def test_files_alone_are_a_message_and_bad_files_are_refused(client, me_conn):
     r = client.post("/api/chat/files", headers=XLIFE, files=[("files", ("a.jpg", JPEG, "image/jpeg"))])
-    assert r.status_code == 200 and me_repo.get_chat_turn(me_conn, r.json()["id"])["message"] == ""
+    assert r.status_code == 200 and chat_repo.get_chat_turn(me_conn, r.json()["id"])["message"] == ""
 
     r = client.post("/api/chat/files", headers=XLIFE, data={"message": "이거"},
                     files=[("files", ("x.exe", b"MZ" + b"\x00" * 30, "application/octet-stream"))])
@@ -43,7 +43,7 @@ def test_files_alone_are_a_message_and_bad_files_are_refused(client, me_conn):
     assert r.status_code == 400 and "파일을 골라" in r.json()["error"]
     r = client.post("/api/chat/files", data={"message": "x"}, files=[("files", ("a.jpg", JPEG, "image/jpeg"))])
     assert r.status_code == 403  # no X-Life header
-    assert len(me_repo.list_chat_turns(me_conn)) == 1
+    assert len(chat_repo.list_chat_turns(me_conn)) == 1
 
 
 def test_another_member_cannot_open_my_files(client, me_conn, password_set):

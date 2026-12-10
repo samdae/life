@@ -14,7 +14,7 @@ import re
 from datetime import date
 
 from life.core import config
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutputError, LLMProvider,
                                LLMQuotaError, load_schema, render_prompt)
 from life.apps.benefits.pipeline import catalog
@@ -73,7 +73,7 @@ def triage(me_conn, provider: LLMProvider, items: list[dict], profile: dict, pha
     kept: list[dict] = []
     todo: list[dict] = []
     for item in items:
-        t = None if force else me_repo.get_triage(me_conn, item["id"], item["current_version"])
+        t = None if force else benefit_repo.get_triage(me_conn, item["id"], item["current_version"])
         if t is None or not deps_unchanged(t["deps"], profile, as_of=as_of):
             todo.append(item)
         elif t["keep"]:
@@ -114,7 +114,7 @@ def triage(me_conn, provider: LLMProvider, items: list[dict], profile: dict, pha
             keys |= catalog.dep_keys((item["body"].get("catalog") or {}).get("facts") or {})
             deps = snapshot_deps(sorted(keys), profile, as_of=as_of)
             why = res["why"].strip() or "간단 검토에서 제외"
-            me_repo.save_triage(me_conn, item_id=item["id"], item_version=item["current_version"],
+            benefit_repo.save_triage(me_conn, item_id=item["id"], item_version=item["current_version"],
                                 keep=res["keep"], why=why, deps=deps)
             stats["triaged"] += 1
             if res["keep"]:
@@ -126,6 +126,6 @@ def triage(me_conn, provider: LLMProvider, items: list[dict], profile: dict, pha
 
 
 def _drop(me_conn, item: dict, why: str, deps: dict, phash: str, stats: dict) -> None:
-    me_repo.save_match(me_conn, item_id=item["id"], item_version=item["current_version"], profile_hash=phash,
+    benefit_repo.save_match(me_conn, item_id=item["id"], item_version=item["current_version"], profile_hash=phash,
                        verdict="비해당", stage="triage", why=f"간단 검토: {why}", deps=deps, importance=3)
     stats["triaged_out"] += 1

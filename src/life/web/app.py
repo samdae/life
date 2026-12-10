@@ -34,7 +34,13 @@ from life.tools.appkit import spec as app_spec
 from life.tools.appkit import store as app_store
 from life.tools.appkit import views as app_views
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import kv, util as db_util
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
+from life.apps.benefits.repo import runs as runs_repo
+from life.core import push
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.db.conn import OWNER_ID, connect_family, connect_member, connect_policy, init_all
 from life.apps.benefits.pipeline import arrange  # pure code, no LLM client behind it: imported directly
@@ -256,7 +262,7 @@ def theme_of(request: Request) -> str:
             if member is not None:
                 me = connect_member(member["id"])
                 try:
-                    theme = me_repo.kv_get(me, KV_THEME)
+                    theme = kv.get(me, KV_THEME)
                 finally:
                     me.close()
         except Exception:  # noqa: BLE001 - before setup there is nothing to read: the phone decides
@@ -367,7 +373,7 @@ def _field_view(f: fields.Field, value: Any) -> dict:
 
 def _share_of(me_conn) -> dict:
     """fields.completeness() of the member's profile, with the 30% as a whole number."""
-    return {**fields.completeness(me_repo.get_profile(me_conn)),
+    return {**fields.completeness(profile_repo.get_profile(me_conn)),
             "least_percent": round(fields.BENEFIT_MIN_SHARE * 100)}
 
 
@@ -381,11 +387,11 @@ def share_text(share: dict) -> str:
 
 def _member_profile(me_conn, member_id: int) -> dict:
     """Another member's profile (their own values and the household's)."""
-    if me_repo.member_of(me_conn) == member_id:
-        return me_repo.get_profile(me_conn)
+    if db_util.member_of(me_conn) == member_id:
+        return profile_repo.get_profile(me_conn)
     other = connect_member(member_id)
     try:
-        return me_repo.get_profile(other)
+        return profile_repo.get_profile(other)
     finally:
         other.close()
 
@@ -444,7 +450,7 @@ def _grader(me):
         classify = _pipeline_module("classify")
     except PipelineUnavailable:
         return None
-    profile = me_repo.get_profile(me)
+    profile = profile_repo.get_profile(me)
     hidden = classify.hidden_kinds(me)
     return (lambda tags: classify.grade_of(tags, profile, hidden)), classify.chips_of
 
@@ -454,7 +460,7 @@ MARK_LABELS = {"done": "신청함", "using": "쓰는 중"}
 
 def _others_marks(me_conn) -> dict[int, list[dict]]:
     """{item_id: [{name, state, label}]}: what the rest of the family marked (DESIGN 4 "가족")."""
-    member = me_repo.member_of(me_conn)
+    member = db_util.member_of(me_conn)
     if member is None:
         return {}
     return {item_id: [{**m, "label": f"{m['name']} {MARK_LABELS.get(m['state'], '')}".strip()} for m in rows]
@@ -471,7 +477,7 @@ def _briefing_view(policy, me, briefing: dict) -> dict:
     body = briefing.get("body") or {}
     today_d = config.today_local()
     today = today_d.isoformat()
-    states = me_repo.get_item_states(me)
+    states = benefit_repo.get_item_states(me)
     marks = _others_marks(me)
     grader = _grader(me)
     urgent_until = (today_d + timedelta(days=config.settings().urgent_days)).isoformat()
@@ -489,7 +495,7 @@ def _briefing_view(policy, me, briefing: dict) -> dict:
     for section in body.get("sections") or []:
         sid = section.get("id")
         for entry in section.get("entries") or []:
-            if me_repo.state_hides(states.get(entry.get("item_id")), today):
+            if benefit_repo.state_hides(states.get(entry.get("item_id")), today):
                 hidden += 1
                 continue
             item = item_of(entry.get("item_id"))
@@ -544,13 +550,13 @@ def _wallet_cards(policy, me) -> list[dict]:
     today_s = today.isoformat()
     soon = (today + timedelta(days=config.settings().wallet_notice_days)).isoformat()
     cards = []
-    for item_id, state in me_repo.get_item_states(me).items():
+    for item_id, state in benefit_repo.get_item_states(me).items():
         if state["state"] != "using":
             continue
         item = policy_repo.get_item(policy, item_id)
         if item is None:
             continue
-        match = me_repo.latest_match_for_item(me, item_id)
+        match = benefit_repo.latest_match_for_item(me, item_id)
         until = state.get("until_day")
         card = {"item": item, "match": match, "use": (match or {}).get("tags") or {}, "until": until,
                 "ended": bool(until and until < today_s),
@@ -572,7 +578,7 @@ HUB_TOP_ENTRIES = 3
 def _coming_seen(me, today) -> dict[str, str]:
     """The rows the member marked 확인, without those whose day has passed (kept small)."""
     try:
-        seen = json.loads(me_repo.kv_get(me, KV_COMING_SEEN) or "{}")
+        seen = json.loads(kv.get(me, KV_COMING_SEEN) or "{}")
     except ValueError:
         seen = {}
     today_s = today.isoformat()
@@ -586,8 +592,8 @@ def _coming_rows(me, view: dict | None, wallet: list[dict], today) -> list[dict]
     soon. By date. A row the member marked 확인 stays hidden (its key holds its date, so a moved
     date shows it again)."""
     rows = []
-    for a in me_repo.list_apps(me, status="active"):
-        records = me_repo.list_records(me, a["id"])
+    for a in app_repo.list_apps(me, status="active"):
+        records = app_repo.list_records(me, a["id"])
         for e in project.upcoming(a, records, today):
             rows.append({"key": f"a{e['app_id']}-r{e['record_id']}-{e['date']}", "date": e["date"], "days": e["days"],
                          "title": e["title"], "icon": e["icon"] or "📋",
@@ -629,7 +635,7 @@ def _grid_items(me, apps: list[dict], open_questions: int) -> list[dict]:
     items += [{"key": f"app{a['id']}", "url": f"/apps/{a['id']}", "icon": a.get("icon") or "📋", "name": a["name"],
                "color": a["spec"].get("color") or "green", "badge": 0, "badge_label": ""} for a in apps]
     try:
-        order = json.loads(me_repo.kv_get(me, KV_APP_ORDER) or "[]")
+        order = json.loads(kv.get(me, KV_APP_ORDER) or "[]")
     except ValueError:
         order = []
     rank = {k: i for i, k in enumerate(order)} if isinstance(order, list) else {}
@@ -640,8 +646,8 @@ def _app_cards(policy, me, today) -> list[dict]:
     """Each active app the owner made, as the briefing shows it: progress, what is next, this
     week's counts and how many benefits relate to it."""
     cards = []
-    for a in me_repo.list_apps(me, status="active"):
-        records = me_repo.list_records(me, a["id"])
+    for a in app_repo.list_apps(me, status="active"):
+        records = app_repo.list_records(me, a["id"])
         cards.append({"app": a, "count": len(records), "progress": project.progress(a, records),
                       "next": project.next_due(a, records, today), "week": project.week(a, records, today),
                       "related": len(_related_benefits(policy, me, a["spec"]))})
@@ -654,10 +660,10 @@ def _related_benefits(policy, me, spec: dict) -> list[dict]:
     more important."""
     if not project.terms(spec):
         return []
-    states = me_repo.get_item_states(me)
+    states = benefit_repo.get_item_states(me)
     seen: set[int] = set()
     out = []
-    for match in sorted(me_repo.list_matches(me, verdicts=["해당", "불확실"]), key=lambda m: -m["id"]):
+    for match in sorted(benefit_repo.list_matches(me, verdicts=["해당", "불확실"]), key=lambda m: -m["id"]):
         item_id = match["item_id"]
         if item_id in seen:
             continue
@@ -698,7 +704,7 @@ def _match_is_stale(me_conn, match: dict | None, item: dict) -> bool:
         return False
     if not _is_current_version_match(match, item):
         return True
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     if not profile:
         return False  # nothing is judged without a profile, so nothing is waiting either
     try:
@@ -842,13 +848,13 @@ def _register_pages(app: FastAPI) -> None:
         the chat was here (/?say=...) go on to the chat."""
         if say is not None:
             return RedirectResponse("/chat?" + urlencode({"say": say}), status_code=303)
-        if me_repo.kv_get(me, KV_HOME) == "briefing":
+        if kv.get(me, KV_HOME) == "briefing":
             return _briefing_page(request, policy, me)
         return _home_page(request, policy, me)
 
     @app.get("/chat")
     def chat_home(request: Request, say: str | None = None, policy=Depends(policy_db), me=Depends(me_db)):
-        turns = list(reversed(me_repo.list_chat_turns(me, limit=CHAT_TURNS_SHOWN)))
+        turns = list(reversed(chat_repo.list_chat_turns(me, limit=CHAT_TURNS_SHOWN)))
         asks, app_names = {}, {}
         try:
             attach = _pipeline_module("attach")
@@ -859,10 +865,10 @@ def _register_pages(app: FastAPI) -> None:
                 a["gone"] = attach is None or attach.path_of(a) is None
             reply = turn.get("reply") or {}
             if reply.get("ask_id"):
-                asks[reply["ask_id"]] = me_repo.get_ask(me, reply["ask_id"])
+                asks[reply["ask_id"]] = chat_repo.get_ask(me, reply["ask_id"])
             for made in ((turn.get("applied") or {}).get("app_id"), (turn.get("applied") or {}).get("finished")):
                 if made and made not in app_names:
-                    row = me_repo.get_app(me, made)
+                    row = app_repo.get_app(me, made)
                     app_names[made] = row["name"] if row else ""
         try:
             chat = _pipeline_module("chat")
@@ -881,8 +887,8 @@ def _register_pages(app: FastAPI) -> None:
         return render(request, "chat.html", tab="chat", turns=turns, asks=asks, app_names=app_names,
                       nudges_before=nudges_before, nudges_after=nudges_after, plans_built=plans_built,
                       stages=stages, behind=behind, build_steps=build_steps,
-                      counts=_hub(policy, me)["counts"], profile_empty=not me_repo.get_profile(me),
-                      open_questions=len(me_repo.list_questions(me, status="open")),
+                      counts=_hub(policy, me)["counts"], profile_empty=not profile_repo.get_profile(me),
+                      open_questions=len(benefit_repo.list_questions(me, status="open")),
                       family_size=len(family_repo.list_members(me)), say=(say or "")[:200])
 
     def _unseen_nudge(me, today: date) -> dict | None:
@@ -912,21 +918,21 @@ def _register_pages(app: FastAPI) -> None:
         return before, after
 
     def _latest_briefing(me) -> tuple[dict | None, str | None]:
-        briefing = me_repo.get_briefing(me, day=config.today_local().isoformat())
+        briefing = benefit_repo.get_briefing(me, day=config.today_local().isoformat())
         if briefing is not None:
             return briefing, None
-        briefing = me_repo.get_briefing(me)
+        briefing = benefit_repo.get_briefing(me)
         note = f"오늘 혜택 브리핑은 아직 없어서 {fmt.kdate(briefing['day'])} 것을 보여드려요." if briefing else None
         return briefing, note
 
     def _sys_page(request: Request, name: str, me, sys_tab: str | None, **context: Any) -> Response:
         """A page of the 정부 혜택 app: app mode, its numbers on top and its pages in a sheet
         under its own tabs (sysapp.html)."""
-        latest = me_repo.get_briefing(me)
-        using = sum(1 for s in me_repo.get_item_states(me).values() if s["state"] == "using")
+        latest = benefit_repo.get_briefing(me)
+        using = sum(1 for s in benefit_repo.get_item_states(me).values() if s["state"] == "using")
         context.setdefault("share", _share_of(me))
         return render(request, name, tab="apps", app_mode=True, sys_app=BENEFITS_APP, sys_tab=sys_tab,
-                      sys_questions=len(me_repo.list_questions(me, status="open")),
+                      sys_questions=len(benefit_repo.list_questions(me, status="open")),
                       sys_counts={"benefits": int((latest or {}).get("notify_count") or 0), "using": using},
                       **context)
 
@@ -942,9 +948,9 @@ def _register_pages(app: FastAPI) -> None:
             if not g.get("folded"):
                 top += [e for c in g["categories"] for e in c["entries"]]
         coming = _coming_rows(me, view, wallet, today)
-        profile_empty = not me_repo.get_profile(me)
+        profile_empty = not profile_repo.get_profile(me)
         share = _share_of(me)
-        questions = len(me_repo.list_questions(me, status="open"))
+        questions = len(benefit_repo.list_questions(me, status="open"))
         return {"today": today, "note": note, "view": view, "coming": coming,
                 "top": top[:HUB_TOP_ENTRIES], "shown": len(top), "wallet": wallet,
                 "wallet_flagged": sum(1 for c in wallet if c["flagged"]),
@@ -963,7 +969,7 @@ def _register_pages(app: FastAPI) -> None:
     def _home_page(request: Request, policy, me) -> Response:
         hub = _hub(policy, me)
         cards = _app_cards(policy, me, hub["today"])
-        past = sorted(me_repo.list_apps(me, status="archived"),
+        past = sorted(app_repo.list_apps(me, status="archived"),
                       key=lambda a: a.get("finished_at") or a["updated_at"], reverse=True)
         return render(request, "home.html", tab="apps", apps=[c["app"] for c in cards], cards=cards,
                       grid=_grid_items(me, [c["app"] for c in cards], hub["open_questions"]),
@@ -979,7 +985,7 @@ def _register_pages(app: FastAPI) -> None:
     def benefits_home(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
         """The 정부 혜택 app: the benefits briefing as tiers and categories."""
         briefing, note = _latest_briefing(me)
-        profile_empty = not me_repo.get_profile(me)
+        profile_empty = not profile_repo.get_profile(me)
         share = _share_of(me)
         return _sys_page(request, "benefits.html", me, "home", note=note, profile_empty=profile_empty,
                          view=_briefing_view(policy, me, briefing) if briefing else None,
@@ -1101,7 +1107,7 @@ def _register_pages(app: FastAPI) -> None:
                 doc = policy_repo.get_document(policy, row["document_id"])
                 doc_titles[row["document_id"]] = doc["title"] if doc else ""
             row["doc_title"] = doc_titles[row["document_id"]]
-        match = me_repo.latest_match_for_item(me, item_id)
+        match = benefit_repo.latest_match_for_item(me, item_id)
         tags = (match or {}).get("tags")
         grade = chips = None
         hidden_kinds: list[str] = []
@@ -1115,7 +1121,7 @@ def _register_pages(app: FastAPI) -> None:
                       match_stale=_match_is_stale(me, match, item), use=tags,
                       grade=grade, grade_chips=chips or [], hidden_kinds=hidden_kinds,
                       kind_labels=_kind_info()[0], hideable_kinds=_kind_info()[1],
-                      state=me_repo.get_item_states(me).get(item_id),
+                      state=benefit_repo.get_item_states(me).get(item_id),
                       others=_others_marks(me).get(item_id, []))
 
     # ---- questions ----
@@ -1123,7 +1129,7 @@ def _register_pages(app: FastAPI) -> None:
     @app.get("/questions")
     def questions_page(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
         cards = []
-        for q in me_repo.list_questions(me, status="open"):
+        for q in benefit_repo.list_questions(me, status="open"):
             f = fields.FIELD_BY_KEY.get(q["field_key"]) if q["field_key"] else None
             if f is not None and f.derived:
                 f = None
@@ -1138,7 +1144,7 @@ def _register_pages(app: FastAPI) -> None:
 
     @app.get("/profile")
     def profile_page(request: Request, welcome: int = 0, policy=Depends(policy_db), me=Depends(me_db)):
-        profile = me_repo.get_profile(me)
+        profile = profile_repo.get_profile(me)
         share = fields.completeness(profile)
         return render(request, "profile.html", tab="settings", groups=_profile_groups(profile),
                       profile_empty=not profile, welcome=bool(welcome), share=share, share_text=share_text(share),
@@ -1170,19 +1176,19 @@ def _register_pages(app: FastAPI) -> None:
     @app.get("/apps/{app_id}/benefits")
     def app_benefits(app_id: int, request: Request, policy=Depends(policy_db), me=Depends(me_db)):
         """Benefits related to an app (a project): the matched ones that share its words."""
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _error_page(request, 404, "그 앱을 찾을 수 없어요.")
         return render(request, "app_benefits.html", tab="apps", app=row, spec=row["spec"],
                       rows=_related_benefits(policy, me, row["spec"]), words=project.terms(row["spec"]),
-                      profile_empty=not me_repo.get_profile(me))
+                      profile_empty=not profile_repo.get_profile(me))
 
     @app.get("/apps/{app_id}")
     def app_page(app_id: int, request: Request, edit: int | None = None, view: str | None = None,
                  policy=Depends(policy_db), me=Depends(me_db)):
         """An app: its own screen in a frame, or the basic screen (records as lists) before it
         has one, when asked (?view=basic) and to edit a record there."""
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _error_page(request, 404, "그 앱을 찾을 수 없어요.")
         spec = row["spec"]
@@ -1198,7 +1204,7 @@ def _register_pages(app: FastAPI) -> None:
         if has_screen and row["status"] == "active" and view != "basic" and edit is None:
             return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX, **common)
         today = config.today_local()
-        records = me_repo.list_records(me, app_id)
+        records = app_repo.list_records(me, app_id)
         editing = next((r for r in records if r["id"] == edit), None) if edit is not None else None
         sections = []
         for section in app_views.basic_sections(spec, records):
@@ -1214,7 +1220,7 @@ def _register_pages(app: FastAPI) -> None:
             section["fed_by"] = coll.get("fed_by") or ""
             sections.append(section)
         return render(request, "app.html", tab="apps", sections=sections, editing=editing, basic=True,
-                      links=app_views.link_suggestions(spec, records, me_repo.get_profile(me), today=today),
+                      links=app_views.link_suggestions(spec, records, profile_repo.get_profile(me), today=today),
                       describe=app_spec.describe(spec), count=len(records), **common)
 
     def _frame_response(request: Request, spec: dict, screen: str, *, preview: bool) -> Response:
@@ -1229,7 +1235,7 @@ def _register_pages(app: FastAPI) -> None:
 
     @app.get("/apps/{app_id}/frame")
     def app_frame(app_id: int, request: Request, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None or not row.get("screen_html"):
             return _error_page(request, 404, "그 앱의 화면을 찾을 수 없어요.")
         return _frame_response(request, row["spec"], row["screen_html"], preview=False)
@@ -1237,19 +1243,19 @@ def _register_pages(app: FastAPI) -> None:
     @app.post("/api/chat/{turn_id}/plan/build")
     def chat_plan_build(turn_id: int, me=Depends(me_db)):
         """만들기 on a 기획서 card: a new turn that makes the app the plan describes."""
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         if turn is None or not ((turn.get("reply") or {}).get("build_plan")):
             return _json_error(404, "그 기획서를 찾을 수 없어요.")
         if me.execute("SELECT 1 FROM chat_turns WHERE plan_turn=?", (turn_id,)).fetchone():
             return _bad_request("이 기획서로는 이미 만들기 시작했어요.")
-        new_id = me_repo.create_chat_turn(me, _pipeline_module("chat").PLAN_CONFIRM, plan_turn=turn_id)
+        new_id = chat_repo.create_chat_turn(me, _pipeline_module("chat").PLAN_CONFIRM, plan_turn=turn_id)
         return {"ok": True, "turn_id": new_id}
 
     @app.post("/api/chat/{turn_id}/call/{func}")
     def chat_preview_call(request: Request, turn_id: int, func: str, payload: Any = Body(default=None),
                           me=Depends(me_db)):
         """life.call in a build preview: a test run of the proposed code (records in memory, no pushes)."""
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         build = ((turn or {}).get("reply") or {}).get("build") or {}
         if not build.get("code"):
             return _json_error(404, "미리 돌려 볼 앱 코드가 없어요.")
@@ -1263,7 +1269,7 @@ def _register_pages(app: FastAPI) -> None:
 
     @app.get("/chat/{turn_id}/frame")
     def chat_frame(turn_id: int, request: Request, me=Depends(me_db)):
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         build = ((turn or {}).get("reply") or {}).get("build") or {}
         if not build.get("screen"):
             return _error_page(request, 404, "미리 볼 화면이 없어요.")
@@ -1282,7 +1288,7 @@ def _register_pages(app: FastAPI) -> None:
     @app.get("/ask")
     def ask_page(request: Request, item: int | None = None, policy=Depends(policy_db),
                  me=Depends(me_db)):
-        asks = me_repo.list_asks(me, limit=30)
+        asks = chat_repo.list_asks(me, limit=30)
         titles: dict[int, str] = {}
         for ask in asks:
             iid = ask.get("item_id")
@@ -1308,7 +1314,7 @@ def _register_pages(app: FastAPI) -> None:
             return item
 
         rows = []
-        for match in reversed(me_repo.list_matches(me, verdicts=["비해당"])):
+        for match in reversed(benefit_repo.list_matches(me, verdicts=["비해당"])):
             item = current(match)
             if item is not None:
                 rows.append({"item": item, "match": match})
@@ -1318,7 +1324,7 @@ def _register_pages(app: FastAPI) -> None:
             g["rows"] = g["rows"][:FILTERED_PER_CATEGORY]
         left_out: dict[str, list[dict]] = {r: [] for r in arrange.LEFT_OUT_REASONS}
         seen: set[int] = set()
-        for match in me_repo.list_matches(me, verdicts=["해당", "불확실"]):
+        for match in benefit_repo.list_matches(me, verdicts=["해당", "불확실"]):
             item = current(match)
             reason = arrange.left_out_reason(item, today)
             if reason and item["id"] not in seen:
@@ -1332,7 +1338,7 @@ def _register_pages(app: FastAPI) -> None:
 
     @app.get("/settings")
     def settings_page(request: Request, me=Depends(me_db)):
-        runs = me_repo.list_runs(me, limit=10)
+        runs = runs_repo.list_runs(me, limit=10)
         for run in runs:
             run["status_label"] = RUN_STATUS_LABELS.get(run["status"], run["status"])
             run["job_label"] = JOB_LABELS.get(run["job"], run["job"])
@@ -1342,7 +1348,7 @@ def _register_pages(app: FastAPI) -> None:
             hidden = _pipeline_module("classify").hidden_kinds(me)
         except PipelineUnavailable:
             hidden = []
-        profile = me_repo.get_profile(me)
+        profile = profile_repo.get_profile(me)
         groups = _profile_groups(profile)
         try:
             nudge = _pipeline_module("nudge")
@@ -1352,17 +1358,17 @@ def _register_pages(app: FastAPI) -> None:
         except PipelineUnavailable:
             assistant = None
         return render(request, "settings.html", tab="settings", runs=runs, assistant=assistant,
-                      home_screen=me_repo.kv_get(me, KV_HOME) or HOME_CHOICES[0],
+                      home_screen=kv.get(me, KV_HOME) or HOME_CHOICES[0],
                       family=_family_view(me, member_of(request)), share=fields.completeness(profile),
                       model_usage=_model_usage_view() if member_of(request)["is_admin"] else None,                      least_percent=round(fields.BENEFIT_MIN_SHARE * 100),
                       profile_filled=sum(g["filled"] for g in groups), profile_total=sum(g["total"] for g in groups),
-                      subscriptions=len(me_repo.list_subscriptions(me)),
-                      running=me_repo.has_running_run(me, "daily"),
+                      subscriptions=len(push.list_subscriptions(me)),
+                      running=runs_repo.has_running_run(me, "daily"),
                       hidden_kinds=[(k, labels.get(k, k)) for k in hidden],
-                      archived_apps=me_repo.list_apps(me, status="archived"),
-                      deleted_apps=[{**a, "count": len(me_repo.list_records(me, a["id"])),
+                      archived_apps=app_repo.list_apps(me, status="archived"),
+                      deleted_apps=[{**a, "count": len(app_repo.list_records(me, a["id"])),
                                      "is_owner": a["owner_id"] == member_of(request)["id"]}
-                                    for a in me_repo.list_apps(me, status=None, deleted=True)])
+                                    for a in app_repo.list_apps(me, status=None, deleted=True)])
 
     @app.get("/settings/ui")
     def ui_gallery(request: Request):
@@ -1416,9 +1422,9 @@ def _register_api(app: FastAPI) -> None:
                 if raw and until is None:
                     return _bad_request("끝나는 날은 2027-03-31이나 2027-03처럼 적어 주세요.")
             else:
-                match = me_repo.latest_match_for_item(me, item_id)
+                match = benefit_repo.latest_match_for_item(me, item_id)
                 until = ((match or {}).get("tags") or {}).get("until")
-        me_repo.set_item_state(me, item_id, state, snooze_until=snooze_until, until_day=until)
+        benefit_repo.set_item_state(me, item_id, state, snooze_until=snooze_until, until_day=until)
         return {"ok": True, "snooze_until": snooze_until, "until": until}
 
     @app.post("/api/prefs/home")
@@ -1427,7 +1433,7 @@ def _register_api(app: FastAPI) -> None:
         data = _as_dict(payload)
         if data is None or data.get("value") not in HOME_CHOICES:
             return _bad_request("첫 화면은 홈이나 브리핑 중에서 골라 주세요.")
-        me_repo.kv_set(me, KV_HOME, data["value"])
+        kv.set(me, KV_HOME, data["value"])
         return {"ok": True, "value": data["value"]}
 
     @app.post("/api/coming/seen")
@@ -1447,7 +1453,7 @@ def _register_api(app: FastAPI) -> None:
             seen.pop(key, None)
         else:
             seen[key] = day
-        me_repo.kv_set(me, KV_COMING_SEEN, json.dumps(seen, ensure_ascii=False))
+        kv.set(me, KV_COMING_SEEN, json.dumps(seen, ensure_ascii=False))
         return {"ok": True}
 
     @app.post("/api/prefs/app-order")
@@ -1457,7 +1463,7 @@ def _register_api(app: FastAPI) -> None:
         if (not isinstance(order, list) or len(order) > 200
                 or not all(isinstance(k, str) and re.fullmatch(r"[a-z]+\d*", k) for k in order)):
             return _bad_request("앱 순서를 알 수 없어요.")
-        me_repo.kv_set(me, KV_APP_ORDER, json.dumps(list(dict.fromkeys(order))))
+        kv.set(me, KV_APP_ORDER, json.dumps(list(dict.fromkeys(order))))
         return {"ok": True}
 
     # ---- 먼저 말 거는 비서 (life/assistant/suggest/nudge.py) ----
@@ -1505,7 +1511,7 @@ def _register_api(app: FastAPI) -> None:
         data = _as_dict(payload)
         if data is None or data.get("value") not in THEME_CHOICES:
             return _bad_request("화면 테마는 시스템, 밝게, 어둡게 중에서 골라 주세요.")
-        me_repo.kv_set(me, KV_THEME, data["value"])
+        kv.set(me, KV_THEME, data["value"])
         return {"ok": True, "value": data["value"]}
 
     # ---- family ----
@@ -1659,7 +1665,7 @@ def _register_api(app: FastAPI) -> None:
         data = _as_dict(payload)
         if data is None or "value" not in data:
             return _bad_request()
-        question = me_repo.get_question(me, question_id)
+        question = benefit_repo.get_question(me, question_id)
         if question is None:
             return _json_error(404, "그 질문을 찾을 수 없어요.")
         if question["status"] != "open":
@@ -1681,15 +1687,15 @@ def _register_api(app: FastAPI) -> None:
             value = value.strip()
             if len(value) > MAX_QUESTION_CHARS:
                 return _bad_request(f"{MAX_QUESTION_CHARS}자 이내로 입력해 주세요.")
-        me_repo.answer_question(me, question_id, value)
-        return {"ok": True, "profile_hash": me_repo.profile_hash(me)}
+        benefit_repo.answer_question(me, question_id, value)
+        return {"ok": True, "profile_hash": profile_repo.profile_hash(me)}
 
     @app.post("/api/questions/{question_id}/dismiss")
     def question_dismiss(question_id: int, me=Depends(me_db)):
-        question = me_repo.get_question(me, question_id)
+        question = benefit_repo.get_question(me, question_id)
         if question is None:
             return _json_error(404, "그 질문을 찾을 수 없어요.")
-        me_repo.dismiss_question(me, question_id)
+        benefit_repo.dismiss_question(me, question_id)
         return {"ok": True}
 
     @app.put("/api/profile")
@@ -1710,10 +1716,10 @@ def _register_api(app: FastAPI) -> None:
                 errors[key] = str(exc)
         if errors:
             return JSONResponse({"ok": False, "error": "입력한 값을 확인해 주세요.",
-                                 "errors": errors, "profile_hash": me_repo.profile_hash(me)},
+                                 "errors": errors, "profile_hash": profile_repo.profile_hash(me)},
                                 status_code=400)
-        new_hash = me_repo.set_profile_values(me, clean) if clean else me_repo.profile_hash(me)
-        share = fields.completeness(me_repo.get_profile(me))
+        new_hash = profile_repo.set_profile_values(me, clean) if clean else profile_repo.profile_hash(me)
+        share = fields.completeness(profile_repo.get_profile(me))
         return {"ok": True, "profile_hash": new_hash, "errors": {}, "saved": clean,
                 "share": {"percent": share["percent"], "enough": share["enough"], "text": share_text(share)}}
 
@@ -1743,7 +1749,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/ask/{ask_id}")
     def ask_get(ask_id: int, me=Depends(me_db)):
-        ask = me_repo.get_ask(me, ask_id)
+        ask = chat_repo.get_ask(me, ask_id)
         if ask is None:
             return _json_error(404, "그 질문을 찾을 수 없어요.")
         return ask
@@ -1816,7 +1822,7 @@ def _register_api(app: FastAPI) -> None:
     def chat_file(turn_id: int, n: int, me=Depends(me_db)):
         """A file sent with one of the member's own turns. Photos and PDFs open in the browser,
         other documents download."""
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         found = next((a for a in (turn or {}).get("attachments") or [] if a.get("n") == n), None)
         if found is None:
             return _json_error(404, "그 파일을 찾을 수 없어요.")
@@ -1835,7 +1841,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/chat/{turn_id}")
     def chat_get(turn_id: int, me=Depends(me_db)):
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         if turn is None:
             return _json_error(404, "그 대화를 찾을 수 없어요.")
         try:
@@ -1852,7 +1858,7 @@ def _register_api(app: FastAPI) -> None:
         except PipelineUnavailable:
             return _json_error(503, "지금은 멈출 수 없어요.")
         if not chat.stop_turn(me, turn_id):
-            turn = me_repo.get_chat_turn(me, turn_id)
+            turn = chat_repo.get_chat_turn(me, turn_id)
             if turn is None:
                 return _json_error(404, "그 대화를 찾을 수 없어요.")
             return _json_error(409, "이미 답이 끝난 대화예요.")
@@ -1907,7 +1913,7 @@ def _register_api(app: FastAPI) -> None:
     @app.post("/api/chat/{turn_id}/check")
     def chat_check(turn_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
         """Values checked against a proposed app's spec, for its preview (nothing is stored)."""
-        turn = me_repo.get_chat_turn(me, turn_id)
+        turn = chat_repo.get_chat_turn(me, turn_id)
         build = ((turn or {}).get("reply") or {}).get("build")
         if not build:
             return _json_error(404, "그 미리보기를 찾을 수 없어요.")
@@ -1924,7 +1930,7 @@ def _register_api(app: FastAPI) -> None:
     # ---- apps ----
 
     def _active_app(me, app_id: int):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         return row if row is not None and row["status"] == "active" else None
 
     def _record_values(payload: Any):
@@ -1955,7 +1961,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/apps/{app_id}/jobs")
     def app_jobs_list(app_id: int, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         return {"jobs": app_jobs.jobs_view(row), "has_code": app_code.read_code(app_id) is not None}
@@ -1974,7 +1980,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/apps/{app_id}/accounts")
     def app_accounts(request: Request, app_id: int, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         return {"accounts": app_code.accounts_view(member_of(request)["id"], row)}
@@ -1983,7 +1989,7 @@ def _register_api(app: FastAPI) -> None:
     def app_account_set(request: Request, app_id: int, key: str, payload: Any = Body(default=None),
                         me=Depends(me_db)):
         """The member's own values for one account of the app (kept under secrets; never shown again)."""
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         account = next((a for a in row["spec"].get("accounts") or [] if a["key"] == key), None)
@@ -1997,7 +2003,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.post("/api/apps/{app_id}/accounts/{key}/delete")
     def app_account_delete(request: Request, app_id: int, key: str, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None or not any(a["key"] == key for a in row["spec"].get("accounts") or []):
             return _json_error(404, "그 계정을 찾을 수 없어요.")
         app_code.delete_account(member_of(request)["id"], app_id, key)
@@ -2005,14 +2011,14 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/apps/{app_id}/records")
     def record_list(app_id: int, collection: str | None = None, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         try:
             key = app_spec.collection(row["spec"], collection or _first_collection(row["spec"]))["key"]
         except app_spec.SpecError as exc:
             return _bad_request(str(exc))
-        return {"records": [app_store.record_view(r) for r in me_repo.list_records(me, app_id, key)]}
+        return {"records": [app_store.record_view(r) for r in app_repo.list_records(me, app_id, key)]}
 
     @app.post("/api/apps/{app_id}/records")
     def record_add(app_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
@@ -2033,7 +2039,7 @@ def _register_api(app: FastAPI) -> None:
     def record_update(app_id: int, record_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
         """Change a record: all its values, or with "merge": true only the given ones (null empties)."""
         row = _active_app(me, app_id)
-        record = me_repo.get_record(me, record_id)
+        record = app_repo.get_record(me, record_id)
         if row is None or record is None or record["app_id"] != app_id:
             return _json_error(404, "그 기록을 찾을 수 없어요.")
         data = _as_dict(payload)
@@ -2048,7 +2054,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/apps/{app_id}/single/{collection}")
     def single_get(app_id: int, collection: str, me=Depends(me_db)):
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         try:
@@ -2073,10 +2079,10 @@ def _register_api(app: FastAPI) -> None:
 
     @app.post("/api/apps/{app_id}/records/{record_id}/delete")
     def record_delete(app_id: int, record_id: int, me=Depends(me_db)):
-        record = me_repo.get_record(me, record_id)
+        record = app_repo.get_record(me, record_id)
         if _active_app(me, app_id) is None or record is None or record["app_id"] != app_id:
             return _json_error(404, "그 기록을 찾을 수 없어요.")
-        me_repo.delete_record(me, record_id)
+        app_repo.delete_record(me, record_id)
         return {"ok": True}
 
     @app.post("/api/apps/{app_id}/status")
@@ -2085,26 +2091,26 @@ def _register_api(app: FastAPI) -> None:
         status = data.get("status") if data else None
         if status not in ("active", "archived"):
             return _bad_request()
-        if me_repo.get_app(me, app_id) is None:
+        if app_repo.get_app(me, app_id) is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
-        me_repo.set_app_status(me, app_id, status)
+        app_repo.set_app_status(me, app_id, status)
         return {"ok": True}
 
     @app.post("/api/apps/{app_id}/delete")
     def app_delete(app_id: int, request: Request, me=Depends(me_db)):
         """Delete an archived app: it leaves every list and page, its records stay for the chat's
         lookups, and settings can restore or purge it. Only the one who made it."""
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         if row["owner_id"] != member_of(request)["id"]:
             return _json_error(403, "앱을 만든 사람만 지울 수 있어요.")
         if row["status"] != "archived":
             return _json_error(409, "보관한 앱만 지울 수 있어요. 먼저 보관해 주세요.")
-        return {"ok": True, "kept": me_repo.delete_app(me, app_id)}
+        return {"ok": True, "kept": app_repo.delete_app(me, app_id)}
 
     def _deleted_app_of_owner(me, request: Request, app_id: int):
-        row = me_repo.get_app(me, app_id, deleted=True)
+        row = app_repo.get_app(me, app_id, deleted=True)
         if row is None:
             return None, _json_error(404, "그 앱을 찾을 수 없어요.")
         if row["owner_id"] != member_of(request)["id"]:
@@ -2117,7 +2123,7 @@ def _register_api(app: FastAPI) -> None:
         row, error = _deleted_app_of_owner(me, request, app_id)
         if error is not None:
             return error
-        me_repo.restore_deleted_app(me, app_id)
+        app_repo.restore_deleted_app(me, app_id)
         return {"ok": True}
 
     @app.post("/api/apps/{app_id}/purge")
@@ -2130,7 +2136,7 @@ def _register_api(app: FastAPI) -> None:
         name = data.get("name") if data else None
         if not isinstance(name, str) or name.strip() != row["name"]:
             return _bad_request("앱 이름을 그대로 적어 주세요.")
-        return {"ok": True, "removed": me_repo.purge_app(me, app_id)}
+        return {"ok": True, "removed": app_repo.purge_app(me, app_id)}
 
     @app.post("/api/apps/{app_id}/share")
     def app_share(app_id: int, request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
@@ -2139,12 +2145,12 @@ def _register_api(app: FastAPI) -> None:
         shared = data.get("shared") if data else None
         if not isinstance(shared, bool):
             return _bad_request()
-        row = me_repo.get_app(me, app_id)
+        row = app_repo.get_app(me, app_id)
         if row is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
         if row["owner_id"] != member_of(request)["id"]:
             return _json_error(403, "앱을 만든 사람만 바꿀 수 있어요.")
-        me_repo.set_app_shared(me, app_id, shared)
+        app_repo.set_app_shared(me, app_id, shared)
         return {"ok": True, "shared": shared}
 
     @app.post("/api/apps/{app_id}/remind")
@@ -2155,14 +2161,14 @@ def _register_api(app: FastAPI) -> None:
             return _bad_request()
         if _active_app(me, app_id) is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
-        me_repo.set_app_remind(me, app_id, on)
+        app_repo.set_app_remind(me, app_id, on)
         return {"ok": True, "remind": on}
 
     @app.post("/api/apps/{app_id}/undo")
     def app_undo(app_id: int, me=Depends(me_db)):
         if _active_app(me, app_id) is None:
             return _json_error(404, "그 앱을 찾을 수 없어요.")
-        if not me_repo.undo_app_spec(me, app_id):
+        if not app_repo.undo_app_spec(me, app_id):
             return _json_error(409, "되돌릴 이전 설계가 없어요.")
         return {"ok": True}
 
@@ -2173,13 +2179,13 @@ def _register_api(app: FastAPI) -> None:
         if row is None or not 0 <= index < len(links):
             return _json_error(404, "그 연결을 찾을 수 없어요.")
         link = links[index]
-        total = app_views.link_total(row["spec"], link, me_repo.list_records(me, app_id),
+        total = app_views.link_total(row["spec"], link, app_repo.list_records(me, app_id),
                                      today=config.today_local())
         try:
             value = fields.validate_value(link["profile_field"], total)
         except (ValueError, KeyError):
             return _bad_request("프로필에 넣을 수 없는 값이에요.")
-        new_hash = me_repo.set_profile_values(me, {link["profile_field"]: value}, source="app")
+        new_hash = profile_repo.set_profile_values(me, {link["profile_field"]: value}, source="app")
         return {"ok": True, "value": value, "profile_hash": new_hash}
 
     # ---- push ----
@@ -2197,7 +2203,7 @@ def _register_api(app: FastAPI) -> None:
                 and isinstance(keys.get("p256dh"), str) and keys["p256dh"]
                 and isinstance(keys.get("auth"), str) and keys["auth"]):
             return _bad_request("알림 구독 정보가 올바르지 않아요.")
-        me_repo.upsert_subscription(me, endpoint=endpoint, p256dh=keys["p256dh"],
+        push.upsert_subscription(me, endpoint=endpoint, p256dh=keys["p256dh"],
                                     auth=keys["auth"],
                                     user_agent=(request.headers.get("user-agent") or "")[:300] or None)
         return {"ok": True}
@@ -2208,7 +2214,7 @@ def _register_api(app: FastAPI) -> None:
         endpoint = data.get("endpoint") if data else None
         if not isinstance(endpoint, str) or not endpoint:
             return _bad_request()
-        me_repo.delete_subscription(me, endpoint)
+        push.delete_subscription(me, endpoint)
         return {"ok": True}
 
     @app.post("/api/push/test")
@@ -2237,7 +2243,7 @@ def _register_api(app: FastAPI) -> None:
                 return _json_error(503, "실행 기능을 지금 쓸 수 없어요.")
         with _run_lock:
             if (_run_thread is not None and _run_thread.is_alive()) \
-                    or me_repo.has_running_run(me, "daily"):
+                    or runs_repo.has_running_run(me, "daily"):
                 return {"started": False}
 
             def target():
@@ -2252,8 +2258,8 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/run/status")
     def run_status(me=Depends(me_db)):
-        return {"running": me_repo.has_running_run(me, "daily"),
-                "runs": me_repo.list_runs(me, limit=10)}
+        return {"running": runs_repo.has_running_run(me, "daily"),
+                "runs": runs_repo.list_runs(me, limit=10)}
 
 
 # --- application factory ------------------------------------------------------------------------------
@@ -2266,14 +2272,14 @@ async def _lifespan(app: FastAPI):
     # start-up belongs to a server that is gone.
     family = connect_family()
     try:
-        me_repo.requeue_stale_chat_turns(family, older_than_minutes=0)
+        chat_repo.requeue_stale_chat_turns(family, older_than_minutes=0)
         members = family_repo.list_members(family)
     finally:
         family.close()
     for m in members:
         me = connect_member(m["id"])
         try:
-            me_repo.requeue_stale_asks(me, older_than_minutes=0)
+            chat_repo.requeue_stale_asks(me, older_than_minutes=0)
         finally:
             me.close()
     if os.environ.get("LIFE_DISABLE_WORKER") != "1":

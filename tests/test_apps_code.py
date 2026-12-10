@@ -8,7 +8,7 @@ from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import runner
 from life.tools.appkit import spec as app_spec
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
 
 
 def watch_spec(**over):
@@ -74,13 +74,13 @@ def test_a_test_run_keeps_records_in_memory_and_collects_pushes(life_home):
 def test_a_job_runs_for_real_records_and_stops_after_three_failures(life_home, me_conn, monkeypatch):
     pushed = []
     monkeypatch.setattr("life.core.push.send_push", lambda conn, payload: pushed.append(payload))
-    app_id = me_repo.create_app(me_conn, watch_spec(), None)
-    me_repo.add_record(me_conn, app_id, {"day": "2026-12-24"}, "dates")
-    app = me_repo.get_app(me_conn, app_id)
+    app_id = app_repo.create_app(me_conn, watch_spec(), None)
+    app_repo.add_record(me_conn, app_id, {"day": "2026-12-24"}, "dates")
+    app = app_repo.get_app(me_conn, app_id)
     app_code.write_code(app_id, CODE)
     out = app_jobs.run_job(app, "check", app["owner_id"])
     assert out["ok"], out
-    assert [r["values"]["site"] for r in me_repo.list_records(me_conn, app_id, "found")] == ["A-2026-12-24"]
+    assert [r["values"]["site"] for r in app_repo.list_records(me_conn, app_id, "found")] == ["A-2026-12-24"]
     assert app_jobs.run_job(app, "check", app["owner_id"])["notifications"] == []  # stored already: no push
     view = app_jobs.jobs_view(app)
     assert view[0]["last"]["ok"] is True and view[0]["stopped"] is False

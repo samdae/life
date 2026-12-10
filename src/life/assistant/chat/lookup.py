@@ -22,7 +22,7 @@ from typing import Any, Callable
 from life.core import config
 from life.tools.appkit import spec as app_spec
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
 from life.core.llm.provider import LLMProvider, load_schema, render_prompt
 
 log = logging.getLogger("life.pipeline")
@@ -133,13 +133,13 @@ def search(me_conn, app_ids: list[int], words: list[str], start: str | None, end
     """Every record of the apps the member sees (only `app_ids` when given), in any state, that
     holds one of the words (any, when none) and falls in the period. Groups keep the app order
     and, inside one, the records oldest first."""
-    apps = me_repo.list_apps(me_conn, status=None, deleted=None)
+    apps = app_repo.list_apps(me_conn, status=None, deleted=None)
     if app_ids:
         wanted = set(app_ids)
         apps = [a for a in apps if a["id"] in wanted]
     scanned, groups = 0, []
     for app in apps:
-        rows = list(reversed(me_repo.list_records(me_conn, app["id"])))  # oldest first
+        rows = list(reversed(app_repo.list_records(me_conn, app["id"])))  # oldest first
         scanned += len(rows)
         by_coll: dict[str, list[dict]] = defaultdict(list)
         colls: dict[str, dict] = {}

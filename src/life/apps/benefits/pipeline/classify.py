@@ -18,7 +18,9 @@ from datetime import date
 from typing import Iterable
 
 from life.core import config
-from life.core.db import me_repo
+from life.core.db import kv
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutputError, LLMProvider,
                                LLMQuotaError, load_schema, render_prompt)
@@ -113,7 +115,7 @@ def chips_of(tags: dict | None) -> list[str]:
 
 
 def hidden_kinds(me_conn) -> list[str]:
-    raw = me_repo.kv_get(me_conn, _HIDDEN_KEY)
+    raw = kv.get(me_conn, _HIDDEN_KEY)
     try:
         value = json.loads(raw) if raw else []
     except ValueError:
@@ -132,7 +134,7 @@ def set_kind_hidden(me_conn, kind: str, hidden: bool) -> list[str]:
     else:
         now.discard(kind)
     out = [k for k in HIDEABLE_KINDS if k in now]
-    me_repo.kv_set(me_conn, _HIDDEN_KEY, json.dumps(out))
+    kv.set(me_conn, _HIDDEN_KEY, json.dumps(out))
     return out
 
 
@@ -185,7 +187,7 @@ def interests_text(profile: dict) -> str:
 def _candidates(policy_conn, me_conn, profile: dict, as_of: date) -> list[tuple[dict, dict]]:
     out = []
     for item in policy_repo.list_items(policy_conn):
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         if (match is None or match["verdict"] not in SHOWN_VERDICTS or match.get("tags")
                 or not is_valid(match, profile, as_of)):
             continue
@@ -209,7 +211,7 @@ def classify_shown(policy_conn, me_conn, provider: LLMProvider, *, budget: Budge
                    as_of: date | None = None, stats: dict | None = None) -> int:
     """Give the shown verdicts that have none their tags. Returns the number tagged."""
     as_of = as_of or config.today_local()
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     if not profile:
         return 0
     todo = _candidates(policy_conn, me_conn, profile, as_of)
@@ -250,6 +252,6 @@ def classify_shown(policy_conn, me_conn, provider: LLMProvider, *, budget: Budge
             if tags is None:
                 continue
             by_key.pop(res["item_key"], None)
-            me_repo.set_match_tags(me_conn, match["id"], tags)
+            benefit_repo.set_match_tags(me_conn, match["id"], tags)
             tagged += 1
     return tagged

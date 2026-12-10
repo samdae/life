@@ -10,7 +10,8 @@ import pytest
 from life.core import config
 from life.apps.benefits.collect import gov24
 from life.apps.benefits.collect.sources import seed_sources
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import Budget
@@ -170,7 +171,7 @@ def basic_catalog():
 
 
 def test_refresh_makes_items_of_what_may_apply(policy_conn, me_conn, put_catalog):
-    me_repo.set_profile_values(me_conn, OWNER)
+    profile_repo.set_profile_values(me_conn, OWNER)
     put_catalog(*basic_catalog())
     stats = catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
     assert stats["pass"] == 1 and stats["fail"] == 2 and stats["new_items"] == 1
@@ -196,7 +197,7 @@ def test_refresh_makes_items_of_what_may_apply(policy_conn, me_conn, put_catalog
 
 
 def test_a_changed_service_updates_its_item_and_a_gone_one_ends_it(policy_conn, me_conn, put_catalog):
-    me_repo.set_profile_values(me_conn, OWNER)
+    profile_repo.set_profile_values(me_conn, OWNER)
     services, conditions = basic_catalog()
     put_catalog(services, conditions)
     catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
@@ -222,26 +223,26 @@ def test_a_changed_service_updates_its_item_and_a_gone_one_ends_it(policy_conn, 
 
 def test_decisive_questions_are_opened_and_taken_back(policy_conn, me_conn, put_catalog, monkeypatch):
     monkeypatch.setenv("LIFE_CATALOG_QUESTION_MIN", "2")
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
     put_catalog([svc("G1", "고양 혜택", agency="경기도 고양시", kind="시군구", code="1"),
                  svc("G2", "수원 혜택", agency="경기도 수원시", kind="시군구", code="2"),
                  svc("F1", "농업인 혜택")], [cond("F1", JA0313="Y")])
     stats = catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
     assert stats["waiting"] == 2 and stats["questions"] == 1
-    [q] = me_repo.list_questions(me_conn)
+    [q] = benefit_repo.list_questions(me_conn)
     assert q["field_key"] == "region_sido" and q["item_id"] is None
     assert q["text"] == catalog.QUESTION_TEXT["region_sido"] and "2건" in q["why"]
     # one service waits on special_status: too few to ask, so it goes on to the triage
     assert [i["title"] for i in policy_repo.list_items(policy_conn)] == ["농업인 혜택"]
 
-    me_repo.set_profile_values(me_conn, {"region_sido": "경기도"})  # filled in on the form
+    profile_repo.set_profile_values(me_conn, {"region_sido": "경기도"})  # filled in on the form
     catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
-    [q] = me_repo.list_questions(me_conn)
+    [q] = benefit_repo.list_questions(me_conn)
     assert q["field_key"] == "region_sigungu"
 
-    me_repo.dismiss_question(me_conn, q["id"])  # the owner would rather not say
+    benefit_repo.dismiss_question(me_conn, q["id"])  # the owner would rather not say
     stats = catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
-    assert me_repo.list_questions(me_conn) == [] and stats["new_items"] == 2
+    assert benefit_repo.list_questions(me_conn) == [] and stats["new_items"] == 2
 
 
 def keep_all(prompt, files):
@@ -250,7 +251,7 @@ def keep_all(prompt, files):
 
 
 def test_match_rules_out_catalog_items_by_code_and_sends_a_slim_item(policy_conn, me_conn, put_catalog):
-    me_repo.set_profile_values(me_conn, OWNER)
+    profile_repo.set_profile_values(me_conn, OWNER)
     put_catalog([svc("A1", "아동수당"), svc("G1", "고양 출산축하금", agency="경기도 고양시", kind="시군구")],
                 [cond("A1", JA0110=0, JA0111=7)])
     seen = []
@@ -270,17 +271,17 @@ def test_match_rules_out_catalog_items_by_code_and_sends_a_slim_item(policy_conn
     assert '"source": "정부24 서비스 목록"' in prompt and "facts" not in prompt and "digest" not in prompt
     assert sorted(t.split("\n")[0] for t in files.values()) == ["서비스명: 고양 출산축하금", "서비스명: 아동수당"]
     national, local = policy_repo.list_items(policy_conn)
-    m_national = me_repo.get_match(me_conn, national["id"], 1)
-    m_local = me_repo.get_match(me_conn, local["id"], 1)
+    m_national = benefit_repo.get_match(me_conn, national["id"], 1)
+    m_local = benefit_repo.get_match(me_conn, local["id"], 1)
     assert "children_ages" in m_national["deps"] and "region_sido" not in m_national["deps"]
     assert m_local["deps"]["region_sigungu"] == "고양시 일산동구"
 
     # Moving to Seoul: the 고양 verdict no longer stands and the code rules it out without a
     # model; the national one keeps its verdict.
-    me_repo.set_profile_values(me_conn, {"region_sido": "서울특별시", "region_sigungu": "광진구"})
+    profile_repo.set_profile_values(me_conn, {"region_sido": "서울특별시", "region_sigungu": "광진구"})
     fp = FakeProvider()
     stats = match_all(policy_conn, me_conn, fp, budget=Budget(5), as_of=AS_OF)
     assert fp.calls == [] and stats["kept"] == 1 and stats["prefiltered"] == 1
-    m_local = me_repo.get_match(me_conn, local["id"], 1)
+    m_local = benefit_repo.get_match(me_conn, local["id"], 1)
     assert m_local["verdict"] == "비해당" and m_local["stage"] == "prefilter"
     assert "다른 지역(경기도 고양시)" in m_local["why"]

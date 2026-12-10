@@ -8,7 +8,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import util as db_util
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.core import auth
 
 PASSWORD = "correct horse battery"
@@ -177,20 +181,20 @@ def test_only_one_join_per_link(me_conn):
 def test_private_apps_and_chat_stay_with_their_member(life_home, wife, me_conn):
     from life.core.db.conn import connect_member
 
-    private = me_repo.create_app(me_conn, _spec("내 가계부"))
-    shared = me_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
-    me_repo.create_chat_turn(me_conn, "내 말")
+    private = app_repo.create_app(me_conn, _spec("내 가계부"))
+    shared = app_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
+    chat_repo.create_chat_turn(me_conn, "내 말")
     her = connect_member(wife)
     try:
-        assert me_repo.get_app(her, private) is None
-        assert me_repo.get_app(her, shared)["name"] == "결혼 준비"
-        assert [a["id"] for a in me_repo.list_apps(her)] == [shared]
-        assert me_repo.list_chat_turns(her) == []
-        record = me_repo.add_record(her, shared, {"memo": "청첩장"})
-        assert me_repo.get_profile(her) == {}
+        assert app_repo.get_app(her, private) is None
+        assert app_repo.get_app(her, shared)["name"] == "결혼 준비"
+        assert [a["id"] for a in app_repo.list_apps(her)] == [shared]
+        assert chat_repo.list_chat_turns(her) == []
+        record = app_repo.add_record(her, shared, {"memo": "청첩장"})
+        assert profile_repo.get_profile(her) == {}
     finally:
         her.close()
-    assert {a["id"] for a in me_repo.list_apps(me_conn)} == {private, shared}
+    assert {a["id"] for a in app_repo.list_apps(me_conn)} == {private, shared}
     row = me_conn.execute("SELECT member_id FROM app_records WHERE id=?", (record,)).fetchone()
     assert row["member_id"] == wife
     with _client() as client:
@@ -274,17 +278,17 @@ def test_rename_and_password_change_from_settings(client, me_conn):
 
 
 def test_only_the_maker_shares_or_deletes_an_app(client, wife, me_conn):
-    app_id = me_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
+    app_id = app_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
     her = _wife_client(wife)
     try:
         r = her.post(f"/api/apps/{app_id}/share", json={"shared": False}, headers=XLIFE)
         assert r.status_code == 403
         html = her.get(f"/apps/{app_id}").text
         assert "가족과 같이 쓰는 앱" in html and "나만 쓰기로 바꾸기" not in html
-        me_repo.set_app_status(me_conn, app_id, "archived")
+        app_repo.set_app_status(me_conn, app_id, "archived")
         r = her.post(f"/api/apps/{app_id}/delete", json={"name": "결혼 준비"}, headers=XLIFE)
         assert r.status_code == 403
-        me_repo.set_app_status(me_conn, app_id, "active")
+        app_repo.set_app_status(me_conn, app_id, "active")
     finally:
         her.__exit__(None, None, None)
     assert "나만 쓰기로 바꾸기" in client.get(f"/apps/{app_id}").text
@@ -304,15 +308,15 @@ def test_chat_and_questions_go_to_the_member_who_wrote(life_home, wife, me_conn,
     assert chat.process_next(fp) is True
     her = connect_member(wife)
     try:
-        assert me_repo.get_chat_turn(her, turn_id)["status"] == "done"
+        assert chat_repo.get_chat_turn(her, turn_id)["status"] == "done"
         ask_id = ask.submit_question("월세 공제가 뭐야?", None, wife)
-        assert me_repo.get_ask(her, ask_id)["status"] == "queued"
+        assert chat_repo.get_ask(her, ask_id)["status"] == "queued"
     finally:
         her.close()
-    assert me_repo.get_chat_turn(me_conn, turn_id) is None  # not the owner's
-    assert me_repo.get_ask(me_conn, ask_id) is None or me_repo.get_ask(me_conn, ask_id)["question"] != "월세 공제가 뭐야?"
+    assert chat_repo.get_chat_turn(me_conn, turn_id) is None  # not the owner's
+    assert chat_repo.get_ask(me_conn, ask_id) is None or chat_repo.get_ask(me_conn, ask_id)["question"] != "월세 공제가 뭐야?"
     seen = []
-    monkeypatch.setattr(ask, "_answer", lambda policy, me, a, provider: seen.append(me_repo.member_of(me)) or
+    monkeypatch.setattr(ask, "_answer", lambda policy, me, a, provider: seen.append(db_util.member_of(me)) or
                         {"answer": "답", "citations": [], "uncertain": False, "missing": [], "followups": []})
     assert ask.process_next(fp) is True
     assert seen == [wife]
@@ -329,13 +333,13 @@ def test_the_model_never_reads_another_members_private_app(life_home, wife, me_c
     from life.assistant.chat import chat
     from life.assistant.briefing import remind
 
-    private = me_repo.create_app(me_conn, _spec("비밀 가계부"))
-    me_repo.add_record(me_conn, private, {"memo": "비밀메모123"})
-    old = me_repo.create_app(me_conn, _spec("지난 비밀 일기"))
-    me_repo.add_record(me_conn, old, {"memo": "지난비밀456"})
-    me_repo.set_app_status(me_conn, old, "archived")
-    shared = me_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
-    me_repo.add_record(me_conn, shared, {"memo": "청첩장"})
+    private = app_repo.create_app(me_conn, _spec("비밀 가계부"))
+    app_repo.add_record(me_conn, private, {"memo": "비밀메모123"})
+    old = app_repo.create_app(me_conn, _spec("지난 비밀 일기"))
+    app_repo.add_record(me_conn, old, {"memo": "지난비밀456"})
+    app_repo.set_app_status(me_conn, old, "archived")
+    shared = app_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
+    app_repo.add_record(me_conn, shared, {"memo": "청첩장"})
     reply = {"reply": "네.", "values": [], "answers": [], "ask": "", "open": None, "records": [],
              "build": None, "finish": None, "lookup": None}
 
@@ -364,7 +368,7 @@ def test_reminders_go_to_each_member(life_home, wife, me_conn, monkeypatch):
     from life.assistant.briefing import remind
 
     calls = []
-    monkeypatch.setattr(remind, "check", lambda conn, now: calls.append(me_repo.member_of(conn)) or {})
+    monkeypatch.setattr(remind, "check", lambda conn, now: calls.append(db_util.member_of(conn)) or {})
     assert set(remind.check_now()) == {1, wife}
     assert sorted(calls) == [1, wife]
     family_repo.remove_member(me_conn, wife)
@@ -379,13 +383,13 @@ def test_the_family_sees_who_applied(client, wife, me_conn, seeded):
     item_id = seeded["item_id"]
     her = connect_member(wife)
     try:
-        me_repo.set_item_state(her, item_id, "done")
+        benefit_repo.set_item_state(her, item_id, "done")
     finally:
         her.close()
     assert "아내 신청함" in client.get(f"/items/{item_id}").text
     her = connect_member(wife)
     try:
-        me_repo.set_item_state(her, item_id, None)
+        benefit_repo.set_item_state(her, item_id, None)
     finally:
         her.close()
     assert "아내 신청함" not in client.get(f"/items/{item_id}").text
@@ -394,14 +398,14 @@ def test_the_family_sees_who_applied(client, wife, me_conn, seeded):
 def test_household_values_are_shared_and_personal_ones_are_not(life_home, wife, me_conn):
     from life.core.db.conn import connect_member
 
-    me_repo.set_profile_values(me_conn, {"region_sido": "서울특별시", "birth_year": 1990})
+    profile_repo.set_profile_values(me_conn, {"region_sido": "서울특별시", "birth_year": 1990})
     her = connect_member(wife)
     try:
-        profile = me_repo.get_profile(her)
+        profile = profile_repo.get_profile(her)
         assert profile.get("region_sido") == "서울특별시"
         assert "birth_year" not in profile
-        me_repo.set_profile_values(her, {"birth_year": 1992, "household_size": 2})
+        profile_repo.set_profile_values(her, {"birth_year": 1992, "household_size": 2})
     finally:
         her.close()
-    mine = me_repo.get_profile(me_conn)
+    mine = profile_repo.get_profile(me_conn)
     assert mine["birth_year"] == 1990 and mine["household_size"] == 2

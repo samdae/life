@@ -14,7 +14,10 @@ from typing import Any, Sequence
 from life.core import config
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core import push
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.core.llm.provider import Budget, LLMProvider, get_provider
 from life.apps.benefits.pipeline import brief, extract, lifecycle, match, point
 from life.core.profile import fields
@@ -105,7 +108,7 @@ def _step_brief(ctx: _Ctx) -> dict:
 
 
 def _step_push(ctx: _Ctx) -> dict:
-    briefing = me_repo.get_briefing(ctx.me, day=config.today_local().isoformat(), kind="daily")
+    briefing = benefit_repo.get_briefing(ctx.me, day=config.today_local().isoformat(), kind="daily")
     if briefing is None or briefing["notify_count"] <= 0 or briefing.get("pushed_at"):
         return {"skipped": "nothing_to_send"}
     try:
@@ -119,13 +122,13 @@ def _step_push(ctx: _Ctx) -> dict:
     now = datetime.now(config.TZ)
     if now.hour < remind.QUIET_FROM_HOUR and not remind.morning_sent(ctx.me, now):
         return {"skipped": "left_to_morning_push"}
-    if not me_repo.list_subscriptions(ctx.me):
+    if not push.list_subscriptions(ctx.me):
         return {"skipped": "no_subscriptions"}
     result = send_briefing_push(ctx.me, briefing)
     sent = result.get("sent", 0) if isinstance(result, dict) else 0
     failed = result.get("failed", 0) if isinstance(result, dict) else 0
     if sent > 0 or not failed:
-        me_repo.mark_briefing_pushed(ctx.me, briefing["id"])
+        benefit_repo.mark_briefing_pushed(ctx.me, briefing["id"])
     return dict(result) if isinstance(result, dict) else {}
 
 
@@ -145,7 +148,7 @@ def ready_members(family_conn) -> list[dict]:
     for m in family_repo.list_members(family_conn):
         conn = db_conn.connect_member(m["id"])
         try:
-            profile = me_repo.get_profile(conn)
+            profile = profile_repo.get_profile(conn)
         finally:
             conn.close()
         if ready(profile):
@@ -159,9 +162,9 @@ def run_daily(*, steps: Sequence[str] = ALL_STEPS, provider: LLMProvider | None 
     policy = None
     run_id = None
     try:
-        if me_repo.has_running_run(family, "daily"):
+        if runs_repo.has_running_run(family, "daily"):
             return {"skipped": "already_running"}
-        run_id = me_repo.start_run(family, "daily")
+        run_id = runs_repo.start_run(family, "daily")
         policy = db_conn.connect_policy()
         budget = Budget(max_llm_calls or config.settings().max_llm_calls_per_run)
         members = ready_members(family)
@@ -225,12 +228,12 @@ def run_daily(*, steps: Sequence[str] = ALL_STEPS, provider: LLMProvider | None 
             status = "ok"
         stats["status"] = status
         error = stats["errors"][0]["error"] if status == "error" else None
-        me_repo.finish_run(family, run_id, status=status, stats=stats, error=error)
+        runs_repo.finish_run(family, run_id, status=status, stats=stats, error=error)
         run_id = None
         return stats
     except BaseException as exc:
         if run_id is not None:
-            me_repo.finish_run(family, run_id, status="error", stats={}, error=str(exc))
+            runs_repo.finish_run(family, run_id, status="error", stats={}, error=str(exc))
         raise
     finally:
         if policy is not None:

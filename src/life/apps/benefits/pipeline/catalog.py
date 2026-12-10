@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from life.core import config
-from life.core.db import me_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.evidence import quote_in_text
 from life.core.profile import fields as profile_fields
@@ -743,7 +744,7 @@ QUESTION_WHY = "정부24 혜택 {n:,}건이 이 답에 따라 갈려요"
 
 
 def _declined(me_conn) -> set[str]:
-    return {q["field_key"] for q in me_repo.list_questions(me_conn, status="dismissed") if q["field_key"]}
+    return {q["field_key"] for q in benefit_repo.list_questions(me_conn, status="dismissed") if q["field_key"]}
 
 
 def _ask(me_conn, blocking: Counter, profile: dict, declined: set[str]) -> tuple[set[str], int]:
@@ -752,11 +753,11 @@ def _ask(me_conn, blocking: Counter, profile: dict, declined: set[str]) -> tuple
     min_count = config.settings().catalog_question_min
     wanted = {k: n for k, n in blocking.items()
               if n >= min_count and k in QUESTION_TEXT and k not in profile and k not in declined}
-    open_now = me_repo.list_questions(me_conn, status="open")
+    open_now = benefit_repo.list_questions(me_conn, status="open")
     for q in open_now:  # an item-less question nothing waits on any more is taken back
         if q["item_id"] is None and q["field_key"] and q["field_key"] not in wanted:
-            me_repo.delete_question(me_conn, q["id"])
-    open_now = me_repo.list_questions(me_conn, status="open")
+            benefit_repo.delete_question(me_conn, q["id"])
+    open_now = benefit_repo.list_questions(me_conn, status="open")
     asked = {q["field_key"] for q in open_now if q["field_key"]}
     room = config.settings().max_open_questions - len(open_now)
     opened = 0
@@ -765,7 +766,7 @@ def _ask(me_conn, blocking: Counter, profile: dict, declined: set[str]) -> tuple
             continue  # already waiting for an answer
         if opened >= room:
             break
-        if me_repo.open_question(me_conn, text=QUESTION_TEXT[key], field_key=key,
+        if benefit_repo.open_question(me_conn, text=QUESTION_TEXT[key], field_key=key,
                                  why=QUESTION_WHY.format(n=n)) is not None:
             opened += 1
     return set(wanted), opened
@@ -786,7 +787,7 @@ def refresh(policy_conn, me_conn, *, as_of: date | None = None) -> dict:
         if item is not None and item["status"] != "종료":
             policy_repo.end_item(policy_conn, item["id"], ended_at=as_of.isoformat(), reason=ENDED_REASON)
             stats["ended_items"] += 1
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     entries = policy_repo.list_catalog_entries(policy_conn)
     stats["entries"] = len(entries)
     if not entries:
@@ -841,7 +842,7 @@ def prefilter(item: dict, profile: dict, as_of: date, *,
 def blocking_report(policy_conn, me_conn, *, as_of: date | None = None) -> dict:
     """Counts only, for the status command: how the catalog screens for the current profile."""
     as_of = as_of or config.today_local()
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     entries = policy_repo.list_catalog_entries(policy_conn)
     regions = region_map(entries)
     house = Household(profile, as_of)

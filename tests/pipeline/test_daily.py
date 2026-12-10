@@ -4,7 +4,10 @@ import types
 
 import pytest
 
-from life.core.db import me_repo
+from life.apps.benefits.repo import runs as runs_repo
+from life.core.profile import repo as profile_repo
+from life.core import push
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError, LLMQuotaError
@@ -50,19 +53,19 @@ def fakes(monkeypatch):
 
 
 def last_run(me_conn):
-    return me_repo.list_runs(me_conn, limit=1)[0]
+    return runs_repo.list_runs(me_conn, limit=1)[0]
 
 
 def test_full_run_ok(policy_conn, me_conn, put_item, fakes):
     put_item()
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
-    me_repo.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    push.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
     fp = provider()
     stats = daily.run_daily(provider=fp)
     assert stats["status"] == "ok" and list(stats["steps"]) == list(daily.ALL_STEPS)
     assert fakes.calls == ["seed", "collect", "parse"]
     assert stats["steps"]["brief"]["entries"] == 1 and stats["llm_calls"] == 3
-    assert fakes.push.sent and me_repo.get_briefing(me_conn)["pushed_at"]
+    assert fakes.push.sent and benefit_repo.get_briefing(me_conn)["pushed_at"]
     run = last_run(me_conn)
     assert run["job"] == "daily" and run["status"] == "ok" and run["finished_at"]
     # a second run does not push the same briefing again
@@ -73,17 +76,17 @@ def test_full_run_ok(policy_conn, me_conn, put_item, fakes):
 def test_before_the_morning_push_the_run_leaves_its_push_to_it(policy_conn, me_conn, put_item, fakes,
                                                                 monkeypatch):
     put_item()
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
-    me_repo.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    push.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
     monkeypatch.setattr(remind, "morning_sent", lambda conn, now: False)
     monkeypatch.setattr(remind, "QUIET_FROM_HOUR", 25)  # whatever the hour the test runs at
     stats = daily.run_daily(provider=provider())
     assert stats["steps"]["push"] == {"skipped": "left_to_morning_push"}
-    assert fakes.push.sent == [] and me_repo.get_briefing(me_conn)["pushed_at"] is None
+    assert fakes.push.sent == [] and benefit_repo.get_briefing(me_conn)["pushed_at"] is None
 
 
 def test_already_running(me_conn, fakes):
-    me_repo.start_run(me_conn, "daily")
+    runs_repo.start_run(me_conn, "daily")
     assert daily.run_daily(provider=provider()) == {"skipped": "already_running"}
     assert fakes.calls == []
 
@@ -92,14 +95,14 @@ def test_missing_packages_are_skipped(policy_conn, me_conn, put_item, monkeypatc
     for name in ("life.apps.benefits.collect.run", "life.apps.benefits.collect.parse", "life.core.push"):
         monkeypatch.setitem(sys.modules, name, None)
     put_item()
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
-    me_repo.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    push.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
     stats = daily.run_daily(provider=provider())
     assert stats["steps"]["collect"] == {"skipped": "not_available"}
     assert stats["steps"]["parse"] == {"skipped": "not_available"}
     assert stats["steps"]["push"] == {"skipped": "not_available"}
     assert stats["status"] == "ok" and stats["steps"]["brief"]["entries"] == 1
-    assert me_repo.get_briefing(me_conn)["pushed_at"] is None
+    assert benefit_repo.get_briefing(me_conn)["pushed_at"] is None
 
 
 def test_step_failure_isolated(policy_conn, me_conn, fakes, monkeypatch):
@@ -124,7 +127,7 @@ def test_all_failed_is_error(me_conn, fakes, monkeypatch):
 @pytest.mark.parametrize("exc,label", [(LLMQuotaError("q"), "quota"), (LLMError("down"), "llm_error")])
 def test_llm_stop_skips_later_llm_steps(policy_conn, me_conn, mk_doc, fakes, exc, label):
     mk_doc()
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
     stats = daily.run_daily(provider=provider(extract=exc))
     assert stats["stopped"] == label and stats["status"] == "partial"
     assert stats["steps"]["point"] == {"skipped": label} and stats["steps"]["match"] == {"skipped": label}
@@ -144,7 +147,7 @@ def test_extraction_leaves_calls_for_judging(policy_conn, me_conn, mk_doc, put_i
     put_item()  # one item to judge; its own section is still pending too
     for n in range(9):
         mk_doc(url=f"https://x/more{n}")
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
     stats = daily.run_daily(provider=provider(), max_llm_calls=10)
     assert stats["steps"]["extract"]["sections"] == 5 and stats["steps"]["extract"]["stopped"] == "budget"
     assert stats["steps"]["point"] == {"chars": 2} and stats["steps"]["match"]["judged"] == 1
@@ -164,7 +167,7 @@ def test_passed_deadline_leaves_the_briefing(policy_conn, me_conn, put_item, ext
     from datetime import date
     due = {"text": "납부", "due": "2026-12-15", "due_text": None, "documents": [], "quote": None}
     item = put_item(extracted(title="종합부동산세 납부", kind="deadline", actions=[due]))
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
     monkeypatch.setattr("life.core.config.today_local", lambda: date(2026, 12, 10))
     stats = daily.run_daily(steps=["point", "match", "brief"], provider=provider())
     assert stats["steps"]["brief"]["entries"] == 1
@@ -177,17 +180,17 @@ def test_passed_deadline_leaves_the_briefing(policy_conn, me_conn, put_item, ext
 @pytest.mark.gate
 def test_members_under_30_percent_get_no_benefit_search(policy_conn, me_conn, put_item, fakes, fill_profile):
     put_item()
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
     fp = provider()
     stats = daily.run_daily(provider=fp)
     assert stats["members"] == []
     for name in daily.MEMBER_STEPS:
         assert stats["steps"][name] == {"skipped": "no_member_ready"}
-    assert me_repo.get_briefing(me_conn) is None and not any(c["task"] in ("point", "judge") for c in fp.calls)
+    assert benefit_repo.get_briefing(me_conn) is None and not any(c["task"] in ("point", "judge") for c in fp.calls)
     fill_profile(me_conn)
     stats = daily.run_daily(provider=fp, steps=["point", "match", "brief"])
     assert stats["members"] == ["나"] and stats["steps"]["brief"]["entries"] >= 0
-    assert me_repo.get_briefing(me_conn) is not None
+    assert benefit_repo.get_briefing(me_conn) is not None
 
 
 @pytest.mark.gate
@@ -210,16 +213,16 @@ def test_each_ready_member_gets_their_own_run(policy_conn, me_conn, put_item, fa
     assert set(stats["steps"]["brief"]["members"]) == {"나", "아내"}
     her = connect_member(wife)
     try:
-        assert me_repo.get_briefing(her) is not None
-        assert me_repo.list_matches(her)
+        assert benefit_repo.get_briefing(her) is not None
+        assert benefit_repo.list_matches(her)
     finally:
         her.close()
     other = connect_member(late)
     try:
-        assert me_repo.get_briefing(other) is None
+        assert benefit_repo.get_briefing(other) is None
     finally:
         other.close()
-    assert me_repo.list_runs(me_conn, limit=1)[0]["status"] in ("ok", "partial")
+    assert runs_repo.list_runs(me_conn, limit=1)[0]["status"] in ("ok", "partial")
 
 
 def test_no_weekly_list_on_mondays(policy_conn, me_conn, fakes, monkeypatch):
@@ -228,4 +231,4 @@ def test_no_weekly_list_on_mondays(policy_conn, me_conn, fakes, monkeypatch):
     monkeypatch.setattr("life.core.config.today_local", lambda: date(2026, 12, 7))
     stats = daily.run_daily(steps=["brief"], provider=provider())
     assert "weekly_entries" not in stats["steps"]["brief"]
-    assert me_repo.get_briefing(me_conn, kind="weekly") is None
+    assert benefit_repo.get_briefing(me_conn, kind="weekly") is None

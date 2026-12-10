@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from life.core.db import me_repo
+from life.core import push
 from life.core import auth, push
 from life import cli_web as cli
 
 
 def _subscribe(me_conn, n: int) -> str:
     endpoint = f"https://push.example.test/sub{n}"
-    me_repo.upsert_subscription(me_conn, endpoint=endpoint, p256dh=f"P{n}", auth=f"A{n}")
+    push.upsert_subscription(me_conn, endpoint=endpoint, p256dh=f"P{n}", auth=f"A{n}")
     return endpoint
 
 
@@ -50,7 +50,7 @@ def test_send_push_counts_and_marks_results(me_conn, monkeypatch):
     assert seen[0][0]["keys"] == {"p256dh": "P1", "auth": "A1"}
     assert seen[0][1] == {"title": "t", "body": "b", "url": "/"}
     assert seen[0][3] == {"sub": "https://localhost"}
-    assert all(s["last_ok_at"] for s in me_repo.list_subscriptions(me_conn))
+    assert all(s["last_ok_at"] for s in push.list_subscriptions(me_conn))
 
 
 def test_vapid_subject_follows_public_url(me_conn, monkeypatch):
@@ -73,7 +73,7 @@ def test_send_push_removes_subscription_on_gone(me_conn, monkeypatch, status):
     monkeypatch.setattr(push, "_send_one", fake)
     result = push.send_push(me_conn, {"title": "t"})
     assert result == {"sent": 1, "removed": 1, "failed": 0}
-    assert [s["endpoint"] for s in me_repo.list_subscriptions(me_conn)] == [alive]
+    assert [s["endpoint"] for s in push.list_subscriptions(me_conn)] == [alive]
 
 
 def test_send_push_keeps_subscription_on_other_failures(me_conn, monkeypatch):
@@ -85,7 +85,7 @@ def test_send_push_keeps_subscription_on_other_failures(me_conn, monkeypatch):
     monkeypatch.setattr(push, "_send_one", fake)
     result = push.send_push(me_conn, {"title": "t"})
     assert result == {"sent": 0, "removed": 0, "failed": 1}
-    sub = me_repo.list_subscriptions(me_conn)[0]
+    sub = push.list_subscriptions(me_conn)[0]
     assert sub["endpoint"] == endpoint and sub["fail_count"] == 1
 
     def network_down(info, data, key_path, claims):
@@ -93,7 +93,7 @@ def test_send_push_keeps_subscription_on_other_failures(me_conn, monkeypatch):
 
     monkeypatch.setattr(push, "_send_one", network_down)
     assert push.send_push(me_conn, {"title": "t"})["failed"] == 1
-    assert me_repo.list_subscriptions(me_conn)[0]["fail_count"] == 2
+    assert push.list_subscriptions(me_conn)[0]["fail_count"] == 2
 
 
 def test_send_push_without_subscriptions_does_nothing(me_conn, monkeypatch):

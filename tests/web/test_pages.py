@@ -12,7 +12,10 @@ from datetime import timedelta
 import pytest
 
 from life.core.config import today_local
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.assistant.chat import repo as chat_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.core.profile import fields
 from life.web import app as app_module
 from life.core.web import fmt
@@ -63,7 +66,7 @@ def test_empty_filtered_and_settings_pages(client, me_conn):
     assert "알림 켜기" in html and "지금 실행" not in html and "평일 새벽 3시에 새 자료를 모아 읽고, 5시에 혜택을 판정해요" in html
     assert html.index('id="h-me">내 정보') < html.index("알림 켜기")  # 내 정보 comes first
     assert 'href="/profile"' in html and "아직 비어 있어요" in html
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990, "marital_status": "기혼"})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990, "marital_status": "기혼"})
     assert re.search(r"\d+개 중 2개 채움", client.get("/settings").text)
 
 
@@ -115,14 +118,14 @@ def test_briefing_page_with_entries_in_several_sections(client, seeded_briefing)
 
 def test_briefing_hides_handled_items(client, me_conn, seeded_briefing):
     item_id = seeded_briefing["item_id"]
-    me_repo.set_item_state(me_conn, item_id, "done")
+    benefit_repo.set_item_state(me_conn, item_id, "done")
     html = client.get("/benefits").text
     assert "월세 세액공제를 신청하세요" not in html
     assert "처리했거나 미룬 항목 1건은 숨겼어요" in html
-    me_repo.set_item_state(me_conn, item_id, "later",
+    benefit_repo.set_item_state(me_conn, item_id, "later",
                            snooze_until=(today_local() + timedelta(days=2)).isoformat())
     assert "월세 세액공제를 신청하세요" not in client.get("/benefits").text
-    me_repo.set_item_state(me_conn, item_id, "later",
+    benefit_repo.set_item_state(me_conn, item_id, "later",
                            snooze_until=(today_local() - timedelta(days=1)).isoformat())
     assert "월세 세액공제를 신청하세요" in client.get("/benefits").text
 
@@ -139,7 +142,7 @@ def test_pending_banner_follows_the_wrapper(client, me_conn, seeded_briefing, mo
 
 
 def test_under_30_percent_no_benefit_search_is_offered(client, me_conn, seeded_briefing, monkeypatch):
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
     monkeypatch.setattr(app_module, "_pending_count", lambda p, m: 3)
     for path in ("/briefing", "/benefits", "/apps"):
         html = client.get(path).text
@@ -148,7 +151,7 @@ def test_under_30_percent_no_benefit_search_is_offered(client, me_conn, seeded_b
 
 
 def test_pages_render_when_pipeline_import_fails(client, me_conn, seeded_briefing, monkeypatch):
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
 
     def broken(name):
         raise app_module.PipelineUnavailable(name)
@@ -164,7 +167,7 @@ def test_briefing_falls_back_to_latest(client, me_conn, seeded):
     body = {"sections": [{"id": "new", "title": "새로 해당되는 것",
                           "entries": [{"item_id": seeded["item_id"], "title": "옛 항목",
                                        "headline": "옛 브리핑 항목", "why": "이유"}]}]}
-    me_repo.save_briefing(me_conn, day="2026-11-30", kind="daily", title="11월 30일 브리핑",
+    benefit_repo.save_briefing(me_conn, day="2026-11-30", kind="daily", title="11월 30일 브리핑",
                           body=body, entry_count=1, notify_count=0)
     html = client.get("/benefits").text
     assert "오늘 혜택 브리핑은 아직 없어서 11월 30일 것을 보여드려요" in html
@@ -174,7 +177,7 @@ def test_briefing_falls_back_to_latest(client, me_conn, seeded):
 def test_no_past_briefings_anywhere(client, me_conn, seeded_briefing):
     # Nobody compares one day's list with another's, so past briefings have no page (2026-12-08).
     # A weekly row left in the database is not shown either.
-    me_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="weekly", title="주간",
+    benefit_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="weekly", title="주간",
                           body={"sections": [{"id": "filtered", "title": "걸러낸 것", "entries": [
                               {"item_id": 5, "title": "걸러낸 제도", "why": "나이가 맞지 않아요"}]}]},
                           entry_count=1, notify_count=0)
@@ -192,7 +195,7 @@ def test_headline_is_escaped(client, me_conn, seeded):
         {"item_id": seeded["item_id"], "title": "<b>굵게</b>", "headline": evil,
          "why": "\"><img src=x onerror=alert(2)>", "todo": [{"text": evil, "due": None,
                                                            "documents": [evil]}]}]}]}
-    me_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="daily", title="브리핑",
+    benefit_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="daily", title="브리핑",
                           body=body, entry_count=1, notify_count=1)
     html = client.get("/benefits").text
     assert "<script>alert(1)</script>" not in html
@@ -205,7 +208,7 @@ def test_a_long_category_folds_after_five_entries(client, me_conn, seeded):
     entries = [{"item_id": seeded["item_id"], "title": f"혜택{n:02d}", "headline": f"혜택{n:02d} 신청",
                 "why": "해당", "todo": []} for n in range(8)]
     body = {"sections": [{"id": "new", "title": "새로 해당되는 것", "entries": entries}]}
-    me_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="daily", title="브리핑",
+    benefit_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="daily", title="브리핑",
                           body=body, entry_count=8, notify_count=8)
     html = client.get("/benefits").text
     head, folded = html.split("<details class=\"fold\" data-more>", 1)
@@ -219,7 +222,7 @@ def test_a_long_category_folds_after_five_entries(client, me_conn, seeded):
 
 def test_item_page_shows_everything(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
+    benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
                        stage="llm", why="월세로 살고 있어요", headline="월세 공제 대상",
                        todo=[{"text": "서류 내기", "due": "2026-12-31", "documents": ["등본"],
                               "unverified": False}],
@@ -248,9 +251,9 @@ def test_item_page_shows_everything(client, me_conn, seeded):
 
 def test_item_page_marks_stale_verdict_and_state(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    me_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="불확실",
+    benefit_repo.save_match(me_conn, item_id=item_id, item_version=1, profile_hash="h", verdict="불확실",
                        stage="llm", why="오래된 판정")
-    me_repo.set_item_state(me_conn, item_id, "done")
+    benefit_repo.set_item_state(me_conn, item_id, "done")
     html = client.get(f"/items/{item_id}").text
     assert "재판정 대기" in html and "오래된 판정" in html
     assert "신청했다고 표시했어요" in html and "표시 지우기" in html
@@ -258,11 +261,11 @@ def test_item_page_marks_stale_verdict_and_state(client, me_conn, seeded):
 
 def test_item_page_marks_verdict_the_profile_has_moved_past(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    me_repo.set_profile_values(me_conn, {"monthly_rent": 500000})
-    me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
+    profile_repo.set_profile_values(me_conn, {"monthly_rent": 500000})
+    benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="해당",
                        stage="llm", why="월세를 내고 있어요", deps={"monthly_rent": 500000})
     assert "재판정 대기" not in client.get(f"/items/{item_id}").text
-    me_repo.set_profile_values(me_conn, {"monthly_rent": 700000})
+    profile_repo.set_profile_values(me_conn, {"monthly_rent": 700000})
     assert "재판정 대기" in client.get(f"/items/{item_id}").text
 
 
@@ -285,11 +288,11 @@ def test_item_text_is_escaped(client, policy_conn, seeded):
 
 
 def test_questions_page_inputs_match_field_types(client, me_conn, seeded):
-    me_repo.open_question(me_conn, text="월세는 얼마인가요?", field_key="monthly_rent",
+    benefit_repo.open_question(me_conn, text="월세는 얼마인가요?", field_key="monthly_rent",
                           why="월세 공제", item_id=seeded["item_id"])
-    me_repo.open_question(me_conn, text="결혼하셨나요?", field_key="marital_status")
-    me_repo.open_question(me_conn, text="주택청약을 넣고 계신가요?", field_key="housing_subscription_account")
-    me_repo.open_question(me_conn, text="전입신고를 하셨나요?")
+    benefit_repo.open_question(me_conn, text="결혼하셨나요?", field_key="marital_status")
+    benefit_repo.open_question(me_conn, text="주택청약을 넣고 계신가요?", field_key="housing_subscription_account")
+    benefit_repo.open_question(me_conn, text="전입신고를 하셨나요?")
     html = client.get("/questions").text
     assert html.count("data-question-id") == 4
     assert 'name="q' in html
@@ -311,7 +314,7 @@ def test_questions_page_shows_pending_banner(client, me_conn, monkeypatch, enoug
 
 
 def test_profile_form_is_generated_by_field_type(client, me_conn):
-    me_repo.set_profile_values(me_conn, {
+    profile_repo.set_profile_values(me_conn, {
         "monthly_rent": 1200000, "birth_year": 1990, "gender": "여성", "disabled_self": False,
         "employment_types": ["정규직 근로자"], "children_birth_years": [],
         "job_start_date": "2020-03-02", "expected_birth_month": "2027-04", "focus_note": "월세"})
@@ -335,13 +338,13 @@ def test_profile_form_is_generated_by_field_type(client, me_conn):
 
 def test_ask_page_lists_asks_with_citations(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    queued = me_repo.create_ask(me_conn, "대기 중인 질문")
-    running = me_repo.create_ask(me_conn, "진행 중인 질문")
-    me_repo.claim_next_ask(me_conn)  # moves the oldest (queued) to running
-    done = me_repo.create_ask(me_conn, "끝난 질문", item_id=item_id)
-    me_repo.claim_next_ask(me_conn)
-    me_repo.claim_next_ask(me_conn)
-    me_repo.finish_ask(me_conn, done, answer={
+    queued = chat_repo.create_ask(me_conn, "대기 중인 질문")
+    running = chat_repo.create_ask(me_conn, "진행 중인 질문")
+    chat_repo.claim_next_ask(me_conn)  # moves the oldest (queued) to running
+    done = chat_repo.create_ask(me_conn, "끝난 질문", item_id=item_id)
+    chat_repo.claim_next_ask(me_conn)
+    chat_repo.claim_next_ask(me_conn)
+    chat_repo.finish_ask(me_conn, done, answer={
         "answer": "네, 받을 수 있어요.\n서류를 내세요.", "uncertain": True,
         "citations": [
             {"file": "sources/1.txt", "quote": "월세액의 100분의 15", "verified": True,
@@ -350,9 +353,9 @@ def test_ask_page_lists_asks_with_citations(client, me_conn, seeded):
              "doc_title": "", "doc_url": ""}],
         "missing": [{"field": None, "question": "월세 계약서가 있나요?"}],
         "followups": ["한도는 얼마인가요?"]})
-    failed = me_repo.create_ask(me_conn, "실패한 질문")
-    me_repo.claim_next_ask(me_conn)
-    me_repo.finish_ask(me_conn, failed, error="답을 만들지 못했어요. 다시 시도하세요.")
+    failed = chat_repo.create_ask(me_conn, "실패한 질문")
+    chat_repo.claim_next_ask(me_conn)
+    chat_repo.finish_ask(me_conn, failed, error="답을 만들지 못했어요. 다시 시도하세요.")
     assert queued and running
     html = client.get("/ask").text
     for expected in ("대기 중인 질문", "진행 중인 질문", "끝난 질문", "실패한 질문",
@@ -373,9 +376,9 @@ def test_ask_page_prefills_item(client, seeded):
 
 
 def test_ask_answer_is_escaped(client, me_conn):
-    ask_id = me_repo.create_ask(me_conn, "<i>질문</i>")
+    ask_id = chat_repo.create_ask(me_conn, "<i>질문</i>")
     evil = "<script>alert(1)</script>"
-    me_repo.finish_ask(me_conn, ask_id, answer={
+    chat_repo.finish_ask(me_conn, ask_id, answer={
         "answer": evil, "uncertain": False, "missing": [{"field": None, "question": evil}],
         "followups": [evil],
         "citations": [{"file": "a", "quote": evil, "verified": True, "doc_title": evil,
@@ -388,8 +391,8 @@ def test_ask_answer_is_escaped(client, me_conn):
 
 
 def test_ask_answer_shows_marked_phrases_in_bold(client, me_conn):
-    ask_id = me_repo.create_ask(me_conn, "질문")
-    me_repo.finish_ask(me_conn, ask_id, answer={
+    ask_id = chat_repo.create_ask(me_conn, "질문")
+    chat_repo.finish_ask(me_conn, ask_id, answer={
         "answer": "**계약서 사본**을 챙기세요.\n**<b>굵게</b>** 그리고 2 ** 3 ** 4, 짝 없는 ** 표시",
         "uncertain": False, "missing": [], "followups": [], "citations": []})
     html = client.get("/ask").text
@@ -403,9 +406,9 @@ def test_ask_answer_shows_marked_phrases_in_bold(client, me_conn):
 
 def test_filtered_page_lists_current_non_matches(client, me_conn, seeded):
     item_id = seeded["item_id"]
-    me_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="비해당",
+    benefit_repo.save_match(me_conn, item_id=item_id, item_version=2, profile_hash="h", verdict="비해당",
                        stage="prefilter", why="나이 조건에 맞지 않아요", importance=3)
-    me_repo.save_match(me_conn, item_id=555, item_version=1, profile_hash="h", verdict="비해당",
+    benefit_repo.save_match(me_conn, item_id=555, item_version=1, profile_hash="h", verdict="비해당",
                        stage="prefilter", why="사라진 항목의 이유", importance=3)
     html = client.get("/filtered").text
     assert "월세액 세액공제" in html and "나이 조건에 맞지 않아요" in html
@@ -413,15 +416,15 @@ def test_filtered_page_lists_current_non_matches(client, me_conn, seeded):
 
 
 def test_settings_page_shows_runs(client, me_conn):
-    ok = me_repo.start_run(me_conn, "daily")
-    me_repo.finish_run(me_conn, ok, status="ok", stats={"match": {"judged": 3}})
-    bad = me_repo.start_run(me_conn, "daily")
-    me_repo.finish_run(me_conn, bad, status="error", error="<b>연결 실패</b>")
+    ok = runs_repo.start_run(me_conn, "daily")
+    runs_repo.finish_run(me_conn, ok, status="ok", stats={"match": {"judged": 3}})
+    bad = runs_repo.start_run(me_conn, "daily")
+    runs_repo.finish_run(me_conn, bad, status="error", error="<b>연결 실패</b>")
     html = client.get("/settings").text
     assert "완료" in html and "오류" in html and "연결 실패" in html
     assert "<b>연결 실패</b>" not in html
     assert "&#34;judged&#34;: 3" in html  # autoescaped JSON of the stats
-    me_repo.start_run(me_conn, "daily")
+    runs_repo.start_run(me_conn, "daily")
     html = client.get("/settings").text
     assert "지금 실행 중이에요" in html and "data-running" not in html  # no 지금 실행 panel any more
 
@@ -597,13 +600,13 @@ def test_unhandled_error_gets_a_readable_answer_and_the_headers(client, monkeypa
     def boom(*args, **kwargs):
         raise RuntimeError("db is gone")
 
-    monkeypatch.setattr(app_module.me_repo, "list_matches", boom)
+    monkeypatch.setattr(app_module.benefit_repo, "list_matches", boom)
     page = client.get("/filtered")
     assert page.status_code == 500 and "서버에서 오류가 났어요" in page.text
     assert "db is gone" not in page.text
     assert page.headers["content-security-policy"] == app_module.CSP
     assert page.headers["x-content-type-options"] == "nosniff"
-    monkeypatch.setattr(app_module.me_repo, "list_runs", boom)
+    monkeypatch.setattr(app_module.runs_repo, "list_runs", boom)
     api = client.get("/api/run/status")
     assert api.status_code == 500 and api.json() == {"error": "서버에서 오류가 났어요."}
     assert api.headers["content-security-policy"] == app_module.CSP
@@ -612,9 +615,9 @@ def test_unhandled_error_gets_a_readable_answer_and_the_headers(client, monkeypa
 def test_start_up_puts_back_questions_left_running(life_home, me_conn):
     from fastapi.testclient import TestClient
 
-    ask_id = me_repo.create_ask(me_conn, "서버가 꺼지기 전에 묻던 질문")
-    me_repo.claim_next_ask(me_conn)
-    assert me_repo.get_ask(me_conn, ask_id)["status"] == "running"
+    ask_id = chat_repo.create_ask(me_conn, "서버가 꺼지기 전에 묻던 질문")
+    chat_repo.claim_next_ask(me_conn)
+    assert chat_repo.get_ask(me_conn, ask_id)["status"] == "running"
     with TestClient(app_module.create_app()):
         pass
-    assert me_repo.get_ask(me_conn, ask_id)["status"] == "queued"
+    assert chat_repo.get_ask(me_conn, ask_id)["status"] == "queued"

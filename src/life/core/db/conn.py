@@ -435,7 +435,7 @@ MIGRATIONS: dict[str, dict[int, Any]] = {"policy": {2: _POLICY_2},
 
 class LifeConnection(sqlite3.Connection):
     """A connection that knows whose it is: member_id is set by connect_member (IMPLEMENTATION 4.4
-    says how me_repo uses it) and None on a family connection."""
+    says how the repos use it: core/db/util.py member_of) and None on a family connection."""
 
     member_id: int | None = None
 

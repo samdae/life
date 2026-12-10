@@ -11,7 +11,7 @@ import zipfile
 import pytest
 
 from life.core import config
-from life.core.db import me_repo
+from life.assistant.chat import repo as chat_repo
 from life.core.llm.fake import FakeProvider
 from life.assistant.chat import attach, chat
 
@@ -154,14 +154,14 @@ def answer(**over) -> dict:
 
 def test_photos_go_to_the_model_and_what_it_read_there_is_marked(me_conn):
     files = attach.save(1, [("고지서.jpg", JPEG)])
-    turn_id = me_repo.create_chat_turn(me_conn, "이거 내 정보에 넣어줘", files)
+    turn_id = chat_repo.create_chat_turn(me_conn, "이거 내 정보에 넣어줘", files)
     fp = FakeProvider({"chat": answer(values=[
         {"field": "houses_owned", "value_json": "0", "quote": "무주택 세대주 확인서"}])})
     assert chat.process_next(fp)
     call = fp.calls[0]
     assert call["images"] == [attach.path_of(files[0])]
     assert "[첨부 1] 사진 고지서.jpg" in call["prompt"]
-    turn = me_repo.get_chat_turn(me_conn, turn_id)
+    turn = chat_repo.get_chat_turn(me_conn, turn_id)
     assert turn["attachments"][0]["name"] == "고지서.jpg"
     [v] = turn["reply"]["values"]
     assert v["field"] == "houses_owned" and v["from_photo"] is True
@@ -169,7 +169,7 @@ def test_photos_go_to_the_model_and_what_it_read_there_is_marked(me_conn):
 
 def test_without_a_photo_a_quote_must_still_be_found(me_conn):
     files = attach.save(1, [("bill.pdf", tiny_pdf(BILL))])
-    turn_id = me_repo.create_chat_turn(me_conn, "", files)
+    turn_id = chat_repo.create_chat_turn(me_conn, "", files)
     fp = FakeProvider({"chat": answer(values=[
         {"field": "houses_owned", "value_json": "0", "quote": "무주택 세대주 확인서"},  # nowhere: dropped
         {"field": "region_sido", "value_json": json.dumps("서울특별시"), "quote": "pay by 2026-12-31"}])})
@@ -177,16 +177,16 @@ def test_without_a_photo_a_quote_must_still_be_found(me_conn):
     call = fp.calls[0]
     assert call["images"] == [] and "45,000 won" in call["prompt"]
     assert "(글 없이 파일만 보냄)" in call["prompt"]
-    [v] = me_repo.get_chat_turn(me_conn, turn_id)["reply"]["values"]
+    [v] = chat_repo.get_chat_turn(me_conn, turn_id)["reply"]["values"]
     assert v["field"] == "region_sido" and "from_photo" not in v  # found in the document
 
 
 def test_earlier_files_show_in_the_history_by_name(me_conn):
     files = attach.save(1, [("일정표.jpg", JPEG)])
-    me_repo.create_chat_turn(me_conn, "이거 봐줘", files)
+    chat_repo.create_chat_turn(me_conn, "이거 봐줘", files)
     fp = FakeProvider({"chat": answer()})
     assert chat.process_next(fp)
-    me_repo.create_chat_turn(me_conn, "아까 그거 고마워")
+    chat_repo.create_chat_turn(me_conn, "아까 그거 고마워")
     assert chat.process_next(fp)
     assert "사용자: 이거 봐줘 (사진 일정표.jpg 첨부)" in fp.calls[1]["prompt"]
     assert fp.calls[1]["images"] == []  # earlier photos are not sent again

@@ -7,7 +7,8 @@ import logging
 from datetime import date, datetime, timezone
 
 from life.core import config
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutputError,
                                LLMProvider, LLMQuotaError, load_schema, render_prompt)
@@ -78,12 +79,12 @@ def is_valid(match: dict | None, profile: dict, as_of: date) -> bool:
 
 def pending_count(policy_conn, me_conn, *, as_of: date | None = None) -> int:
     as_of = as_of or config.today_local()
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     if not profile:
         return 0
     count = 0
     for item in policy_repo.list_items(policy_conn):
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         if not is_valid(match, profile, as_of):
             count += 1
     return count
@@ -120,7 +121,7 @@ def _fmt(value) -> str:
 
 def _answered_questions_text(me_conn) -> str:
     lines = []
-    for q in me_repo.list_questions(me_conn, status="answered"):
+    for q in benefit_repo.list_questions(me_conn, status="answered"):
         if q["field_key"] is None:
             answer = q["answer"]
             if not isinstance(answer, str):
@@ -150,25 +151,25 @@ def match_all(policy_conn, me_conn, provider: LLMProvider, *, budget: Budget,
     as_of = as_of or config.today_local()
     stats = {"kept": 0, "prefiltered": 0, "triaged": 0, "triaged_out": 0, "judged": 0, "questions": 0,
              "pending": 0, "stopped": None, "skipped": None}
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     if not profile:
         stats["skipped"] = "empty_profile"
         return stats
     stats["catalog"] = catalog.refresh(policy_conn, me_conn, as_of=as_of)
-    phash = me_repo.profile_hash(me_conn)
+    phash = profile_repo.profile_hash(me_conn)
     house = catalog.Household(profile, as_of)
 
     unjudged: list[dict] = []
     rejudge: list[dict] = []
     for item in policy_repo.list_items(policy_conn):
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         if not force and is_valid(match, profile, as_of):
             stats["kept"] += 1
             continue
         pre = _prefilter(item, profile, as_of, house)
         if pre is not None:
             why, deps = pre
-            me_repo.save_match(me_conn, item_id=item["id"], item_version=item["current_version"],
+            benefit_repo.save_match(me_conn, item_id=item["id"], item_version=item["current_version"],
                                profile_hash=phash, verdict="비해당", stage="prefilter", why=why,
                                deps=deps, importance=3)
             stats["prefiltered"] += 1
@@ -217,7 +218,7 @@ def _packs(policy_conn, queue: list[dict], cfg):
 def _judge_queue(policy_conn, me_conn, provider, queue, profile, phash, as_of, budget, stats) -> None:
     cfg = config.settings()
     schema = load_schema("judge")
-    point_md = me_repo.get_point(me_conn, phash) or "없음"
+    point_md = benefit_repo.get_point(me_conn, phash) or "없음"
     common = {
         "today": as_of.isoformat(),
         "profile_json": profile_json_text(profile),
@@ -274,7 +275,7 @@ def _save_result(me_conn, item: dict, res: dict, full: str, profile: dict, phash
     if facts:
         keys.update(catalog.dep_keys(facts))
     deps = snapshot_deps(sorted(keys), profile, as_of=as_of)
-    me_repo.save_match(
+    benefit_repo.save_match(
         me_conn, item_id=item["id"], item_version=item["current_version"], profile_hash=phash,
         verdict=res["verdict"], stage="llm", why=res["why"], deps=deps, headline=res["headline"],
         todo=todo, missing=res["missing"], importance=res["importance"], unverified=unverified)
@@ -288,11 +289,11 @@ def open_questions(policy_conn, me_conn, *, as_of: date | None = None) -> int:
     important items first, and the next ones when these have been answered. Thirty questions
     on the first morning would be the fatigue this app is meant to take away."""
     as_of = as_of or config.today_local()
-    profile = me_repo.get_profile(me_conn)
+    profile = profile_repo.get_profile(me_conn)
     waiting = []
     undecided: set[int] = set()  # items waiting to be judged (again): their questions stay
     for item in policy_repo.list_items(policy_conn):
-        match = me_repo.get_match(me_conn, item["id"], item["current_version"])
+        match = benefit_repo.get_match(me_conn, item["id"], item["current_version"])
         if not is_valid(match, profile, as_of):
             undecided.add(item["id"])
         elif match["verdict"] in _ASKING_VERDICTS:
@@ -302,7 +303,7 @@ def open_questions(policy_conn, me_conn, *, as_of: date | None = None) -> int:
     # A question no standing verdict asks any more is taken back: the item was judged again
     # without it, or has ended.
     still_open = 0
-    for q in me_repo.list_questions(me_conn, status="open"):
+    for q in benefit_repo.list_questions(me_conn, status="open"):
         asked = wanted.get(q["item_id"], [])
         if q["field_key"]:
             needed = any(m.get("field") == q["field_key"] for m in asked)
@@ -311,7 +312,7 @@ def open_questions(policy_conn, me_conn, *, as_of: date | None = None) -> int:
         if q["item_id"] is None or q["item_id"] in undecided or needed:
             still_open += 1
         else:
-            me_repo.delete_question(me_conn, q["id"])
+            benefit_repo.delete_question(me_conn, q["id"])
 
     room = config.settings().max_open_questions - still_open
     opened = 0
@@ -321,7 +322,7 @@ def open_questions(policy_conn, me_conn, *, as_of: date | None = None) -> int:
                 return opened
             field = fields.FIELD_BY_KEY.get(m.get("field") or "")
             field_key = field.key if field is not None and not field.derived else None
-            qid = me_repo.open_question(me_conn, text=m["question"], field_key=field_key,
+            qid = benefit_repo.open_question(me_conn, text=m["question"], field_key=field_key,
                                         why=item["title"], item_id=item["id"])
             if qid is not None:
                 opened += 1

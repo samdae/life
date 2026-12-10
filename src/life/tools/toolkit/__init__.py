@@ -111,20 +111,20 @@ class Http:
 class _DbRecords:
     def __init__(self, member_id: int, app_id: int):
         from life.core.db import conn as db_conn
-        from life.core.db import me_repo
+        from life.tools.appkit import repo as app_repo
 
         self.conn = db_conn.connect_member(member_id)
-        self.app = me_repo.get_app(self.conn, app_id)
+        self.app = app_repo.get_app(self.conn, app_id)
         if self.app is None:
             raise ToolkitError("앱을 찾지 못했어요.")
 
     def list(self, coll: str) -> list[dict]:
         from life.tools.appkit import spec as app_spec
         from life.tools.appkit import store
-        from life.core.db import me_repo
+        from life.tools.appkit import repo as app_repo
 
         key = app_spec.collection(self.app["spec"], coll)["key"]
-        return [store.record_view(r) for r in me_repo.list_records(self.conn, self.app["id"], key)]
+        return [store.record_view(r) for r in app_repo.list_records(self.conn, self.app["id"], key)]
 
     def add(self, coll: str, values: dict) -> dict:
         from life.tools.appkit import store
@@ -133,17 +133,17 @@ class _DbRecords:
 
     def update(self, record: dict, values: dict) -> dict:
         from life.tools.appkit import store
-        from life.core.db import me_repo
+        from life.tools.appkit import repo as app_repo
 
-        return store.update(self.conn, self.app, me_repo.get_record(self.conn, record["id"]), values, merge=True)
+        return store.update(self.conn, self.app, app_repo.get_record(self.conn, record["id"]), values, merge=True)
 
     def remove(self, record_id: int) -> None:
-        from life.core.db import me_repo
+        from life.tools.appkit import repo as app_repo
 
-        rec = me_repo.get_record(self.conn, record_id)
+        rec = app_repo.get_record(self.conn, record_id)
         if rec is None or rec["app_id"] != self.app["id"]:
             raise ToolkitError("기록을 찾지 못했어요.")
-        me_repo.delete_record(self.conn, record_id)
+        app_repo.delete_record(self.conn, record_id)
 
     def set_single(self, coll: str, values: dict) -> dict:
         from life.tools.appkit import store

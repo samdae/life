@@ -19,7 +19,7 @@ from life.tools.appkit import code as app_code
 from life.tools.appkit import runner
 from life.tools.appkit import spec as app_spec
 from life.core.db import conn as db_conn
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
 
 log = logging.getLogger("life.apps")
 
@@ -68,7 +68,7 @@ def run_job(app: dict, job_key: str, member_id: int, *, manual: bool = False) ->
     """Run one job or action now, record it in job_runs and tell the owner when the job stops."""
     family = db_conn.connect_family()
     try:
-        run_id = me_repo.start_job_run(family, app["id"], job_key, member_id, manual=manual)
+        run_id = app_repo.start_job_run(family, app["id"], job_key, member_id, manual=manual)
     finally:
         family.close()
     result = runner.run(app, job_key, member_id=member_id)
@@ -77,9 +77,9 @@ def run_job(app: dict, job_key: str, member_id: int, *, manual: bool = False) ->
         tail = (tail + "\n" + result["traceback"]).strip()
     family = db_conn.connect_family()
     try:
-        me_repo.finish_job_run(family, run_id, ok=bool(result.get("ok")), error=result.get("error"),
+        app_repo.finish_job_run(family, run_id, ok=bool(result.get("ok")), error=result.get("error"),
                                log_tail=tail[-6000:], result=result.get("result"))
-        runs = me_repo.list_job_runs(family, app["id"], job_key, limit=FAILS_TO_STOP)
+        runs = app_repo.list_job_runs(family, app["id"], job_key, limit=FAILS_TO_STOP)
     finally:
         family.close()
     if not result.get("ok") and not manual and stopped(runs):
@@ -108,7 +108,7 @@ def jobs_view(app: dict) -> list[dict]:
     try:
         out = []
         for job in app["spec"].get("jobs") or []:
-            runs = me_repo.list_job_runs(family, app["id"], job["key"], limit=FAILS_TO_STOP)
+            runs = app_repo.list_job_runs(family, app["id"], job["key"], limit=FAILS_TO_STOP)
             last = runs[0] if runs else None
             out.append({"key": job["key"], "label": job["label"], "every": job["every"],
                         "every_label": app_spec.EVERY_LABELS[job["every"]], "when": job["when"],
@@ -125,11 +125,11 @@ def due_jobs(now: datetime) -> list[tuple[dict, dict]]:
     family = db_conn.connect_family()
     try:
         out = []
-        for app in me_repo.list_apps(family, status="active"):
+        for app in app_repo.list_apps(family, status="active"):
             if not app["spec"].get("jobs") or app_code.read_code(app["id"]) is None:
                 continue
             for job in app["spec"]["jobs"]:
-                runs = me_repo.list_job_runs(family, app["id"], job["key"], limit=FAILS_TO_STOP)
+                runs = app_repo.list_job_runs(family, app["id"], job["key"], limit=FAILS_TO_STOP)
                 if due(app, job, runs, now):
                     out.append((app, job))
         return out

@@ -10,7 +10,12 @@ from pathlib import Path
 from life.core import config
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import kv
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
+from life.core import push
 
 
 def _v5_database() -> None:
@@ -69,14 +74,14 @@ def test_version_5_becomes_the_family_and_the_owners_file(life_home):
         assert me.execute("PRAGMA user_version").fetchone()[0] == 2
         own = {r["key"] for r in me.execute("SELECT key FROM main.profile")}
         assert own == {"birth_year", "employment_types"}
-        assert me_repo.get_profile(me) == {"birth_year": 1990, "employment_types": ["정규직 근로자"],
+        assert profile_repo.get_profile(me) == {"birth_year": 1990, "employment_types": ["정규직 근로자"],
                                            "household_size": 2, "region_sido": "서울특별시"}
-        assert me_repo.kv_get(me, "theme") == "dark" and me_repo.kv_get(me, "home_screen") == "briefing"
-        assert me_repo.kv_get(me, "password") is None
-        assert me_repo.get_item_states(me)[7]["state"] == "done"
-        assert len(me_repo.list_questions(me)) == 1
-        assert [a["name"] for a in me_repo.list_apps(me)] == ["결혼 준비"]
-        assert len(me_repo.list_chat_turns(me)) == 1 and len(me_repo.list_subscriptions(me)) == 1
+        assert kv.get(me, "theme") == "dark" and kv.get(me, "home_screen") == "briefing"
+        assert kv.get(me, "password") is None
+        assert benefit_repo.get_item_states(me)[7]["state"] == "done"
+        assert len(benefit_repo.list_questions(me)) == 1
+        assert [a["name"] for a in app_repo.list_apps(me)] == ["결혼 준비"]
+        assert len(chat_repo.list_chat_turns(me)) == 1 and len(push.list_subscriptions(me)) == 1
     finally:
         me.close()
 
@@ -85,12 +90,12 @@ def test_migration_runs_once(life_home):
     _v5_database()
     db_conn.connect_family().close()
     me = db_conn.connect_me()
-    me_repo.set_profile_values(me, {"birth_year": 1991})
+    profile_repo.set_profile_values(me, {"birth_year": 1991})
     me.close()
     db_conn.connect_family().close()  # nothing is moved again
     me = db_conn.connect_me()
     try:
-        assert me_repo.get_profile(me)["birth_year"] == 1991
+        assert profile_repo.get_profile(me)["birth_year"] == 1991
     finally:
         me.close()
 
@@ -98,7 +103,7 @@ def test_migration_runs_once(life_home):
 def test_household_keys_go_to_the_family_and_personal_ones_stay(life_home):
     me = db_conn.connect_me()
     try:
-        me_repo.set_profile_values(me, {"region_sido": "경기도", "birth_year": 1990})
+        profile_repo.set_profile_values(me, {"region_sido": "경기도", "birth_year": 1990})
         assert me.execute("SELECT COUNT(*) FROM main.profile WHERE key='region_sido'").fetchone()[0] == 0
         row = me.execute("SELECT updated_by FROM household WHERE key='region_sido'").fetchone()
         assert row["updated_by"] == 1

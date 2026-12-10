@@ -12,7 +12,8 @@ import pytest
 from life.tools.appkit.screen import FRAME_CSP
 from life.tools.appkit.spec import validate_spec
 from life.core.db import conn as db_conn
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
 
 from .conftest import XLIFE
 
@@ -39,13 +40,13 @@ def wedding() -> dict:
 
 @pytest.fixture
 def app_id(me_conn):
-    return me_repo.create_app(me_conn, wedding(), SCREEN)
+    return app_repo.create_app(me_conn, wedding(), SCREEN)
 
 
 def finish(me_conn, message, reply):
-    turn_id = me_repo.create_chat_turn(me_conn, message)
-    me_repo.claim_next_chat_turn(me_conn)
-    me_repo.finish_chat_turn(me_conn, turn_id, reply=reply)
+    turn_id = chat_repo.create_chat_turn(me_conn, message)
+    chat_repo.claim_next_chat_turn(me_conn)
+    chat_repo.finish_chat_turn(me_conn, turn_id, reply=reply)
     return turn_id
 
 
@@ -97,7 +98,7 @@ def test_the_frame_takes_the_theme_chosen_in_settings(client, app_id):
 
 
 def test_an_app_without_a_screen_shows_the_basic_screen_and_offers_one(client, me_conn):
-    plain = me_repo.create_app(me_conn, wedding())
+    plain = app_repo.create_app(me_conn, wedding())
     page = client.get(f"/apps/{plain}").text
     assert "data-app-frame" not in page and "앱 화면 만들기" in page
     assert "%EA%B2%B0%ED%98%BC%20%EC%A4%80%EB%B9%84%20%EC%95%B1%20%ED%99%94%EB%A9%B4%20%EB%A7%8C%EB%93%A4%EC%96%B4%EC%A4%98" in page
@@ -149,11 +150,11 @@ def test_a_single_collection_keeps_one_record(client, me_conn, app_id):
     # an add to a single collection also lands in its one record
     client.post(f"/api/apps/{app_id}/records", json={"collection": "info", "values": {"wedding_day": "2027-06-12"}},
                 headers=XLIFE)
-    rows = me_repo.list_records(me_conn, app_id, "info")
+    rows = app_repo.list_records(me_conn, app_id, "info")
     assert len(rows) == 1 and rows[0]["values"] == {"place": "강남", "wedding_day": "2027-06-12"}
     assert client.post(f"/api/apps/{app_id}/single/tasks", json={"values": {"title": "x"}},
                        headers=XLIFE).status_code == 400
-    me_repo.set_app_status(me_conn, app_id, "archived")
+    app_repo.set_app_status(me_conn, app_id, "archived")
     assert client.post(base, json={"values": {"place": "x"}}, headers=XLIFE).status_code == 404
     assert client.get(base).status_code == 200  # reading an archived app is fine
 
@@ -184,10 +185,10 @@ def test_a_proposed_app_is_previewed_live_and_made(client, me_conn):
     bad = client.post(f"/api/chat/{turn_id}/check", json={"collection": "tasks", "values": {"status": "완료"}},
                       headers=XLIFE)
     assert bad.status_code == 400
-    assert me_repo.list_apps(me_conn) == []
+    assert app_repo.list_apps(me_conn) == []
     r = client.post(f"/api/chat/{turn_id}/apply", json={"build": True, "seed": True}, headers=XLIFE)
     assert r.json()["seeded"] == 1
-    app = me_repo.get_app(me_conn, r.json()["app_id"])
+    app = app_repo.get_app(me_conn, r.json()["app_id"])
     assert app["screen_html"] == SCREEN
     assert "미리 채운 기록 1건" in client.get("/chat").text
     assert client.post(f"/api/chat/{turn_id}/apply", json={"build": True, "seed": "yes"},
@@ -224,9 +225,9 @@ def test_questions_come_as_choices_on_the_latest_turn_only(client, me_conn):
 
 
 def test_a_running_turn_shows_what_it_is_doing(client, me_conn):
-    turn_id = me_repo.create_chat_turn(me_conn, "결혼 준비 앱 만들어 줘")
-    me_repo.claim_next_chat_turn(me_conn)
-    me_repo.set_chat_progress(me_conn, turn_id, "앱 화면을 짜는 중이에요.")
+    turn_id = chat_repo.create_chat_turn(me_conn, "결혼 준비 앱 만들어 줘")
+    chat_repo.claim_next_chat_turn(me_conn)
+    chat_repo.set_chat_progress(me_conn, turn_id, "앱 화면을 짜는 중이에요.")
     assert "앱 화면을 짜는 중이에요." in client.get("/chat").text
     assert client.get(f"/api/chat/{turn_id}").json()["progress"] == "앱 화면을 짜는 중이에요."
 
@@ -261,8 +262,8 @@ def test_a_version_3_app_keeps_its_records_as_its_main_collection(life_home):
     c = db_conn.connect_me()
     try:
         assert c.execute("PRAGMA family.user_version").fetchone()[0] == 11
-        app = me_repo.get_app(c, 1)
+        app = app_repo.get_app(c, 1)
         assert app["screen_html"] is None and app["spec"]["collections"][0]["key"] == "main"
-        assert me_repo.list_records(c, 1, "main")[0]["values"] == {"event_date": "2026-12-13"}
+        assert app_repo.list_records(c, 1, "main")[0]["values"] == {"event_date": "2026-12-13"}
     finally:
         c.close()

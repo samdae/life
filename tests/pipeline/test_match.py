@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import Budget, LLMError, LLMOutputError, LLMQuotaError
 from life.apps.benefits.pipeline import match as match_mod
@@ -31,7 +32,7 @@ def judge_all(**over):
 
 @pytest.fixture
 def profile(me_conn):
-    me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
 
 
 def two_items(put_item, extracted):
@@ -50,11 +51,11 @@ def test_empty_profile_skipped(policy_conn, me_conn, put_item, extracted):
 
 def test_prefilter_fails_hard_verified(policy_conn, me_conn, put_item, extracted):
     item = put_item()
-    me_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
     fp = FakeProvider()
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["prefiltered"] == 1 and fp.calls == [] and r["pending"] == 0
-    m = me_repo.get_match(me_conn, item["id"], 1)
+    m = benefit_repo.get_match(me_conn, item["id"], 1)
     assert m["verdict"] == "비해당" and m["stage"] == "prefilter" and m["importance"] == 3
     assert "총급여 8천만원 이하" in m["why"] and "90000000" in m["why"]
     assert m["deps"] == {"total_salary": 90_000_000}
@@ -64,7 +65,7 @@ def test_unverified_condition_does_not_prefilter(policy_conn, me_conn, put_item,
     e = extracted()
     e["conditions"][0]["quote"] = "원문에 없는 구절입니다"
     put_item(e)
-    me_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
     fp = FakeProvider({"judge": judge_all()})
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["prefiltered"] == 0 and r["judged"] == 1
@@ -78,7 +79,7 @@ def test_amendments_skip_prefilter(policy_conn, me_conn, put_item, extracted, mk
     upsert_extracted(policy_conn, FakeProvider({"resolve": {"decisions": [
         {"new_index": 0, "relation": "update", "match_key": item["key"], "change_summary": "x"}]}}),
         [extracted(status="예고")], document=d, section=s, section_text=t, domain="tax", budget=B(3))
-    me_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
+    profile_repo.set_profile_values(me_conn, {"total_salary": 90_000_000})
     fp = FakeProvider({"judge": judge_all(verdict="불확실")})
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["prefiltered"] == 0 and r["judged"] == 1
@@ -96,12 +97,12 @@ def test_llm_judge_saves_everything(policy_conn, me_conn, put_item, extracted, p
     b = Budget(5)
     r = match_all(policy_conn, me_conn, fp, budget=b)
     assert (r["judged"], r["questions"], r["pending"], r["stopped"]) == (1, 3, 0, None) and b.used == 1
-    m = me_repo.get_match(me_conn, item["id"], 1)
+    m = benefit_repo.get_match(me_conn, item["id"], 1)
     assert m["stage"] == "llm" and m["unverified"] is True
     assert m["todo"] == [{"text": "서류 제출", "due": "2026-12-31", "documents": ["계약서"], "unverified": True}]
     assert set(m["deps"]) == {"housing_type", "total_salary", "monthly_rent", "is_homeless"}
     assert m["deps"]["housing_type"] is None
-    qs = {q["text"]: q for q in me_repo.list_questions(me_conn)}
+    qs = {q["text"]: q for q in benefit_repo.list_questions(me_conn)}
     assert qs["월세는 얼마인가요?"]["field_key"] == "monthly_rent"
     assert qs["무주택인가요?"]["field_key"] is None
     assert qs["계약서가 있나요?"]["item_id"] == item["id"] and qs["계약서가 있나요?"]["why"] == item["title"]
@@ -115,13 +116,13 @@ def test_llm_judge_saves_everything(policy_conn, me_conn, put_item, extracted, p
 
 def test_verified_quotes_and_answered_questions(policy_conn, me_conn, put_item, extracted, profile):
     item = put_item()
-    qid = me_repo.open_question(me_conn, text="계약서가 있나요?", item_id=item["id"])
-    me_repo.answer_question(me_conn, qid, "네")
+    qid = benefit_repo.open_question(me_conn, text="계약서가 있나요?", item_id=item["id"])
+    benefit_repo.answer_question(me_conn, qid, "네")
     item = put_item(extracted(title="아동수당 지급 제도"), url="https://x/b")
     fp = FakeProvider({"judge": judge_all()})
     match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert "- 질문: 계약서가 있나요? / 답: 네" in fp.calls[0]["prompt"]
-    assert me_repo.get_match(me_conn, item["id"], 1)["unverified"] is False
+    assert benefit_repo.get_match(me_conn, item["id"], 1)["unverified"] is False
 
 
 def test_kept_then_rejudge_on_dep_change(policy_conn, me_conn, put_item, extracted, profile):
@@ -130,10 +131,10 @@ def test_kept_then_rejudge_on_dep_change(policy_conn, me_conn, put_item, extract
     match_all(policy_conn, me_conn, fp, budget=Budget(5))
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["kept"] == 1 and len(fp.calls) == 1
-    me_repo.set_profile_values(me_conn, {"focus_note": "무관한 메모"})
+    profile_repo.set_profile_values(me_conn, {"focus_note": "무관한 메모"})
     assert match_all(policy_conn, me_conn, fp, budget=Budget(5))["kept"] == 1
     assert pending_count(policy_conn, me_conn) == 0
-    me_repo.set_profile_values(me_conn, {"housing_type": "월세"})
+    profile_repo.set_profile_values(me_conn, {"housing_type": "월세"})
     assert pending_count(policy_conn, me_conn) == 1
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["judged"] == 1 and len(fp.calls) == 2
@@ -164,7 +165,7 @@ def test_verdict_is_written_again_once_one_of_its_dates_has_passed(policy_conn, 
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5), as_of=date(2026, 12, 11))
     assert r["judged"] == 1 and len(fp.calls) == 2 and r["pending"] == 0
     assert "오늘 날짜: 2026-12-11" in fp.calls[1]["prompt"]
-    assert [t["due"] for t in me_repo.get_match(me_conn, item["id"], 1)["todo"]] == ["2027-01-11"]
+    assert [t["due"] for t in benefit_repo.get_match(me_conn, item["id"], 1)["todo"]] == ["2027-01-11"]
 
 
 def test_date_already_past_when_judged_does_not_ask_again(policy_conn, me_conn, put_item, extracted,
@@ -206,14 +207,14 @@ def test_questions_open_a_few_at_a_time(policy_conn, me_conn, put_item, extracte
     fp = FakeProvider({"judge": judge})
     assert match_all(policy_conn, me_conn, fp, budget=Budget(5))["questions"] == 3
     # the more important item is asked about first; one question of the other is held back
-    assert {q["text"] for q in me_repo.list_questions(me_conn)} == \
+    assert {q["text"] for q in benefit_repo.list_questions(me_conn)} == \
         {"라 질문 1?", "월세는 얼마인가요?", "가 질문 1?"}
     assert match_all(policy_conn, me_conn, fp, budget=Budget(5))["questions"] == 0
-    rent = [q for q in me_repo.list_questions(me_conn) if q["field_key"] == "monthly_rent"][0]
-    me_repo.dismiss_question(me_conn, rent["id"])
+    rent = [q for q in benefit_repo.list_questions(me_conn) if q["field_key"] == "monthly_rent"][0]
+    benefit_repo.dismiss_question(me_conn, rent["id"])
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["kept"] == 2 and r["questions"] == 1 and len(fp.calls) == 1
-    assert "가 질문 2?" in {q["text"] for q in me_repo.list_questions(me_conn)}
+    assert "가 질문 2?" in {q["text"] for q in benefit_repo.list_questions(me_conn)}
 
 
 def test_question_no_verdict_asks_any_more_is_taken_back(policy_conn, me_conn, put_item, extracted,
@@ -223,15 +224,15 @@ def test_question_no_verdict_asks_any_more_is_taken_back(policy_conn, me_conn, p
         judge_all(verdict="정보부족", todo=[], missing=[{"field": None, "question": "계약서가 있나요?"}]),
         judge_all(verdict="비해당", todo=[])]})
     match_all(policy_conn, me_conn, fp, budget=Budget(5))
-    own = me_repo.open_question(me_conn, text="항목과 상관없는 질문?")
-    assert len(me_repo.list_questions(me_conn)) == 2
+    own = benefit_repo.open_question(me_conn, text="항목과 상관없는 질문?")
+    assert len(benefit_repo.list_questions(me_conn)) == 2
     # while the item waits to be judged again, its question stays
-    me_repo.set_profile_values(me_conn, {"housing_type": "월세"})
+    profile_repo.set_profile_values(me_conn, {"housing_type": "월세"})
     r = match_all(policy_conn, me_conn, fp, budget=Budget(0))
-    assert r["stopped"] == "budget" and len(me_repo.list_questions(me_conn)) == 2
+    assert r["stopped"] == "budget" and len(benefit_repo.list_questions(me_conn)) == 2
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["judged"] == 1 and r["questions"] == 0
-    assert [q["id"] for q in me_repo.list_questions(me_conn)] == [own]
+    assert [q["id"] for q in benefit_repo.list_questions(me_conn)] == [own]
 
 
 def test_batches_and_queue_order(policy_conn, me_conn, put_item, extracted, profile, monkeypatch):
@@ -240,9 +241,9 @@ def test_batches_and_queue_order(policy_conn, me_conn, put_item, extracted, prof
     b = put_item(extracted(title="라마바 지원", summary="2"), url="https://x/b")
     c = put_item(extracted(title="사아자 혜택", summary="3"), url="https://x/c")
     # b already has a match that becomes invalid: it must come after the never-judged items
-    me_repo.save_match(me_conn, item_id=b["id"], item_version=1, profile_hash="x", verdict="해당",
+    benefit_repo.save_match(me_conn, item_id=b["id"], item_version=1, profile_hash="x", verdict="해당",
                        stage="llm", why="w", deps={"housing_type": "자가"})
-    me_repo.set_profile_values(me_conn, {"housing_type": "월세"})
+    profile_repo.set_profile_values(me_conn, {"housing_type": "월세"})
     fp = FakeProvider({"judge": judge_all()})
     bud = Budget(5)
     r = match_all(policy_conn, me_conn, fp, budget=bud)
@@ -256,7 +257,7 @@ def test_unknown_keys_ignored_and_omitted_stay_pending(policy_conn, me_conn, put
     fp = FakeProvider({"judge": {"results": [result("tax.nope"), result(a["key"])]}})
     r = match_all(policy_conn, me_conn, fp, budget=Budget(5))
     assert r["judged"] == 1 and r["pending"] == 1
-    assert me_repo.get_match(me_conn, b["id"], 1) is None
+    assert benefit_repo.get_match(me_conn, b["id"], 1) is None
     assert pending_count(policy_conn, me_conn) == 1
 
 

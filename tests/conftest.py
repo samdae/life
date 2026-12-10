@@ -108,11 +108,11 @@ def _sample_value(field):
 def fill_enough(me_conn, **values):
     """Fill the member's own profile past the 30% from which benefits are searched (DESIGN 4
     "가족"), keeping the given values."""
-    from life.core.db import me_repo
+    from life.core.profile import repo as profile_repo
     from life.core.profile import fields
 
     chosen = dict(values)
-    profile = {**me_repo.get_profile(me_conn), **chosen}
+    profile = {**profile_repo.get_profile(me_conn), **chosen}
     for f in fields.PERSONAL_FIELDS:
         if fields.completeness(profile)["enough"]:
             break
@@ -124,8 +124,8 @@ def fill_enough(me_conn, **values):
             continue
         if value is not None:
             chosen[f.key] = profile[f.key] = value
-    me_repo.set_profile_values(me_conn, chosen)
-    assert fields.completeness(me_repo.get_profile(me_conn))["enough"]
+    profile_repo.set_profile_values(me_conn, chosen)
+    assert fields.completeness(profile_repo.get_profile(me_conn))["enough"]
     return chosen
 
 

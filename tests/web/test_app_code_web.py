@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from life.tools.appkit import code as app_code
-from life.core.db import me_repo
+from life.tools.appkit import repo as app_repo
+from life.assistant.chat import repo as chat_repo
 from life.assistant.chat import chat
 
 from ..test_apps_code import CODE, watch_spec
@@ -10,7 +11,7 @@ from .conftest import XLIFE
 
 
 def test_jobs_accounts_and_calls(client, me_conn):
-    app_id = me_repo.create_app(me_conn, watch_spec(), None)
+    app_id = app_repo.create_app(me_conn, watch_spec(), None)
     page = client.get(f"/apps/{app_id}").text
     assert "data-app-code" in page and "자동 작업 · 계정" in page
     r = client.get(f"/api/apps/{app_id}/jobs", headers=XLIFE).json()
@@ -38,8 +39,8 @@ def test_jobs_accounts_and_calls(client, me_conn):
 
 def test_building_from_a_plan_starts_one_turn(client, me_conn):
     spec = watch_spec(jobs=[], actions=[], accounts=[])
-    turn_id = me_repo.create_chat_turn(me_conn, "캠핑 앱")
-    me_repo.finish_chat_turn(me_conn, turn_id, reply={
+    turn_id = chat_repo.create_chat_turn(me_conn, "캠핑 앱")
+    chat_repo.finish_chat_turn(me_conn, turn_id, reply={
         **chat._empty_reply("이렇게 만들게요."), "build_plan": {"request": "캠핑", "spec": spec, "summary": ["찾은 자리"],
                                               "features": ["빈자리 확인"], "seed": [], "brief": "", "code_brief": "",
                                               "shared": False}})
@@ -47,7 +48,7 @@ def test_building_from_a_plan_starts_one_turn(client, me_conn):
     assert "기획서" in page and "data-plan-build" in page and "빈자리 확인" in page
     r = client.post(f"/api/chat/{turn_id}/plan/build", headers=XLIFE)
     assert r.status_code == 200
-    made = me_repo.get_chat_turn(me_conn, r.json()["turn_id"])
+    made = chat_repo.get_chat_turn(me_conn, r.json()["turn_id"])
     assert made["plan_turn"] == turn_id
     assert client.post(f"/api/chat/{turn_id}/plan/build", headers=XLIFE).status_code == 400  # once
     assert "이 기획서로 만들기 시작했어요" in client.get("/chat").text

@@ -2,7 +2,7 @@ import argparse
 
 import pytest
 
-from life.core.db import me_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.core.llm.fake import FakeProvider
 from life.apps.benefits.pipeline import cli
 
@@ -53,7 +53,7 @@ def test_run_daily_invalid_and_subset(life_home, capsys, monkeypatch):
 def test_run_daily_waits_for_the_run_before_it(life_home, me_conn, capsys, monkeypatch):
     """The dawn judging run (--wait) starts once the collecting run before it has ended."""
     assert parse("run-daily", "--steps", "brief").wait == 0
-    running = me_repo.start_run(me_conn, "daily")  # this process: alive, so it counts as going
+    running = runs_repo.start_run(me_conn, "daily")  # this process: alive, so it counts as going
     code, out = run(capsys, "run-daily", "--steps", "brief")
     assert code == 1 and "이미 실행 중" in out
     code, out = run(capsys, "run-daily", "--steps", "brief", "--wait", "0.0001")
@@ -63,7 +63,7 @@ def test_run_daily_waits_for_the_run_before_it(life_home, me_conn, capsys, monke
 
     def collect_ends(seconds):
         waited.append(seconds)
-        me_repo.finish_run(me_conn, running, status="ok")
+        runs_repo.finish_run(me_conn, running, status="ok")
 
     monkeypatch.setattr(cli, "_sleep", collect_ends)
     code, out = run(capsys, "run-daily", "--steps", "brief", "--wait", "120")

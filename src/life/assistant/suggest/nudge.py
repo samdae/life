@@ -34,7 +34,10 @@ from life.core import config
 from life.tools.appkit import project
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import me_repo
+from life.core.db import kv, util as db_util
+from life.tools.appkit import repo as app_repo
+from life.apps.benefits.repo import member as benefit_repo
+from life.core.profile import repo as profile_repo
 from life.core.llm.provider import LLMProvider, get_provider, load_schema, render_prompt
 from life.core.evidence import quote_in_text
 
@@ -88,13 +91,13 @@ INTRO_TEXT = ("{name}님, 가끔 제가 먼저 찾아와서 도움이 될 만한
 
 
 def level_of(conn) -> str:
-    level = me_repo.kv_get(conn, KV_LEVEL)
+    level = kv.get(conn, KV_LEVEL)
     return level if level in LEVELS else DEFAULT_LEVEL
 
 
 def kinds_of(conn) -> list[str]:
     try:
-        kinds = json.loads(me_repo.kv_get(conn, KV_KINDS) or "null")
+        kinds = json.loads(kv.get(conn, KV_KINDS) or "null")
     except ValueError:
         kinds = None
     if not isinstance(kinds, list):
@@ -106,17 +109,17 @@ def set_prefs(conn, *, level: str | None = None, kinds: list[str] | None = None)
     if level is not None:
         if level not in LEVELS:
             raise ValueError("level")
-        me_repo.kv_set(conn, KV_LEVEL, level)
-        me_repo.kv_set(conn, KV_LESS, "0")  # a level the member chose starts again from there
+        kv.set(conn, KV_LEVEL, level)
+        kv.set(conn, KV_LESS, "0")  # a level the member chose starts again from there
     if kinds is not None:
         if not isinstance(kinds, list) or any(k not in KINDS for k in kinds):
             raise ValueError("kinds")
-        me_repo.kv_set(conn, KV_KINDS, json.dumps([k for k in KINDS if k in kinds]))
+        kv.set(conn, KV_KINDS, json.dumps([k for k in KINDS if k in kinds]))
 
 
 def _less(conn) -> int:
     try:
-        return max(0, int(me_repo.kv_get(conn, KV_LESS) or 0))
+        return max(0, int(kv.get(conn, KV_LESS) or 0))
     except ValueError:
         return 0
 
@@ -194,13 +197,13 @@ def react(conn, item_id: int, reaction: str) -> dict | None:
                  "WHERE id=?", (now, now, row["nudge_id"]))
     conn.commit()
     if reaction in ("acted", "liked") and _less(conn) > 0:
-        me_repo.kv_set(conn, KV_LESS, str(_less(conn) - 1))
+        kv.set(conn, KV_LESS, str(_less(conn) - 1))
     return dict(row) | {"reaction": reaction}
 
 
 def less_often(conn, nudge_id: int | None = None) -> dict:
     """덜 자주: one step fewer messages. Returns the week's cap after it."""
-    me_repo.kv_set(conn, KV_LESS, str(min(MAX_BACKOFF, _less(conn) + 1)))
+    kv.set(conn, KV_LESS, str(min(MAX_BACKOFF, _less(conn) + 1)))
     if nudge_id is not None:
         now = config.now_iso()
         conn.execute("UPDATE nudges SET answered_at=COALESCE(answered_at, ?) WHERE id=?", (now, nudge_id))
@@ -260,7 +263,7 @@ def threshold(conn, today: date) -> float:
 
 def send_slot(conn) -> tuple[int, int]:
     """(hour, minute): the hour the member chats most in the last 30 days, else 08:30."""
-    member = me_repo.member_of(conn)
+    member = db_util.member_of(conn)
     rows = conn.execute("SELECT created_at FROM chat_turns WHERE member_id=? ORDER BY id DESC LIMIT 200",
                         (member,)).fetchall() if member is not None else []
     hours = []
@@ -279,7 +282,7 @@ def send_slot(conn) -> tuple[int, int]:
 def due(conn, now: datetime) -> str | None:
     """Why today's message may go now: 'intro', 'bundle'; None when not (or not now)."""
     today = now.date()
-    if level_of(conn) == "off" or me_repo.kv_get(conn, KV_DAY) == today.isoformat():
+    if level_of(conn) == "off" or kv.get(conn, KV_DAY) == today.isoformat():
         return None
     if not FIRST_HOUR <= now.hour < QUIET_FROM_HOUR:
         return None
@@ -338,7 +341,7 @@ def _days_since(iso: str | None, today: date) -> int | None:
 def _shared_apps(conn, today: date, member: int | None) -> list[dict]:
     out = []
     names = {m["id"]: m["name"] for m in family_repo.list_members(conn)}
-    for app in me_repo.list_apps(conn, status="active"):
+    for app in app_repo.list_apps(conn, status="active"):
         if not app.get("shared") or app.get("owner_id") == member:
             continue
         age = _days_since(app.get("created_at"), today)
@@ -354,10 +357,10 @@ def _shared_apps(conn, today: date, member: int | None) -> list[dict]:
 
 
 def _benefits(conn, today: date) -> list[dict]:
-    briefing = me_repo.get_briefing(conn, kind="daily")
+    briefing = benefit_repo.get_briefing(conn, kind="daily")
     if briefing is None:
         return []
-    states = me_repo.get_item_states(conn)
+    states = benefit_repo.get_item_states(conn)
     out = []
     for section in (briefing.get("body") or {}).get("sections") or []:
         if section.get("id") not in ("urgent", "ongoing", "changed"):
@@ -392,10 +395,10 @@ def _benefits(conn, today: date) -> list[dict]:
 
 def _app_care(conn, today: date, member: int | None) -> list[dict]:
     out = []
-    for app in me_repo.list_apps(conn, status="active"):
+    for app in app_repo.list_apps(conn, status="active"):
         if app.get("owner_id") != member:
             continue
-        records = me_repo.list_records(conn, app["id"])
+        records = app_repo.list_records(conn, app["id"])
         if not records:
             continue
         done = project.progress(app, records)
@@ -453,7 +456,7 @@ def _interest_news(conn, today: date) -> list[dict]:
 
 
 def candidates(conn, today: date, kinds: list[str]) -> list[dict]:
-    member = me_repo.member_of(conn)
+    member = db_util.member_of(conn)
     found: list[dict] = []
     if "shared_app" in kinds:
         found += _shared_apps(conn, today, member)
@@ -480,7 +483,7 @@ def candidates(conn, today: date, kinds: list[str]) -> list[dict]:
 
 
 def _said(conn, today: date) -> list[str]:
-    member = me_repo.member_of(conn)
+    member = db_util.member_of(conn)
     rows = conn.execute("SELECT message, created_at FROM chat_turns WHERE member_id=? AND message<>'' "
                         "ORDER BY id DESC LIMIT ?", (member, SAID_MAX)).fetchall() if member is not None else []
     out = []
@@ -526,7 +529,7 @@ def _feedback_text(conn, today: date) -> str:
 
 
 def _apps_text(conn) -> str:
-    rows = me_repo.list_apps(conn, status=None)
+    rows = app_repo.list_apps(conn, status=None)
     return "\n".join(f"- {a['name']} ({'쓰는 중' if a['status'] == 'active' else '끝남'})" for a in rows) or "없음"
 
 
@@ -544,7 +547,7 @@ def _model_pick(conn, provider: LLMProvider, today: date, name: str, kinds: list
     muted = sorted(_muted(conn, today) | _recent_topics(conn, today))
     prompt = render_prompt(
         "nudge", member=name, today=today.isoformat(), kinds=", ".join(KIND_LABELS[k] for k in kinds),
-        profile_lines=_profile_lines(me_repo.get_profile(conn)), apps=_apps_text(conn),
+        profile_lines=_profile_lines(profile_repo.get_profile(conn)), apps=_apps_text(conn),
         said="\n".join(f"- {s}" for s in said_rows) or "없음",
         interests="\n".join(f"- {i['topic']} ({i['strength']:.1f}): \"{i['quote']}\"" for i in interests(conn)) or "없음",
         feedback=_feedback_text(conn, today), muted=", ".join(muted) or "없음",
@@ -590,7 +593,7 @@ def _model_pick(conn, provider: LLMProvider, today: date, name: str, kinds: list
 
 
 def _name(conn) -> str:
-    member = me_repo.member_of(conn)
+    member = db_util.member_of(conn)
     m = family_repo.get_member(conn, member) if member is not None else None
     return (m or {}).get("name") or "회원"
 
@@ -618,7 +621,7 @@ def run(conn, now: datetime, provider: LLMProvider | None = None, *, force: bool
         why = "intro" if conn.execute("SELECT 1 FROM nudges LIMIT 1").fetchone() is None else "bundle"
     if why is None:
         return {"skipped": "not_due"}
-    me_repo.kv_set(conn, KV_DAY, today.isoformat())
+    kv.set(conn, KV_DAY, today.isoformat())
     name = _name(conn)
     if why == "intro":
         intro = INTRO_TEXT.format(name=name)
@@ -633,7 +636,7 @@ def run(conn, now: datetime, provider: LLMProvider | None = None, *, force: bool
     try:
         picked, intro = _model_pick(conn, provider or get_provider(), today, name, kinds, found)
     except Exception as exc:  # noqa: BLE001 - the code's own candidates and words still go
-        log.warning("nudge: model call failed for member %s: %s", me_repo.member_of(conn), exc)
+        log.warning("nudge: model call failed for member %s: %s", db_util.member_of(conn), exc)
         picked = [{**c, "why": ""} for c in found]
     bar = threshold(conn, today)
     picked = sorted((p for p in picked if p["score"] >= bar), key=lambda p: -p["score"])[:MAX_ITEMS]

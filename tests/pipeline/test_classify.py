@@ -6,7 +6,8 @@ from datetime import date
 
 import pytest
 
-from life.core.db import me_repo
+from life.core.profile import repo as profile_repo
+from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import Budget, LLMQuotaError
 from life.apps.benefits.pipeline import classify
@@ -80,12 +81,12 @@ def test_chips_and_until():
 
 @pytest.fixture
 def shown(policy_conn, me_conn, put_item, extracted):
-    me_repo.set_profile_values(me_conn, {"birth_year": 1990, "focus_note": "육아"})
+    profile_repo.set_profile_values(me_conn, {"birth_year": 1990, "focus_note": "육아"})
     items = []
     for n, title in enumerate(("임산부 주차", "산불진화대 모집", "월세 공제", "안 맞는 것")):
         item = put_item(extracted(title=title, summary=title), url=f"https://x/{n}")
         verdict = "비해당" if title == "안 맞는 것" else "해당"
-        me_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h",
+        benefit_repo.save_match(me_conn, item_id=item["id"], item_version=1, profile_hash="h",
                            verdict=verdict, stage="llm", why="이유", deps={}, headline=title)
         items.append(item)
     return items
@@ -105,9 +106,9 @@ def test_classify_tags_shown_verdicts_and_ignores_bad_rows(policy_conn, me_conn,
     assert call["tier"] == "fast"
     assert "육아" in call["prompt"]  # the interests are given
     assert "안 맞는 것" not in call["prompt"]  # only shown verdicts are sent
-    saved = me_repo.get_match(me_conn, parking["id"], 1)["tags"]
+    saved = benefit_repo.get_match(me_conn, parking["id"], 1)["tags"]
     assert saved["pattern"] == "repeat" and saved["until"] == "2027-09-30" and saved["money"] is True
-    assert me_repo.get_match(me_conn, rent["id"], 1)["tags"] is None  # left out: tried again later
+    assert benefit_repo.get_match(me_conn, rent["id"], 1)["tags"] is None  # left out: tried again later
     # a second pass sends only what still has no tags
     fp2 = FakeProvider({"classify": {"results": [result(rent["key"], money=True)]}})
     assert classify.classify_shown(policy_conn, me_conn, fp2, budget=Budget(5), as_of=D1) == 1
@@ -118,10 +119,10 @@ def test_a_new_verdict_clears_the_tags(policy_conn, me_conn, shown):
     parking = shown[0]
     fp = FakeProvider({"classify": {"results": [result(parking["key"])]}})
     classify.classify_shown(policy_conn, me_conn, fp, budget=Budget(5), as_of=D1)
-    assert me_repo.get_match(me_conn, parking["id"], 1)["tags"] is not None
-    me_repo.save_match(me_conn, item_id=parking["id"], item_version=1, profile_hash="h",
+    assert benefit_repo.get_match(me_conn, parking["id"], 1)["tags"] is not None
+    benefit_repo.save_match(me_conn, item_id=parking["id"], item_version=1, profile_hash="h",
                        verdict="해당", stage="llm", why="다시", deps={})
-    assert me_repo.get_match(me_conn, parking["id"], 1)["tags"] is None
+    assert benefit_repo.get_match(me_conn, parking["id"], 1)["tags"] is None
 
 
 def test_quota_stops_the_pass(policy_conn, me_conn, shown):
@@ -143,11 +144,11 @@ def test_match_all_runs_the_pass_after_judging(policy_conn, me_conn, shown, clas
 
 def test_briefing_puts_grade_3_in_reference_and_pushes_grade_1_only(policy_conn, me_conn, shown):
     parking, job, rent, _ = shown
-    me_repo.set_profile_values(me_conn, {"employment_types": ["프리랜서(3.3% 원천징수)"]})
+    profile_repo.set_profile_values(me_conn, {"employment_types": ["프리랜서(3.3% 원천징수)"]})
     for item, t in ((parking, tags(basis="mine", money=True, pattern="repeat", how="표지를 붙여요")),
                     (job, tags(basis="mine", money=True, kind="job")),
                     (rent, tags(money=True))):
-        me_repo.set_match_tags(me_conn, me_repo.get_match(me_conn, item["id"], 1)["id"], t)
+        benefit_repo.set_match_tags(me_conn, benefit_repo.get_match(me_conn, item["id"], 1)["id"], t)
     r = build_briefing(policy_conn, me_conn, day=D1)
     by_section = {s["id"]: [e["title"] for e in s["entries"]] for s in r["body"]["sections"]}
     assert by_section["new"] == ["임산부 주차", "월세 공제"]  # grade 1 first

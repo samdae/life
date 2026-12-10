@@ -7,7 +7,9 @@ import time
 
 from life.core import config
 from life.core.db import conn as db_conn
-from life.core.db import me_repo
+from life.apps.benefits.repo import runs as runs_repo
+from life.core.profile import repo as profile_repo
+from life.assistant.chat import repo as chat_repo
 from life.core.llm.provider import Budget, LLMError, get_provider
 from life.assistant.chat import ask
 from life.apps.benefits.pipeline import brief, daily, extract, lifecycle, match, point
@@ -33,7 +35,7 @@ def _wait_until_free(minutes: float) -> bool:
     while True:
         family = db_conn.connect_family()
         try:
-            busy = me_repo.has_running_run(family, "daily")
+            busy = runs_repo.has_running_run(family, "daily")
         finally:
             family.close()
         if not busy:
@@ -73,7 +75,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     if not args.all_news and not args.doc:
         me = db_conn.connect_me()
         try:
-            profile = me_repo.get_profile(me) or None
+            profile = profile_repo.get_profile(me) or None
         finally:
             me.close()
     try:
@@ -149,7 +151,7 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         while True:
             me = db_conn.connect_me()
             try:
-                row = me_repo.get_ask(me, ask_id)
+                row = chat_repo.get_ask(me, ask_id)
             finally:
                 me.close()
             if row["status"] in ("done", "error"):
