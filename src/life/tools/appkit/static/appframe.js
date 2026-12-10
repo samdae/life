@@ -1,44 +1,68 @@
-/* The page around an app frame: answers the frame's window.life calls (life/apps/frame_bridge.js).
+/* The page around an app frame: answers the frame's window.life calls (life/tools/appkit/frame_bridge.js).
    On an app page the answers come from life's database through the API; in a chat preview they
    come from memory (seeded with the proposed starter records, values checked by the server) so
-   nothing is stored. Only messages from that frame's own window are answered. */
+   nothing is stored. Only messages from an attached frame's own window are answered.
+
+   LifeFrame.mount(root)    attach every app frame ([data-app-frame]) and chat preview
+                            ([data-preview-frame]) under root that is not attached yet. A page part
+                            calls it from its mount; calling it again is harmless.
+   LifeFrame.attach(frame, backend, onError)    answer one frame from a backend (replaces an earlier one)
+   LifeFrame.serverBackend(appId), LifeFrame.memoryBackend(turnId, seed, collections)
+
+   Nothing here looks for frames when the script loads, so it can come with a page that is swapped in
+   later. What a frame is answered from is kept with the frame element and goes when the frame does. */
 (function () {
   "use strict";
 
+  if (window.LifeFrame) return; /* loaded once: the one listener below answers every frame */
+
   var Life = window.Life;
   var OPS = ["list", "add", "update", "remove", "get", "set", "call", "jobs", "run_job"];
+  var bridges = new WeakMap(); /* frame element -> {backend, onError} */
 
   function attach(frame, backend, onError) {
-    window.addEventListener("message", async function (event) {
-      if (!frame.contentWindow || event.source !== frame.contentWindow) return;
-      var m = event.data;
-      if (!m || m.life !== 1) return;
-      var args = m.args || {};
-      if (m.op === "hello") { /* the frame holds its calls until this answer (frame_bridge.js) */
-        frame.contentWindow.postMessage({ life: 1, op: "hello" }, "*");
-        return;
-      }
-      if (m.op === "error") {
-        if (onError) onError(String(args.message || ""));
-        return;
-      }
-      if (m.op === "toast") {
-        Life.toast(String(args.text || "").slice(0, 200));
-        return;
-      }
-      var reply = { life: 1, id: m.id };
-      try {
-        if (OPS.indexOf(m.op) < 0) throw new Error("알 수 없는 요청이에요.");
-        reply.data = await backend[m.op](args);
-        reply.ok = true;
-      } catch (err) {
-        reply.ok = false;
-        reply.error = (err && err.message) || "요청을 처리하지 못했어요.";
-        Life.toast(reply.error);
-      }
-      frame.contentWindow.postMessage(reply, "*");
-    });
+    bridges.set(frame, { backend: backend, onError: onError });
   }
+
+  function frameOf(source) {
+    var frames = document.querySelectorAll("iframe");
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].contentWindow === source && bridges.has(frames[i])) return frames[i];
+    }
+    return null;
+  }
+
+  window.addEventListener("message", async function (event) {
+    var m = event.data;
+    if (!m || m.life !== 1 || !event.source) return;
+    var frame = frameOf(event.source);
+    if (!frame) return;
+    var bridge = bridges.get(frame);
+    var args = m.args || {};
+    if (m.op === "hello") { /* the frame holds its calls until this answer (frame_bridge.js) */
+      frame.contentWindow.postMessage({ life: 1, op: "hello" }, "*");
+      return;
+    }
+    if (m.op === "error") {
+      if (bridge.onError) bridge.onError(String(args.message || ""));
+      return;
+    }
+    if (m.op === "toast") {
+      Life.toast(String(args.text || "").slice(0, 200));
+      return;
+    }
+    var reply = { life: 1, id: m.id };
+    try {
+      if (OPS.indexOf(m.op) < 0) throw new Error("알 수 없는 요청이에요.");
+      reply.data = await bridge.backend[m.op](args);
+      reply.ok = true;
+    } catch (err) {
+      reply.ok = false;
+      reply.error = (err && err.message) || "요청을 처리하지 못했어요.";
+      Life.toast(reply.error);
+    }
+    if (frame.contentWindow) frame.contentWindow.postMessage(reply, "*"); /* the frame may have left meanwhile */
+  });
 
   function serverBackend(appId) {
     var base = "/api/apps/" + encodeURIComponent(appId);
@@ -166,13 +190,10 @@
     };
   }
 
-  window.LifeFrame = { attach: attach, serverBackend: serverBackend, memoryBackend: memoryBackend };
-
-  /* ---- an app page ---- */
-  var appFrame = document.querySelector("[data-app-frame]");
-  if (appFrame) {
-    var banner = document.querySelector("[data-frame-error]");
-    attach(appFrame, serverBackend(appFrame.dataset.appId), function (message) {
+  /* ---- an app page: the frame is answered from the server; an error of the screen shows in the banner ---- */
+  function mountAppFrame(root, frame) {
+    attach(frame, serverBackend(frame.dataset.appId), function (message) {
+      var banner = root.querySelector("[data-frame-error]");
       if (!banner) return;
       banner.querySelector("[data-frame-error-text]").textContent = message || "알 수 없는 오류";
       var fix = banner.querySelector("[data-fix-link]");
@@ -184,15 +205,31 @@
     });
   }
 
-  /* ---- chat previews of a proposed app ---- */
-  document.querySelectorAll("[data-preview-frame]").forEach(function (frame) {
+  /* ---- a chat preview of a proposed app: answered from memory, starting from its seed ---- */
+  function mountPreview(root, frame) {
     var seed = [];
-    var holder = document.getElementById(frame.dataset.seedId);
+    var holder = frame.dataset.seedId ? root.querySelector("#" + CSS.escape(frame.dataset.seedId)) : null;
     try { seed = JSON.parse(holder ? holder.textContent : "[]"); } catch (e) { seed = []; }
-    var box = frame.parentElement.querySelector("[data-preview-error]");
     var collections = (frame.dataset.collections || "").split(",").filter(Boolean);
     attach(frame, memoryBackend(frame.dataset.turnId, seed, collections), function (message) {
+      var box = frame.parentElement ? frame.parentElement.querySelector("[data-preview-error]") : null;
       Life.showError(box, "미리보기에서 오류가 났어요: " + message);
     });
-  });
+  }
+
+  function mount(root) {
+    root = root || document;
+    root.querySelectorAll("[data-app-frame]").forEach(function (frame) {
+      if (!bridges.has(frame)) mountAppFrame(root, frame);
+    });
+    root.querySelectorAll("[data-preview-frame]").forEach(function (frame) {
+      if (!bridges.has(frame)) mountPreview(root, frame);
+    });
+  }
+
+  window.LifeFrame = { attach: attach, serverBackend: serverBackend, memoryBackend: memoryBackend, mount: mount };
+
+  /* The chat's previews: until the chat's own page part calls LifeFrame.mount(root), this part does. A
+     frame is attached once, so both may. */
+  Life.page("chat", { mount: mount });
 })();
