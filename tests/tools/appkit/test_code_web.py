@@ -6,7 +6,7 @@ from life.tools.appkit import repo as app_repo
 from life.assistant.chat import repo as chat_repo
 from life.assistant.chat import chat
 
-from ..test_apps_code import CODE, watch_spec
+from tests.tools.appkit.test_code import CODE, watch_spec
 from tests.support.web import XLIFE
 
 

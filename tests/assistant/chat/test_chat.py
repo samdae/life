@@ -623,7 +623,7 @@ def test_discarding_a_build_drops_it_and_keeps_the_rest(me_conn):
 def test_an_app_with_jobs_gets_its_code_written_test_run_and_fixed(me_conn):
     from life.tools.appkit import code as app_code
 
-    from ..test_apps_code import CODE, watch_spec
+    from tests.tools.appkit.test_code import CODE, watch_spec
 
     spec = watch_spec(accounts=[])
     raw = {**spec, "collections": [{"fed_by": "", **c} for c in spec["collections"]], "accounts": []}
@@ -652,7 +652,7 @@ def test_an_app_with_jobs_gets_its_code_written_test_run_and_fixed(me_conn):
 
 
 def test_code_that_never_passes_still_makes_the_app_with_a_warning(me_conn):
-    from ..test_apps_code import watch_spec
+    from tests.tools.appkit.test_code import watch_spec
 
     spec = watch_spec(accounts=[], actions=[])
     raw = {**spec, "collections": [{"fed_by": "", **c} for c in spec["collections"]], "accounts": [], "actions": []}
