@@ -1,8 +1,9 @@
 /* The chat page, its conversation: send a message (with files) and wait for the reply (and an
    ask's answer). The cards under a reply are chat-cards.js, the assistant's own messages
    chat-nudges.js: each is a part of the page "chat".
-   Everything one showing holds is inside show(root): its listeners sit on root, and what show
-   returns takes them off and stops the polling. */
+   Everything one showing holds is inside show(root): its listeners sit on root and elements are
+   looked up when they are needed, so the page can be redrawn in place under it (update); leaving
+   takes the listeners off and stops the polling. */
 (function () {
   "use strict";
 
@@ -10,12 +11,16 @@
   var MAX_FILES = 4;
   var PHOTO_SIDE = 1600; /* longest side of a photo sent to the model */
   var POLL_MS = 2000;
+  var REDRAW_MS = 10000; /* how long a redraw that was asked for is waited for before asking again */
+  var END = "#chat-end";
 
   /* What the page's parts share. It holds nothing. */
   var LifeChat = (window.LifeChat = {
-    /* Show the chat again from its end (what was just sent or answered), not at ?say= or #turn-N. */
+    /* Show the chat again from its end (what was just sent or answered), not at ?say= or #turn-N:
+       the address says so, and the conversation scrolls there once the page is drawn (update, or
+       mount when the page is drawn anew). Call it when nothing is busy any more. */
     refreshAtEnd: function () {
-      history.replaceState(history.state, "", location.pathname + "#chat-end");
+      history.replaceState(history.state, "", location.pathname + END);
       Life.refresh();
     },
     /* Put words in the input; `now` sends them as they are. */
@@ -95,11 +100,12 @@
     if (elapsed) elapsed.textContent = stage.elapsed_text || "";
   }
 
-  /* One showing of the page. Returns what ends it. */
+  /* One showing of the page: {leave, update}. */
   function show(root) {
     var picked = []; /* files to send with the message */
     var timer = null;
     var gone = false; /* the page has left: an answer still on its way changes nothing */
+    var askedAt = 0; /* when this showing asked for the page to be drawn again; 0 once it was */
     var offs = [];
 
     function find(selector) { return root.querySelector(selector); }
@@ -108,16 +114,13 @@
       offs.push(function () { root.removeEventListener(type, handler); });
     }
     function refreshAtEnd() {
-      if (!gone) LifeChat.refreshAtEnd();
+      if (gone) return;
+      askedAt = Date.now();
+      LifeChat.refreshAtEnd();
     }
-
-    /* a push about one turn (an app build) opens the chat at that turn */
-    var aimed = /^#turn-\d+$/.test(location.hash) ? find(location.hash) : null;
-    var end = find("#chat-end");
-    if (aimed) {
-      aimed.scrollIntoView({ block: "start" });
-    } else if (end && find(".bubble-me")) {
-      end.scrollIntoView({ block: "end" });
+    function toEnd() {
+      var end = find(END);
+      if (end && find(".bubble-me")) end.scrollIntoView({ block: "end" });
     }
 
     /* ---- files to send with the message ---- */
@@ -179,7 +182,7 @@
       asked.then(function (when) {
         if (!when || gone) return;
         var now = when === "now";
-        Life.busy(button, async function () {
+        Life.busy(button, async function () { /* an icon button: the spinner alone says it is sending */
           try {
             if (picked.length) {
               var body = new FormData();
@@ -193,14 +196,18 @@
             } else {
               await Life.api("POST", "/api/chat", { message: text, now: now });
             }
+            return true;
           } catch (e) {
             Life.showError(errorBox, e.message);
-            return;
+            return false;
           }
-          input.value = "";
+        }).then(function (sent) {
+          if (!sent) return;
+          input.value = ""; /* the box and the picked files stay on the page when it is redrawn in place */
           picked = [];
+          drawPicked();
           refreshAtEnd();
-        }); /* an icon button: the spinner alone says it is sending */
+        });
       });
     }
 
@@ -230,8 +237,7 @@
         } catch (e) {
           /* finished meanwhile: the refresh shows the answer */
         }
-        refreshAtEnd();
-      }, "멈추는 중…");
+      }, "멈추는 중…").then(refreshAtEnd);
     }
 
     var CLICKS = [
@@ -253,14 +259,18 @@
       }
     });
 
-    /* the bar of a build under way: where it is now, not grown from 0 */
-    root.querySelectorAll(".build-bar[data-percent]").forEach(function (bar) {
-      var fill = bar.firstElementChild; /* CSP: no inline style in the page, so the width is set here */
-      fill.style.transition = "none";
-      fill.style.width = bar.dataset.percent + "%";
-      void fill.offsetWidth;
-      fill.style.transition = "";
-    });
+    /* The bar of a build under way starts where it is now, not grown from 0. (CSP: no inline style
+       in the page, so the width is set here; a bar that has its width is left to the polling.) */
+    function drawBars() {
+      root.querySelectorAll(".build-bar[data-percent]").forEach(function (bar) {
+        var fill = bar.firstElementChild;
+        if (!fill || fill.style.width) return;
+        fill.style.transition = "none";
+        fill.style.width = bar.dataset.percent + "%";
+        void fill.offsetWidth;
+        fill.style.transition = "";
+      });
+    }
 
     /* ---- wait for a reply or for an ask's answer ---- */
     function waits() {
@@ -273,49 +283,81 @@
       });
       return list;
     }
-    if (waits().length) {
-      timer = setInterval(async function () {
-        var list = waits();
-        for (var i = 0; i < list.length; i++) {
-          try {
-            var row = await Life.api("GET", list[i].url);
-            if (gone) return;
-            if (row.status === "done" || row.status === "error") {
-              clearInterval(timer);
-              timer = null;
-              refreshAtEnd();
-              return;
-            }
-            var line = list[i].el.querySelector("[data-turn-progress]") || list[i].el;
-            if (row.progress && line.textContent !== row.progress) {
-              line.textContent = row.progress; /* an app build says what it is doing */
-            }
-            if (row.stage) drawStage(list[i].el, row.stage);
-          } catch (e) {
-            /* keep polling: a short network gap should not stop the page */
-          }
-        }
-      }, POLL_MS);
-    }
-
-    return function () {
-      gone = true;
+    function stopPolling() {
       if (timer) clearInterval(timer);
       timer = null;
-      offs.forEach(function (off) { off(); });
-      picked = [];
+    }
+    async function look() {
+      var list = waits();
+      if (!list.length) {
+        stopPolling(); /* update starts it again when something waits */
+        return;
+      }
+      if (Date.now() - askedAt < REDRAW_MS) return; /* the page is being drawn again */
+      for (var i = 0; i < list.length; i++) {
+        try {
+          var row = await Life.api("GET", list[i].url);
+          if (gone) return;
+          if (row.status === "done" || row.status === "error") {
+            /* the page drawn again has the answer in the waiting box's place; if it does not
+               come (the network), the look after REDRAW_MS asks once more */
+            refreshAtEnd();
+            return;
+          }
+          var line = list[i].el.querySelector("[data-turn-progress]") || list[i].el;
+          if (row.progress && line.textContent !== row.progress) {
+            line.textContent = row.progress; /* an app build says what it is doing */
+          }
+          if (row.stage) drawStage(list[i].el, row.stage);
+        } catch (e) {
+          /* keep polling: a short network gap should not stop the page */
+        }
+      }
+    }
+    function poll() {
+      if (!timer && !gone && waits().length) timer = setInterval(look, POLL_MS);
+    }
+
+    /* a push or a notice opens the chat at one turn (an app build) or at one of the assistant's
+       own messages; any other address shows the end */
+    var aimed = /^#(turn|nudge)-\d+$/.test(location.hash) ? find(location.hash) : null;
+    if (aimed) aimed.scrollIntoView({ block: "start" });
+    else toEnd();
+    drawBars();
+    poll();
+
+    return {
+      /* the page was redrawn in place (Life.refresh): unchanged elements are the same nodes, the
+         rest is new */
+      update: function () {
+        askedAt = 0;
+        drawPicked();
+        drawBars();
+        poll();
+        if (location.hash === END) toEnd();
+      },
+      leave: function () {
+        gone = true;
+        stopPolling();
+        offs.forEach(function (off) { off(); });
+        picked = [];
+      },
     };
   }
 
   /* previews of a proposed app: appframe.js (loaded before this script) attaches them itself */
-  var leave = null; /* ends the showing on screen; nothing else is kept from one showing to the next */
+  var shown = null; /* the showing on screen; nothing else is kept from one showing to the next */
   Life.page("chat", {
+    live: false, /* the page polls its own turns: it is not refreshed underneath */
     mount: function (root) {
-      leave = show(root);
+      shown = show(root);
+    },
+    update: function () {
+      if (shown) shown.update();
     },
     unmount: function () {
-      if (leave) leave();
-      leave = null;
+      if (shown) shown.leave();
+      shown = null;
     },
   });
 })();

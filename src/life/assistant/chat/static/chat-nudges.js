@@ -75,8 +75,12 @@
 
   var leave = null; /* ends the showing on screen; nothing else is kept from one showing to the next */
   Life.page("chat", {
+    live: false, /* as chat.js says: the page polls its own turns */
     mount: function (root) {
       leave = show(root);
+    },
+    update: function () {
+      /* nothing is held: the listener is on root, and a message is looked up when it is answered */
     },
     unmount: function () {
       if (leave) leave();

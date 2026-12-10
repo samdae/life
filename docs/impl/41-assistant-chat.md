@@ -415,25 +415,47 @@ answer, record, the finish, the app (with its preview frame, `data-build`) and e
 card. An applied turn says what was done. `r['values']`, not `r.values`, in templates: the dot finds
 the dict's own method.
 
-The page's script is in three parts, each `Life.page("chat", {mount, unmount})` (chapter 00,
-section 7). Each keeps everything of one showing inside `show(root)`: listeners sit on `root` (found
-by delegation, so nothing is looked up in the document), and what `show` returns takes them off and
-stops the timer; an answer that arrives after the page left changes nothing.
+Rows come and go as turns are answered and applied, so every element directly under `#chat` carries
+a `data-key` no other element of the page has (the shell keeps the rows that did not change when it
+redraws the page in place): `hello`, `nudge-<id>`, and for a turn `turn-<id>-files`, `-me`, `-error`,
+`-reply`, `-ask`, `-build-error`, `-finish-error`, `-discarded`, `-action-error-<n>`,
+`-action-link-<n>`, `-clarify`, `-applied`, `-action-done-<n>`, `plan-<id>` and `turn-<id>` itself
+(the waiting box, the stopped box or the proposal card, whichever the turn has); `chat-end` last.
+An element with an `id` has the same value as its key. The notice of open questions above the talk
+is `open-questions`.
+
+The page's script is in three parts, each `Life.page("chat", {mount, update, unmount, live: false})`
+(chapter 00, section 7). Each keeps everything of one showing inside `show(root)`: listeners sit on
+`root` (found by delegation) and an element is looked up when it is used, never kept, so the page can
+be redrawn in place under them; leaving takes the listeners off and stops the timer; an answer that
+arrives after the page left changes nothing. `live: false`: the page polls its own turns, so the
+shell does not refresh it underneath. `update` (the page was redrawn in place by `Life.refresh()`):
+`chat.js` draws the picked files again, gives a new build bar its width, starts the polling when
+something waits and shows the end when the address says `#chat-end`; the other two hold nothing and
+do nothing.
 
 | Script | Part |
 |---|---|
-| `static/chat.js` | The conversation: scrolls to `#turn-N` (a push) or the end; the composer (Ctrl/⌘+Enter sends; the paperclip, up to 4 files, each photo re-drawn at most 1600 px as JPEG before sending); 답 받고 보내기 / 지금 보내기 while an answer is on its way; `data-say` and `data-resend` buttons; 멈추기; polls `GET /api/chat/{id}` and `GET /api/ask/{id}` every 2 seconds while something waits and draws the progress line and bar. Defines `window.LifeChat = {refreshAtEnd(), say(root, text, now)}` for the other parts |
+| `static/chat.js` | The conversation: in `mount`, scrolls to the row the address names (`#turn-N` from a build's push, `#nudge-N` from the assistant's push and the notice on the home) or else to the end; the composer (Ctrl/⌘+Enter sends; the paperclip, up to 4 files, each photo re-drawn at most 1600 px as JPEG before sending); 답 받고 보내기 / 지금 보내기 while an answer is on its way; `data-say` and `data-resend` buttons; 멈추기; polls `GET /api/chat/{id}` and `GET /api/ask/{id}` every 2 seconds while something waits and draws the progress line and bar. Defines `window.LifeChat = {refreshAtEnd(), say(root, text, now)}` for the other parts |
 | `static/chat-cards.js` | The cards: 적용 (collects the ticks, the action cards with what was typed), the questions before an app is made (one message back), 만들기 on a 기획서, 만들기 취소 |
 | `static/chat-nudges.js` | The assistant's own messages: 해 줘 / 열기, 좋아요, 관심 없어요, 덜 자주, the three levels of its first message |
 
 After something changed they call `LifeChat.refreshAtEnd()`: the address becomes `/chat#chat-end`
 (`history.replaceState`, so neither `?say=` nor `#turn-N` comes back) and `Life.refresh()` shows the
-page again. After applying a build or a finish they go to the app with `Life.go(url)`.
-`appframe.js` (the app kit's, loaded before them) attaches the preview frames itself.
+page again; the conversation then scrolls to its end (in `update`, or in `mount` when the page was
+drawn anew). It is called once the button is no longer busy (`Life.busy(...).then(...)`), never
+inside the work handed to `Life.busy`; a sent message empties the box and the picked files itself,
+since they stay on a page redrawn in place. After applying a build or a finish they go to the app
+with `Life.go(url)`. The polling asks for the page when a turn or an ask is done, then waits for it
+(`REDRAW_MS`, 10 seconds) before it asks again, and stops when nothing waits.
+The preview frames of a proposed app (`[data-preview-frame]`) are the app kit's: `appframe.js`,
+loaded before the chat's scripts, attaches them; the chat's scripts do not touch them.
 
-`templates/ask.html` with `static/ask.js` (`Life.page("ask", ...)`): the question box, the past asks
-with their citations, a follow-up chip puts its words in the box, polling `GET /api/ask/{id}` every 2
-seconds while one is queued or running.
+`templates/ask.html` with `static/ask.js` (`Life.page("ask", {mount, update, unmount, live: false})`):
+the question box, the past asks with their citations (each `article#ask-<id>` with the same
+`data-key`; `mount` scrolls to the one the address names, 인용 보기 in the chat), a follow-up chip
+puts its words in the box, polling `GET /api/ask/{id}` every 2 seconds while one is queued or
+running, in the same way as the chat (`update` starts it for a question just asked).
 
 ## 12. Prompts
 
@@ -465,7 +487,7 @@ message, fp)`; the builder's fakes come from `tests/assistant/builder/helpers.py
 | `test_chat_build.py` | a build through a turn: rounds of questions, the 기획서, the screen, the code and its test runs, changing an app, progress, 만들기 취소 |
 | `test_chat_actions.py` | a pick becomes a card; a bad pick is dropped; applying runs the action once with `source="chat"`; a refused card does not undo the rest; `type_name`; a secret action is only a link; an admin-only action is not offered to a member; the strict schema for the server's own provider; the page and the API |
 | `test_chat_worker.py` | stopping, waiting for the earlier turn, the push of a finished build |
-| `test_chat_scripts.py` | the page scripts keep to the page rules, the pages load them |
+| `test_chat_scripts.py` | the page scripts keep to the page rules (registered for their page, `update` and `live: false`, listeners on `root` and taken off, no redraw inside a busy work), the pages load them, every row of the talk carries its key |
 | `test_chat_apps_web.py`, `test_chat_files_web.py` | the pages and the API |
 | `test_attach.py`, `test_lookup.py`, `test_ask.py` | sections 6, 7, 8 |
 

@@ -3,7 +3,7 @@
 {% block title %}life{% endblock %}
 {% block content %}
 {% macro nudge_bubble(n) %}
-<div class="bubble bubble-bot nudge" id="nudge-{{ n.id }}" data-nudge="{{ n.id }}">
+<div class="bubble bubble-bot nudge" id="nudge-{{ n.id }}" data-key="nudge-{{ n.id }}" data-nudge="{{ n.id }}">
   <p class="nudge-from"><span aria-hidden="true">✨</span> 비서가 먼저 찾아왔어요</p>
   <p class="prewrap">{{ n.intro }}</p>
   {% if n.kind == 'intro' %}
@@ -53,12 +53,14 @@
 </header>
 
 {% if open_questions %}
-<a class="notice notice-link" href="/questions">답을 기다리는 질문이 {{ open_questions }}건 있어요. 여기 채팅으로 답해도 돼요.</a>
+<a class="notice notice-link" href="/questions" data-key="open-questions">답을 기다리는 질문이 {{ open_questions }}건 있어요. 여기 채팅으로 답해도 돼요.</a>
 {% endif %}
 
+{# Every element directly under #chat carries a data-key no other element of the page has (an id, where there
+   is one, has the same value): the page is redrawn in place and the rows that did not change are kept. #}
 <div class="chat" id="chat">
   {% if not turns and not nudges_after %}
-  <div class="bubble bubble-bot">
+  <div class="bubble bubble-bot" data-key="hello">
     <p>안녕하세요. 편하게 말해 주세요.</p>
     {% if profile_empty %}<p>먼저 내 상황(나이, 사는 곳, 가족, 하는 일, 집)을 말해 주면 받을 수 있는 혜택을 찾는 데 써요.</p>{% endif %}
     <p>혜택이나 세금을 물어봐도 되고, 가계부 같은 작은 앱을 만들어 달라고 해도 돼요.</p>
@@ -73,7 +75,7 @@
   {% for t in turns %}
   {% for n in nudges_before.get(t.id, []) %}{{ nudge_bubble(n) }}{% endfor %}
   {% if t.attachments %}
-  <div class="bubble-files">
+  <div class="bubble-files" data-key="turn-{{ t.id }}-files">
     {% for a in t.attachments %}
     {% if a.gone %}
     <span class="file-chip is-gone" title="보관 기간이 지나 지웠어요">{{ '🖼️' if a.kind == 'image' else '📄' }} {{ a.name }}</span>
@@ -85,10 +87,10 @@
     {% endfor %}
   </div>
   {% endif %}
-  {% if t.message %}<div class="bubble bubble-me prewrap">{{ t.message }}</div>{% endif %}
+  {% if t.message %}<div class="bubble bubble-me prewrap" data-key="turn-{{ t.id }}-me">{{ t.message }}</div>{% endif %}
   {% if t.status in ('queued', 'running') %}
   {% set st = stages.get(t.id) %}
-  <div class="bubble bubble-bot waiting-box" id="turn-{{ t.id }}" data-turn-wait data-turn-id="{{ t.id }}">
+  <div class="bubble bubble-bot waiting-box" id="turn-{{ t.id }}" data-key="turn-{{ t.id }}" data-turn-wait data-turn-id="{{ t.id }}">
     <p class="waiting" role="status" data-turn-progress>{% if t.id in behind %}앞 답이 끝나면 이어서 답할게요.{% else %}{{ t.progress or '생각하는 중이에요.' }}{% endif %}</p>
     {# an app build: how far it is (the bar creeps; the elapsed time is real) #}
     <div class="build-progress" data-build-progress{% if not st %} hidden{% endif %}>
@@ -102,24 +104,24 @@
     <button type="button" class="btn btn-sm btn-quiet waiting-stop" data-turn-stop data-turn-id="{{ t.id }}">멈추기</button>
   </div>
   {% elif t.status == 'error' and t.stopped_at %}
-  <div class="bubble bubble-bot waiting-box is-stopped" id="turn-{{ t.id }}">
+  <div class="bubble bubble-bot waiting-box is-stopped" id="turn-{{ t.id }}" data-key="turn-{{ t.id }}">
     <p class="meta-text">멈췄어요.</p>
     {% if t.message and loop.last %}<button type="button" class="btn btn-sm" data-resend="{{ t.message }}">다시 보내기</button>{% endif %}
   </div>
   {% elif t.status == 'error' %}
-  <div class="bubble bubble-error" role="alert">{{ t.error or '답을 만들지 못했어요.' }}</div>
+  <div class="bubble bubble-error" role="alert" data-key="turn-{{ t.id }}-error">{{ t.error or '답을 만들지 못했어요.' }}</div>
   {% else %}
   {% set r = t.reply or {} %}
-  <div class="bubble bubble-bot"><p class="prewrap">{{ r.reply }}</p>
+  <div class="bubble bubble-bot" data-key="turn-{{ t.id }}-reply"><p class="prewrap">{{ r.reply }}</p>
     {% if r.lookup and r.lookup.scanned %}<p class="meta-text" data-lookup-note>앱 기록 {{ '{:,}'.format(r.lookup.scanned) }}건을 찾아봤어요{% if r.lookup.matched %} · 맞는 기록 {{ '{:,}'.format(r.lookup.matched) }}건{% if r.lookup.apps %} ({{ r.lookup.apps|join(', ') }}){% endif %}{% endif %}</p>{% endif %}
     {% if r.open %}<a class="btn" href="{{ r.open.url }}">{{ r.open.label }} 열기</a>{% endif %}</div>
 
   {% if r.ask_id %}
   {% set a = asks.get(r.ask_id) %}
   {% if a and a.status in ('queued', 'running') %}
-  <div class="bubble bubble-bot waiting" role="status" data-ask-wait data-ask-id="{{ a.id }}">원문을 찾아 답을 만드는 중이에요. 1~2분 걸릴 수 있어요.</div>
+  <div class="bubble bubble-bot waiting" role="status" data-key="turn-{{ t.id }}-ask" data-ask-wait data-ask-id="{{ a.id }}">원문을 찾아 답을 만드는 중이에요. 1~2분 걸릴 수 있어요.</div>
   {% elif a and a.status == 'done' and a.answer %}
-  <div class="bubble bubble-bot">
+  <div class="bubble bubble-bot" data-key="turn-{{ t.id }}-ask">
     {% if a.answer.uncertain %}<div class="meta">{{ badge('확실하지 않아요', 'warn') }}</div>{% endif %}
     <p class="prewrap">{{ a.answer.answer|emph }}</p>
     {% set ok = a.answer.citations|selectattr('verified')|list %}
@@ -128,20 +130,20 @@
     {% endif %}
   </div>
   {% elif a %}
-  <div class="bubble bubble-error" role="alert">{{ a.error or '답을 만들지 못했어요.' }}</div>
+  <div class="bubble bubble-error" role="alert" data-key="turn-{{ t.id }}-ask">{{ a.error or '답을 만들지 못했어요.' }}</div>
   {% endif %}
   {% endif %}
 
-  {% if r.build_error %}<div class="bubble bubble-error" role="alert">앱 설계도를 만들지 못했어요. {{ r.build_error }}</div>{% endif %}
-  {% if r.finish_error %}<div class="bubble bubble-error" role="alert">{{ r.finish_error }}</div>{% endif %}
-  {% if r.build_discarded %}{% set bd = r.build_discarded %}<p class="note">{{ bd.icon }} {{ bd.name }} {{ '고치기' if bd.app_id else '만들기' }}를 취소했어요.</p>{% endif %}
+  {% if r.build_error %}<div class="bubble bubble-error" role="alert" data-key="turn-{{ t.id }}-build-error">앱 설계도를 만들지 못했어요. {{ r.build_error }}</div>{% endif %}
+  {% if r.finish_error %}<div class="bubble bubble-error" role="alert" data-key="turn-{{ t.id }}-finish-error">{{ r.finish_error }}</div>{% endif %}
+  {% if r.build_discarded %}{% set bd = r.build_discarded %}<p class="note" data-key="turn-{{ t.id }}-discarded">{{ bd.icon }} {{ bd.name }} {{ '고치기' if bd.app_id else '만들기' }}를 취소했어요.</p>{% endif %}
   {# action cards (life.core.actions): the ones the chat can run are ticked in the form below; a
      screen-only one is a link, before and after the turn is applied #}
   {% set acts = r.actions or [] %}
   {% set runnable = acts|rejectattr('screen_only', 'defined')|list %}
-  {% for msg in r.action_errors or [] %}<div class="bubble bubble-error" role="alert">부탁한 일 중에 여기서 할 수 없는 것이 있어요. {{ msg }}</div>{% endfor %}
+  {% for msg in r.action_errors or [] %}<div class="bubble bubble-error" role="alert" data-key="turn-{{ t.id }}-action-error-{{ loop.index0 }}">부탁한 일 중에 여기서 할 수 없는 것이 있어요. {{ msg }}</div>{% endfor %}
   {% for ac in acts %}{% if ac.screen_only %}
-  <div class="card proposal" data-action-link="{{ ac.key }}">
+  <div class="card proposal" data-key="turn-{{ t.id }}-action-link-{{ loop.index0 }}" data-action-link="{{ ac.key }}">
     <p><strong>{{ ac.label }}</strong>{% if ac.text and ac.text != ac.label %}<br>{{ ac.text }}{% endif %}</p>
     <p class="meta-text">이 일은 채팅으로 대신 할 수 없어요. 화면에서 직접 해 주세요.</p>
     <div class="actions"><a class="btn" href="{{ ac.url }}">화면에서 하기</a></div>
@@ -150,7 +152,7 @@
 
   {% if r.build_questions and loop.last %}
   {% set bq = r.build_questions %}
-  <form class="card clarify" data-clarify data-request="{{ bq.request }}">
+  <form class="card clarify" data-key="turn-{{ t.id }}-clarify" data-clarify data-request="{{ bq.request }}">
     {% for q in bq.questions %}
     {% set qi = loop.index0 %}
     <fieldset class="clarify-q" data-q data-text="{{ q.text }}" data-kind="{{ q.kind }}">
@@ -179,7 +181,7 @@
 
   {% if r.build_plan %}
   {% set bp = r.build_plan %}
-  <div class="card plan-card accent-{{ bp.spec.color or 'green' }}" id="plan-{{ t.id }}">
+  <div class="card plan-card accent-{{ bp.spec.color or 'green' }}" id="plan-{{ t.id }}" data-key="plan-{{ t.id }}">
     <p class="eyebrow">기획서</p>
     <div class="build-head">
       <span class="build-icon" aria-hidden="true">{{ bp.spec.icon }}</span>
@@ -208,7 +210,7 @@
 
   {# r['values'], not r.values: the dot finds the dict's own values() method first #}
   {% if (r['values'] or r.answers or r.records or r.build or r.finish or runnable) and t.applied is none %}
-  <form class="card proposal{% if r.build %} build-card{% endif %}" id="turn-{{ t.id }}" data-apply data-turn-id="{{ t.id }}"{% if r.build %} data-build{% if r.build.spec.accounts and not r.build.app_id %} data-needs-accounts{% endif %}{% endif %}>
+  <form class="card proposal{% if r.build %} build-card{% endif %}" id="turn-{{ t.id }}" data-key="turn-{{ t.id }}" data-apply data-turn-id="{{ t.id }}"{% if r.build %} data-build{% if r.build.spec.accounts and not r.build.app_id %} data-needs-accounts{% endif %}{% endif %}>
     {% if r.finish %}
     {% set fi = r.finish %}
     <div class="build-head accent-{{ fi.color or 'green' }}">
@@ -325,7 +327,7 @@
   {% elif t.applied %}
   {% set ap = t.applied %}
   {% set acts_done = (ap.actions or [])|selectattr('ok')|list|length %}
-  <p class="note">적용했어요:
+  <p class="note" data-key="turn-{{ t.id }}-applied">적용했어요:
     {%- if ap.fields %} 프로필 {{ ap.fields|length }}개{% endif %}
     {%- if ap.questions %} 질문 답 {{ ap.questions|length }}개{% endif %}
     {%- if ap.records %} 기록 {{ ap.records|length }}건{% endif %}
@@ -339,13 +341,13 @@
   {# each action card says for itself whether it was done #}
   {% for ac in acts %}{% if not ac.screen_only %}
   {% set done = (ap.actions or [])|selectattr('index', 'equalto', loop.index0)|first %}
-  <p class="note" data-action-done="{{ ac.key }}">{{ ac.label }}: {% if not done %}고르지 않아서 하지 않았어요.{% elif done.ok %}했어요.{% else %}하지 못했어요. {{ done.error }}{% endif %}</p>
+  <p class="note" data-key="turn-{{ t.id }}-action-done-{{ loop.index0 }}" data-action-done="{{ ac.key }}">{{ ac.label }}: {% if not done %}고르지 않아서 하지 않았어요.{% elif done.ok %}했어요.{% else %}하지 못했어요. {{ done.error }}{% endif %}</p>
   {% endif %}{% endfor %}
   {% endif %}
   {% endif %}
   {% endfor %}
   {% for n in nudges_after %}{{ nudge_bubble(n) }}{% endfor %}
-  <span id="chat-end"></span>
+  <span id="chat-end" data-key="chat-end"></span>
 </div>
 
 <form class="composer" data-chat-form>

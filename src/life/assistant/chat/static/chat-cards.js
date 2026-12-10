@@ -1,7 +1,8 @@
 /* The chat page, the cards under a reply: the questions asked before an app is made, the 기획서
    (만들기), and the proposals of a turn with their ticks (적용; 만들기 취소 for a proposed app). A
    part of the page "chat" (chat.js is the conversation). Nothing is kept between showings: the
-   listeners sit on root and come off when the page leaves. */
+   listeners sit on root and come off when the page leaves; a card is looked up when it is used, so
+   the page can be redrawn in place under them. */
 (function () {
   "use strict";
 
@@ -65,20 +66,27 @@
     function go(url) {
       if (!gone) Life.go(url);
     }
+    /* One request behind a button. Resolves what the server answered, or null after showing why
+       not; what follows (drawing the page again, another page) is the caller's, once the button
+       is no longer busy. */
+    function post(button, busyLabel, errorBox, url, body) {
+      return Life.busy(button, async function () {
+        try {
+          return (await Life.api("POST", url, body)) || {};
+        } catch (e) {
+          if (errorBox) Life.showError(errorBox, e.message);
+          return null;
+        }
+      }, busyLabel);
+    }
 
     /* ---- 기획서 card: 만들기 starts a turn that makes the app ---- */
     function buildPlan(button) {
       var card = button.closest(".plan-card");
-      var errorBox = card && card.querySelector("[data-error]");
-      Life.busy(button, async function () {
-        try {
-          await Life.api("POST", turnUrl(button.dataset.turnId, "/plan/build"));
-        } catch (e) {
-          if (errorBox) Life.showError(errorBox, e.message);
-          return;
-        }
-        refreshAtEnd();
-      }, "시작하는 중…");
+      post(button, "시작하는 중…", card && card.querySelector("[data-error]"),
+        turnUrl(button.dataset.turnId, "/plan/build")).then(function (started) {
+        if (started) refreshAtEnd();
+      });
     }
 
     /* ---- 만들기 취소: drop the proposed app and its preview ---- */
@@ -90,15 +98,8 @@
             cancel: "그대로 두기", danger: true }))) return;
       var errorBox = card.querySelector("[data-error]");
       Life.showError(errorBox, "");
-      Life.busy(button, async function () {
-        try {
-          await Life.api("POST", turnUrl(card.dataset.turnId, "/discard"));
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
-        }
-        refreshAtEnd();
-      }, "취소하는 중…");
+      var dropped = await post(button, "취소하는 중…", errorBox, turnUrl(card.dataset.turnId, "/discard"));
+      if (dropped) refreshAtEnd();
     }
 
     /* ---- apply the ticked proposals of a turn ---- */
@@ -112,39 +113,27 @@
         chosen.unnamed.focus();
         return;
       }
-      var button = card.querySelector("button[type=submit]");
-      Life.busy(button, async function () {
-        try {
-          var result = await Life.api("POST", turnUrl(card.dataset.turnId, "/apply"), body);
-          if (result.app_id && body.build) {
-            go("/apps/" + encodeURIComponent(result.app_id) + (card.hasAttribute("data-needs-accounts") ? "#accounts" : ""));
-            return;
-          }
-          if (result.finished) {
-            go("/apps/" + encodeURIComponent(result.finished));
-            return;
-          }
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
+      post(card.querySelector("button[type=submit]"), body.build ? "만드는 중…" : "적용하는 중…", errorBox,
+        turnUrl(card.dataset.turnId, "/apply"), body).then(function (result) {
+        if (!result) return;
+        if (result.app_id && body.build) {
+          go("/apps/" + encodeURIComponent(result.app_id) + (card.hasAttribute("data-needs-accounts") ? "#accounts" : ""));
+        } else if (result.finished) {
+          go("/apps/" + encodeURIComponent(result.finished));
+        } else {
+          refreshAtEnd(); /* the turn then says, for each action card, whether it was done */
         }
-        refreshAtEnd(); /* the turn then says, for each action card, whether it was done */
-      }, body.build ? "만드는 중…" : "적용하는 중…");
+      });
     }
 
     /* ---- answer the questions asked before an app is made ---- */
     function clarify(card) {
       var errorBox = card.querySelector("[data-error]");
       Life.showError(errorBox, "");
-      Life.busy(card.querySelector("button[type=submit]"), async function () {
-        try {
-          await Life.api("POST", "/api/chat", { message: clarifyText(card) });
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
-        }
-        refreshAtEnd();
-      }, "보내는 중…");
+      post(card.querySelector("button[type=submit]"), "보내는 중…", errorBox, "/api/chat",
+        { message: clarifyText(card) }).then(function (sent) {
+        if (sent) refreshAtEnd();
+      });
     }
 
     function onSubmit(event) {
@@ -172,8 +161,12 @@
 
   var leave = null; /* ends the showing on screen; nothing else is kept from one showing to the next */
   Life.page("chat", {
+    live: false, /* as chat.js says: the page polls its own turns */
     mount: function (root) {
       leave = show(root);
+    },
+    update: function () {
+      /* nothing is held: the listeners are on root, and a card is looked up when it is used */
     },
     unmount: function () {
       if (leave) leave();
