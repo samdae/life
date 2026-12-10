@@ -68,6 +68,10 @@ life 홈 밖에 있는 것 (기계마다 다시 해야 하는 것):
    docker compose exec -it life claude                    # 안에서 /login, 끝나면 /exit
    ```
 
+   앱 만들기(Claude Code, 컨테이너 안)는 따로 로그인합니다. 구독으로 쓰려면 `docker compose exec -it life claude setup-token`이
+   보여 주는 토큰을 `/srv/life/.life/secrets/claude-code.token` 파일에 넣습니다(없으면 life의 Claude API 키를 씁니다.
+   둘 다 없으면 옛 앱 빌더로 만듭니다).
+
    last30days도 쓰면 노트북의 `~/.codex/skills/last30days` 폴더를 `/srv/life/.codex/skills/`에 복사합니다.
 6. **터널 옮기기**: 노트북의 cloudflared를 **먼저 멈춥니다** (같은 터널이 두 곳에서 돌면 요청이 나뉩니다).
    노트북 cloudflared 설정 폴더의 `config.yml`과 인증 JSON을 `/srv/life-tunnel`에 복사하고, `config.yml`에서

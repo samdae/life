@@ -776,7 +776,9 @@ Task Scheduler and the owner's own shell cannot see (found 2026-12-08 when the s
   `/home/life`, the docker socket (life alone has it: it starts the apps' containers) with
   `group_add: ${DOCKER_GID}`, and `LIFE_HOST_HOME` (where the home is on the host, for the apps'
   bind mounts); `cloudflared` is in the `tunnel` profile, reading `${TUNNEL_DIR}` with the ingress
-  pointing at `http://life:8054`. `scripts/linux_check.py [--server]`: builds the check image and
+  pointing at `http://life:8054`. The images life builds itself through the socket:
+  `docker/app-base.Dockerfile` (the apps' code, chapter 22) and `docker/dev.Dockerfile` on it (Claude Code
+  making apps, chapter 42 section 10). `scripts/linux_check.py [--server]`: builds the check image and
   runs every test in it; with `--server` also builds the server image, starts it and expects
   `/healthz` to answer and `codex --version`, `claude --version`, `docker --version` to work.
   What was Windows-only and now is not: a model CLI starts in a process group of its own on Linux

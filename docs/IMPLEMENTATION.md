@@ -20,7 +20,7 @@ Moving it to a Linux home server: [HOMESERVER.md](HOMESERVER.md) (Korean runbook
 | [35](impl/35-apps-stocks.md) | App: 주식칼럼 | `life/apps/stocks/` |
 | [40](impl/40-assistant-briefing.md) | Assistant: the briefing | `life/assistant/briefing/` |
 | [41](impl/41-assistant-chat.md) | Assistant: the chat | `life/assistant/chat/` |
-| [42](impl/42-assistant-builder.md) | Assistant: the app builder | `life/assistant/builder/` |
+| [42](impl/42-assistant-builder.md) | Assistant: the app builder (Claude Code in a container, the classic builder, self-heal) | `life/assistant/builder/`, `docker/dev*` |
 | [43](impl/43-assistant-suggest.md) | Assistant: suggestions | `life/assistant/suggest/` |
 | [44](impl/44-assistant-profile.md) | Assistant: the profile page | `life/assistant/profile/` |
 | [45](impl/45-assistant-family.md) | Assistant: the family | `life/assistant/family/` |
