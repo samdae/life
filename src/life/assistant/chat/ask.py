@@ -61,6 +61,22 @@ def submit_question(question: str, item_id: int | None = None, member_id: int = 
         conn.close()
 
 
+def item_of(policy_conn, item_id: int | None) -> dict | None:
+    """The item a question is asked about; None when there is no such item (or none was named)."""
+    return policy_repo.get_item(policy_conn, item_id) if item_id else None
+
+
+def item_titles(policy_conn, asks: list[dict]) -> dict[int, str]:
+    """{item id: its title} for the questions that were asked about an item, for the page's list."""
+    titles: dict[int, str] = {}
+    for ask in asks:
+        iid = ask.get("item_id")
+        if iid and iid not in titles:
+            row = policy_repo.get_item(policy_conn, iid)
+            titles[iid] = row["title"] if row else ""
+    return titles
+
+
 def _item_text(item: dict) -> str:
     body = item["body"]
     parts = [item["summary"], body.get("audience") or "", (body.get("benefit") or {}).get("text") or ""]

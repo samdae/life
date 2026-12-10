@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 import urllib.parse
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
@@ -15,19 +14,15 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from life.apps.benefits import views as benefit_views
-from life.apps.benefits.repo import member as benefit_repo
-from life.apps.benefits.repo import policy as policy_repo
 from life.assistant.briefing import hub
-from life.assistant.chat import ask, attach, chat
+from life.assistant.builder import plan as build_plan
+from life.assistant.builder import stages
+from life.assistant.chat import apply, ask, attach, page, worker
+from life.assistant.chat import turn as chat_turn
 from life.assistant.chat import repo as chat_repo
-from life.assistant.suggest import nudge
-from life.core import family as family_repo
 from life.core import registry
-from life.core.db.conn import connect_family, connect_member
-from life.core.profile import repo as profile_repo
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
-from life.tools.appkit import repo as app_repo
 from life.tools.appkit import runner as app_runner
 from life.tools.appkit import screen as app_screen
 from life.tools.appkit import spec as app_spec
@@ -36,7 +31,6 @@ log = logging.getLogger("life.web")
 router = APIRouter()
 
 MAX_QUESTION_CHARS = 2000
-CHAT_TURNS_SHOWN = 20
 
 
 def _submit_question(question: str, item_id: int | None, member_id: int) -> int:
@@ -44,56 +38,13 @@ def _submit_question(question: str, item_id: int | None, member_id: int) -> int:
 
 
 def _submit_chat(message: str, member_id: int, skip_wait: bool = False) -> int:
-    return chat.submit_message(message, member_id, skip_wait=skip_wait)
+    return chat_turn.submit_message(message, member_id, skip_wait=skip_wait)
 
 
 @router.get("/chat")
 def chat_home(request: Request, say: str | None = None, policy=Depends(policy_db), me=Depends(me_db)):
-    turns = list(reversed(chat_repo.list_chat_turns(me, limit=CHAT_TURNS_SHOWN)))
-    asks, app_names = {}, {}
-    for turn in turns:
-        for a in turn.get("attachments") or []:
-            a["gone"] = attach.path_of(a) is None
-        reply = turn.get("reply") or {}
-        if reply.get("ask_id"):
-            asks[reply["ask_id"]] = chat_repo.get_ask(me, reply["ask_id"])
-        for made in ((turn.get("applied") or {}).get("app_id"), (turn.get("applied") or {}).get("finished")):
-            if made and made not in app_names:
-                row = app_repo.get_app(me, made)
-                app_names[made] = row["name"] if row else ""
-    stages = {t["id"]: chat.build_stage(t) for t in turns}
-    build_steps = chat.BUILD_STEPS
-    # a waiting turn that waits for an earlier unfinished one says so
-    behind, pending = set(), False
-    for t in turns:
-        if t["status"] == "queued" and pending and not t.get("skip_wait"):
-            behind.add(t["id"])
-        pending = pending or t["status"] in ("queued", "running")
-    nudges_before, nudges_after = _chat_nudges(me, turns)
-    plans_built = {t["plan_turn"] for t in turns if t.get("plan_turn")}
-    return render(request, "chat.html", tab="chat", turns=turns, asks=asks, app_names=app_names,
-                  nudges_before=nudges_before, nudges_after=nudges_after, plans_built=plans_built,
-                  stages=stages, behind=behind, build_steps=build_steps,
-                  counts=hub.build(policy, me)["counts"], profile_empty=not profile_repo.get_profile(me),
-                  open_questions=len(benefit_repo.list_questions(me, status="open")),
-                  family_size=len(family_repo.list_members(me)), say=(say or "")[:200])
-
-
-def _chat_nudges(me, turns: list[dict]) -> tuple[dict[int, list[dict]], list[dict]]:
-    """The assistant's messages among the chat's turns, by time (each before the first turn
-    sent after it), from the first turn shown (or the last 14 days); they count as seen."""
-    since = turns[0]["created_at"] if turns else (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    shown = list(reversed(nudge.list_nudges(me, since=since, limit=30)))
-    before: dict[int, list[dict]] = {}
-    after: list[dict] = []
-    for n in shown:
-        turn = next((t for t in turns if t["created_at"] > n["created_at"]), None)
-        if turn is None:
-            after.append(n)
-        else:
-            before.setdefault(turn["id"], []).append(n)
-    nudge.mark_seen(me, [n["id"] for n in shown if not n["seen_at"]])
-    return before, after
+    return render(request, "chat.html", tab="chat", **page.view(me), counts=hub.build(policy, me)["counts"],
+                  say=(say or "")[:200])
 
 
 # ---- a proposed app: 만들기, its preview ----
@@ -107,7 +58,7 @@ def chat_plan_build(turn_id: int, me=Depends(me_db)):
         return json_error(404, "그 기획서를 찾을 수 없어요.")
     if me.execute("SELECT 1 FROM chat_turns WHERE plan_turn=?", (turn_id,)).fetchone():
         return bad_request("이 기획서로는 이미 만들기 시작했어요.")
-    new_id = chat_repo.create_chat_turn(me, chat.PLAN_CONFIRM, plan_turn=turn_id)
+    new_id = chat_repo.create_chat_turn(me, build_plan.PLAN_CONFIRM, plan_turn=turn_id)
     return {"ok": True, "turn_id": new_id}
 
 
@@ -144,14 +95,8 @@ def chat_frame(turn_id: int, request: Request, me=Depends(me_db)):
 def ask_page(request: Request, item: int | None = None, policy=Depends(policy_db),
              me=Depends(me_db)):
     asks = chat_repo.list_asks(me, limit=30)
-    titles: dict[int, str] = {}
-    for ask in asks:
-        iid = ask.get("item_id")
-        if iid and iid not in titles:
-            row = policy_repo.get_item(policy, iid)
-            titles[iid] = row["title"] if row else ""
-    focus = policy_repo.get_item(policy, item) if item else None
-    return benefit_views.sys_page(request, "ask.html", me, "ask", asks=asks, titles=titles, focus=focus)
+    return benefit_views.sys_page(request, "ask.html", me, "ask", asks=asks, titles=ask.item_titles(policy, asks),
+                                  focus=ask.item_of(policy, item))
 
 
 @router.post("/api/ask")
@@ -169,7 +114,7 @@ def ask_create(request: Request, payload: Any = Body(default=None), policy=Depen
     if item_id is not None:
         if isinstance(item_id, bool) or not isinstance(item_id, int):
             return bad_request()
-        if policy_repo.get_item(policy, item_id) is None:
+        if ask.item_of(policy, item_id) is None:
             return json_error(404, "그 항목을 찾을 수 없어요.")
     try:
         ask_id = _submit_question(question, item_id, member_of(request)["id"])
@@ -181,10 +126,10 @@ def ask_create(request: Request, payload: Any = Body(default=None), policy=Depen
 
 @router.get("/api/ask/{ask_id}")
 def ask_get(ask_id: int, me=Depends(me_db)):
-    ask = chat_repo.get_ask(me, ask_id)
-    if ask is None:
+    row = chat_repo.get_ask(me, ask_id)
+    if row is None:
         return json_error(404, "그 질문을 찾을 수 없어요.")
-    return ask
+    return row
 
 
 # ---- chat ----
@@ -242,7 +187,7 @@ async def chat_create_with_files(request: Request):
     except attach.AttachmentError as exc:
         return bad_request(str(exc))
     try:
-        turn_id = await run_in_threadpool(chat.submit_message, message, member_id, saved,
+        turn_id = await run_in_threadpool(chat_turn.submit_message, message, member_id, saved,
                                           skip_wait=now)
     except Exception as exc:  # noqa: BLE001
         log.warning("submit chat with files failed: %s", exc)
@@ -270,19 +215,18 @@ def chat_file(turn_id: int, n: int, me=Depends(me_db)):
 
 @router.get("/api/chat/{turn_id}")
 def chat_get(turn_id: int, me=Depends(me_db)):
-    turn = chat_repo.get_chat_turn(me, turn_id)
-    if turn is None:
+    row = chat_repo.get_chat_turn(me, turn_id)
+    if row is None:
         return json_error(404, "그 대화를 찾을 수 없어요.")
-    turn["stage"] = chat.build_stage(turn)
-    return turn
+    row["stage"] = stages.build_stage(row)
+    return row
 
 
 @router.post("/api/chat/{turn_id}/stop")
 def chat_stop(turn_id: int, me=Depends(me_db)):
     """멈추기: a waiting or running turn ends now; the model call it is in is cut off."""
-    if not chat.stop_turn(me, turn_id):
-        turn = chat_repo.get_chat_turn(me, turn_id)
-        if turn is None:
+    if not worker.stop_turn(me, turn_id):
+        if chat_repo.get_chat_turn(me, turn_id) is None:
             return json_error(404, "그 대화를 찾을 수 없어요.")
         return json_error(409, "이미 답이 끝난 대화예요.")
     return {"ok": True}
@@ -292,10 +236,10 @@ def chat_stop(turn_id: int, me=Depends(me_db)):
 def chat_discard(turn_id: int, me=Depends(me_db)):
     """만들기 취소: the app a turn proposed, and its preview, are dropped."""
     try:
-        dropped = chat.discard_build(me, turn_id)
+        dropped = apply.discard_build(me, turn_id)
     except KeyError:
         return json_error(404, "그 대화를 찾을 수 없어요.")
-    except chat.ChatStateError as exc:
+    except apply.ChatStateError as exc:
         return json_error(409, str(exc))
     return {"ok": True, "discarded": dropped}
 
@@ -316,12 +260,12 @@ def chat_apply(turn_id: int, payload: Any = Body(default=None), me=Depends(me_db
             or not (shared is None or isinstance(shared, bool))):
         return bad_request()
     try:
-        result = chat.apply_turn(me, turn_id, field_keys=keys, question_ids=questions,
-                                 record_indexes=records, build=build, seed=seed, finish=finish,
-                                 shared=shared)
+        result = apply.apply_turn(me, turn_id, field_keys=keys, question_ids=questions,
+                                            record_indexes=records, build=build, seed=seed, finish=finish,
+                                            shared=shared)
     except KeyError:
         return json_error(404, "그 대화를 찾을 수 없어요.")
-    except chat.ChatStateError as exc:
+    except apply.ChatStateError as exc:
         return json_error(409, str(exc))
     except app_spec.SpecError as exc:
         return bad_request(str(exc))
@@ -346,23 +290,6 @@ def chat_check(turn_id: int, payload: Any = Body(default=None), me=Depends(me_db
     return {"values": clean}
 
 
-def _requeue_stale() -> None:
-    """The workers live in this process, so a question or chat turn still marked as running at
-    start-up belongs to a server that is gone."""
-    family = connect_family()
-    try:
-        chat_repo.requeue_stale_chat_turns(family, older_than_minutes=0)
-        members = family_repo.list_members(family)
-    finally:
-        family.close()
-    for m in members:
-        me = connect_member(m["id"])
-        try:
-            chat_repo.requeue_stale_asks(me, older_than_minutes=0)
-        finally:
-            me.close()
-
-
-registry.on_startup(_requeue_stale)
+registry.on_startup(worker.requeue_stale)
 registry.add_worker(ask.start_worker)
-registry.add_worker(chat.start_worker)
+registry.add_worker(worker.start_worker)
