@@ -1,4 +1,4 @@
-"""`life collect`, `life parse`, `life sources`. See IMPLEMENTATION.md 7.5."""
+"""`life collect`, `life parse`, `life sources`. docs/impl/31-apps-benefits-collect.md"""
 
 from __future__ import annotations
 

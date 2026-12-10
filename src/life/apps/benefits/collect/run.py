@@ -1,4 +1,4 @@
-"""Collection run: discover, store raw bytes, insert documents. See IMPLEMENTATION.md 7.4."""
+"""Collection run: discover, store raw bytes, insert documents. docs/impl/31-apps-benefits-collect.md"""
 
 from __future__ import annotations
 

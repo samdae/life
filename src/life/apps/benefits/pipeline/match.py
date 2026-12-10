@@ -1,4 +1,4 @@
-"""Judge which items apply to the owner. See docs/IMPLEMENTATION.md section 8.5."""
+"""Judge which items apply to the owner. docs/impl/32-apps-benefits-pipeline.md"""
 
 from __future__ import annotations
 

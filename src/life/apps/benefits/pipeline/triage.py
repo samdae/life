@@ -1,4 +1,4 @@
-"""First look at catalog items with the fast model. See docs/IMPLEMENTATION.md section 8.12.
+"""First look at catalog items with the fast model. docs/impl/32-apps-benefits-pipeline.md
 
 The code screen (pipeline/catalog_screen.py) leaves a few hundred services for a household. Reading
 every one of them in full with the smart model would cost more than a day's tokens, so the fast

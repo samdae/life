@@ -1,7 +1,5 @@
 import argparse
 
-import pytest
-
 from life.apps.benefits.collect import cli
 from life.apps.benefits.collect.sources import SEED_SOURCES
 from life.apps.benefits.repo import policy as policy_repo

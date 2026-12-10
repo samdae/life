@@ -1,4 +1,4 @@
-"""Grade facts and use pattern of a shown benefit. See docs/IMPLEMENTATION.md section 8.13.
+"""Grade facts and use pattern of a shown benefit. docs/impl/32-apps-benefits-pipeline.md
 
 About half of what the judge shows is the same for everybody, and job programs pass on age
 alone. The fast model marks facts only (why the person gets it, money, health, kind, interest)

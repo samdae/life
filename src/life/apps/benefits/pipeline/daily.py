@@ -1,4 +1,4 @@
-"""The daily run. See docs/IMPLEMENTATION.md section 8.7.
+"""The daily run. docs/impl/32-apps-benefits-pipeline.md
 
 collect, parse and extract run once for the family. point, match, brief and push run for each
 member whose own part of the profile is filled to fields.BENEFIT_MIN_SHARE (DESIGN 4 "가족"), on
