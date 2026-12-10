@@ -19,6 +19,7 @@ from life.core.web import server
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db,
                                   theme_of, values_of)
 from life.tools.appkit import actions as app_actions  # registers the app.* actions
+from life.tools.appkit import api as app_api
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
@@ -129,6 +130,21 @@ def app_call(request: Request, app_id: int, func: str, payload: Any = Body(defau
     if not result.get("ok"):
         return json_error(500, result.get("error") or "기능을 실행하지 못했어요.")
     return {"ok": True, "result": result.get("result")}
+
+
+@router.post(app_api.PATH + "{op}")
+def app_api_call(request: Request, op: str, payload: Any = Body(default=None)):
+    """An app's container reaching life for one run (tools/appkit/api.py). Never through the tunnel."""
+    if request.headers.get("cf-connecting-ip"):
+        return json_error(403, "허용되지 않은 요청이에요.")
+    auth = request.headers.get("authorization") or ""
+    session = app_api.find(auth[7:] if auth.startswith("Bearer ") else None)
+    if session is None:
+        return json_error(401, "실행 토큰이 없거나 끝났어요.")
+    try:
+        return {"value": app_api.answer(session, op, payload)}
+    except app_api.Refused as exc:
+        return json_error(exc.status, str(exc), kind=exc.kind)
 
 
 @router.get("/api/apps/{app_id}/jobs")

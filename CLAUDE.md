@@ -23,7 +23,8 @@ tests/                       src/life와 같은 모양. 공용 준비물은 test
 docs/impl/NN-<구획>.md       구획마다 챕터 하나 (목차: docs/IMPLEMENTATION.md)
 ```
 
-- **import는 아래로만**: assistant → apps → tools → core. 앱끼리는 서로 import하지 않는다(파이썬도, ts도).
+- **import는 아래로만**: assistant → apps → tools → core → `life_app`(앱 SDK, `src/life_app`: life를 import하지 않음,
+  앱 컨테이너 안에서 돈다). 앱끼리는 서로 import하지 않는다(파이썬도, ts도).
   `tests/test_layers.py`가 검사한다.
 - **구획의 문은 `routes.py`**: 경로와, 등록부·기능 목록에 올리는 것 전부. `boot.py`는 이 파일만 부른다.
 - **화면·정적 파일·프롬프트는 이름으로 찾는다**(구획 폴더 어디에 있든). 이름이 겹치면 오류.

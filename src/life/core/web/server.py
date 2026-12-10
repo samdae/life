@@ -48,7 +48,8 @@ LIFE_DIR = WEB_DIR.parents[1]  # src/life
 
 CSP = "default-src 'self'; frame-ancestors 'none'"
 PUBLIC_PATHS = {"/login", "/healthz", "/sw.js", "/manifest.webmanifest", "/favicon.ico"}
-PUBLIC_PREFIXES = ("/static/", "/join/")
+# /internal/: calls from this machine's own containers, each carrying its own token (tools/appkit/api.py).
+PUBLIC_PREFIXES = ("/static/", "/join/", "/internal/")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 KV_THEME = "theme"  # 화면 테마: follow the phone, light or dark; one choice for every device and app screen
 THEME_CHOICES = ("system", "light", "dark")
@@ -296,7 +297,8 @@ async def _gate(request: Request, call_next):
         family.close()
     if not password_set:
         if is_api(request):
-            return json_error(503, "비밀번호가 아직 정해지지 않았어요. scripts\\life.ps1 set-password 를 실행하세요.")
+            return json_error(503, "비밀번호가 아직 정해지지 않았어요. 서버에서 scripts\\life.ps1 set-password "
+                                   "(리눅스: life set-password)를 실행하세요.")
         return setup_page(request)
     request.state.member = member
     if member is None:

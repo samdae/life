@@ -1,6 +1,6 @@
 # 21. Tools: the server-code toolkit
 
-Code: `life/tools/toolkit/`, `life/toolkit.py`
+Code: `src/life_app/` (the app SDK), `life/tools/toolkit/`, `life/toolkit.py`
 
 What an app's server code may call (`ctx`): records, web, AI, files, push, accounts; `toolkit.md`.
 
@@ -13,18 +13,36 @@ it is kept, the jobs table, the accounts and the routes are the app kit's (chapt
 ## 1. Files and names
 
 ```
+src/life_app/         the app SDK (2026-12-11): imports nothing of life, so it also runs in an app's container
+  base.py             BaseCtx: everything of a run that stays inside it, and the limits of one run
+  remote.py           Ctx, Api: BaseCtx whose reaches outside go to life's app API (chapter 22 section 6)
+  run.py              execute (one call, for both), old_names, and the container's entry: python -m life_app.run
+  http.py             Http: ctx.http
+  sources.py          ready-made sources: google_news
+  browser.py          Browser: ctx.browser (and the assistant's browsing)
+  errors.py           ToolkitError, AccountMissing
 life/tools/toolkit/
   __init__.py         the names to import from here (below)
-  ctx.py              Ctx: what the code is handed, and the limits of one run
-  http.py             Http: ctx.http
+  ctx.py              Ctx(BaseCtx): the four reaches done in life's own process
   records.py          DbRecords, MemoryRecords: where the code's records go
-  sources.py          ready-made sources: google_news
-  errors.py           ToolkitError, AccountMissing
+  http.py, sources.py, browser.py, errors.py    these names *are* the life_app modules (sys.modules)
   run.py              the process of one call: python -m life.tools.toolkit.run <request.json>
   toolkit.md          the guide the models read (a model text)
   prompts/app_ai.md   the prompt of ctx.ai (a model text)
-life/toolkit.py       (the shell's) the name app code imports from: from life.toolkit import AccountMissing
+life/toolkit.py       (the shell's) the name older app code imports from: from life.toolkit import AccountMissing
 ```
+
+**The SDK and the toolkit** (2026-12-11, docs/APP_CONTAINER.md): an app's code may run in life's
+process or in a container where life is not. What stays inside a run (the log, reading pages,
+`diff`, `store`'s rule, collecting notifications and their limit, counting AI calls, the browser) is
+`life_app.base.BaseCtx`. What reaches outside is four things a subclass gives: `_records` (list, add,
+update, remove, set_single, dump, close), `_ask(task, text, schema)`, `_push(note)` and
+`_account_values(key)`. `life.tools.toolkit.Ctx` does them here (the database or memory, the model,
+web push, the account files); `life_app.remote.Ctx` calls life's app API for each (chapter 22
+section 6), where a `life.tools.toolkit.Ctx` of the run's session answers. `life_app` never imports
+`life` (`tests/test_layers.py`); life's layers may import it (it is below core). App code imports
+`from life_app import AccountMissing`; in a container `old_names()` makes `life.toolkit` and
+`life.tools.toolkit` name `life_app`, so code written before still runs.
 
 What other domains use:
 
@@ -42,8 +60,9 @@ Rules of this domain:
   kit and the model are imported inside the method that uses them. life's own code imports `sources`
   from here, and every call of app code starts a new process: an import at the top of a module here
   would be paid by both, whether they use it or not (a test keeps this).
-- A value a test replaces is replaced in the module that holds it (`ctx.DIFF_KEEP`,
+- A value a test replaces is replaced in the module that holds it (`life_app.base.DIFF_KEEP`,
   `http.HOST_GAP_SECONDS`, `sources.google_news`): the names on the package are for importing.
+  `life.tools.toolkit.http` and the others moved to the SDK are the very same module objects.
 - `toolkit.md` and `prompts/app_ai.md` are what the models know. A tool that changes (a new method, a
   new limit) changes `toolkit.md` in the same change; their wording changes only on purpose.
 
@@ -58,14 +77,17 @@ file. So code that fails, hangs or dies never takes the server with it.
 The request: `{app: {id, name, spec}, member_id, func, kind, args, test, code_path, folder, seed}`.
 `kind` is `"job"` or `"action"`; `seed` is the records a test run starts from.
 
-`main(request_path)`:
+`main(request_path)` is `life_app.run.execute(request, make_ctx)` with life's `Ctx`; an app's container
+runs the same `execute` with `life_app.remote.Ctx` (`python -m life_app.run`: the request on stdin,
+`code_path` `/app/src/app.py`, `folder` `/app`; the answer as the last line of stdout after
+`\x1elife-answer `). `execute`:
 
 1. makes the `Ctx` (section 3) from the request;
 2. loads the code file as a module (`life_app_<id>`, or with `test` in place of the id), with standard
    output going to the log: every line the code prints becomes a `ctx.log` line;
 3. calls `func(ctx)` for a job, `func(ctx, args)` for an action (`{}` when there are none). A name
    that is missing or not a function is `ToolkitError("앱 코드에 '<func>' 함수가 없어요.")`;
-4. writes `<request>.out.json` and returns 0, however the call went:
+4. returns the answer, however the call went (`main` writes it to `<request>.out.json` and returns 0):
 
 ```
 {ok, result, error, logs, notifications, records, seconds}     and "traceback" after a failure
@@ -307,6 +329,7 @@ News is here (주식칼럼 has its own readers, chapter 35).
 | `ctx.notify(..., to=members)` | no `to`: the push goes to the member the code runs for |
 | `ctx.sources.google_news/yahoo/naver_suggest/datagokr/gant` | `google_news` only |
 | `ctx.log` writes to the app's `logs/` | the lines go back in the answer; `logs/` stays empty |
+| the code runs in a container (APP_CONTAINER.md, 12-10 decision) | since 2026-12-11 when Docker answers (chapter 22 section 6); otherwise a process as before |
 
 ## 7. Tests
 

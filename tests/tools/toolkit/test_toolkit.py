@@ -14,6 +14,7 @@ import pytest
 
 import life
 import life.toolkit
+import life_app.base
 from life.core.llm.fake import FakeProvider
 from life.tools import toolkit
 from life.tools.appkit import code as app_code
@@ -160,7 +161,7 @@ def test_diff_gives_what_earlier_runs_did_not_see(test_ctx, tmp_path, monkeypatc
 
     (state / "diff-whole.json").write_text("not json", encoding="utf-8")    # an unreadable memory starts again
     assert ctx.diff("whole", ["a"]) == ["a"]
-    monkeypatch.setattr(toolkit_ctx, "DIFF_KEEP", 3)                         # the oldest keys are forgotten
+    monkeypatch.setattr(life_app.base, "DIFF_KEEP", 3)                         # the oldest keys are forgotten
     assert ctx.diff("short", [1, 2, 3, 4, 5]) == [1, 2, 3, 4, 5]
     assert len(json.loads((state / "diff-short.json").read_text(encoding="utf-8"))) == 3
     assert ctx.diff("short", [1, 5]) == [1]
@@ -219,7 +220,7 @@ def test_ai_asks_the_cheap_model_with_the_data_as_material(test_ctx, monkeypatch
 def test_ai_clips_long_material_and_stops_after_twenty_calls(test_ctx, monkeypatch):
     fake = FakeProvider({"app_ai": {"result": "ok"}})
     monkeypatch.setattr("life.core.llm.provider.get_provider", lambda: fake)
-    monkeypatch.setattr(toolkit_ctx, "EXTRACT_CHARS", 10)
+    monkeypatch.setattr(life_app.base, "EXTRACT_CHARS", 10)
     ctx = test_ctx
     ctx.ai("x" * 5000, "가나다라마바사아자차카타파하")
     prompt = fake.calls[0]["prompt"]

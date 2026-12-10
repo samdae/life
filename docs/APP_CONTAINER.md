@@ -401,6 +401,14 @@ def check_now(ctx: Ctx, args: dict) -> dict:  # actions.check_now (화면의 lif
 
 ## 10. 이미 한 것 (2026-12-10)
 
+- **2026-12-11: 앱 코드는 컨테이너에서** (12-10 밤 결정, docs/WORKPLAN.md C). 앱 SDK `src/life_app`(life를
+  import하지 않음: `Ctx`의 안쪽 일은 `BaseCtx`, 기록·AI·푸시·계정은 life 앱 API로), 앱 이미지
+  `life-app-base:<해시>`(docker/app-base.Dockerfile), 실행마다 토큰 하나인 세션(`POST /internal/apps/run/<op>`),
+  `app_runtime = auto|container|process`(Docker가 꺼져 있거나 이미지 준비 중이면 프로세스). 앱 소스는
+  `<life home>/apps/<id>/src/`(app.py·spec.json·screen.html, 앱마다 git). 4.1의 `from life.toolkit import Ctx`는
+  `from life_app import AccountMissing`이 됐고 옛 이름도 돈다. 계약: `impl/21-tools-toolkit.md`,
+  `impl/22-tools-appkit.md` 6절.
+
 - **먼저 말 거는 비서 1차** (7장, 9장 순서 1): 만들어 배포했다. 7.3의 빈도 규칙을 그대로 따른다.
   다른 점은 아래와 같다.
   - 묶음을 보내는 날은 늘 푸시한다. 그 대신 주 상한(보통 4)이 곧 푸시 상한이다.

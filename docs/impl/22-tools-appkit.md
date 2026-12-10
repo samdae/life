@@ -22,8 +22,10 @@ and runs them. Nothing here knows a particular app: one kit stands for all of th
 | `store.py` | every write of a record, from anywhere | `add`, `update`, `get_single`, `set_single`, `add_seed`, `record_view` |
 | `views.py` | the basic screen and the profile links (section 4) | `basic_sections`, `form_sections`, `record_form`, `record_day`, `link_total`, `link_suggestions` |
 | `screen.py`, `frame_bridge.js`, `frame_base.css` | an app's own screen: the guard and the frame document (section 5) | `check_screen`, `compose`, `frame_response`, `version`, `FRAME_SANDBOX`, `FRAME_CSP`, `MAX_SCREEN_CHARS` |
-| `code.py` | the app's folder, its code file, the members' account values (section 6) | `write_code`, `read_code`, `undo_code`, `app_dir`, `read_account`, `accounts_view`, `remove_all` |
-| `runner.py` | one function of an app's code, run in its own process | `run`, `kind_of`, `failed`, `closed`, `Running` |
+| `code.py` | the app's folder, its source (`src/`, a git repository), the members' account values (section 6) | `save`, `write_code`, `read_code`, `undo_code`, `history`, `app_dir`, `src_dir`, `read_account`, `accounts_view`, `remove_all` |
+| `runner.py` | one function of an app's code, run in a container or in a process of its own | `run`, `kind_of`, `failed`, `closed`, `Running` |
+| `containers.py` | the container runtime: whether one can run, the app image, one `docker run` (section 6) | `use_container`, `why_not`, `prepare`, `image`, `command`, `run` |
+| `api.py` | life's app API for a run in a container: sessions and their calls (section 6) | `open_session`, `close_session`, `find`, `answer`, `PATH` |
 | `jobs.py` | the scheduled jobs, their runs, the worker | `start_worker`, `stop_worker`, `check_now`, `run_job`, `jobs_view` |
 | `project.py` | an app as a project: due days, done, progress, the words that find related things (section 7) | `upcoming`, `overdue`, `next_due`, `due_for_reminder`, `progress`, `week`, `facts`, `terms`, `mentions`, `relates`, `REMIND_DAYS` |
 | `finish.py`, `prompts/finish.md`, `prompts/finish.json` | finishing a project (section 8) | `draft`, `apply` |
@@ -66,7 +68,9 @@ job_runs(id, app_id, job_key, member_id, manual, started_at, finished_at, ok, er
 Files, under the life home (never in the repository):
 
 ```
-<home>/apps/<id>/app.py          the app's code            app.prev.py   the one before it
+<home>/apps/<id>/src/            the app's source, a git repository life commits to:
+                                 app.py (the code), spec.json and screen.html (copies of the database's),
+                                 app.prev.py (the code before the last change; not in git)
 <home>/apps/<id>/files/ state/ logs/                       what the code keeps (state/: diff memory)
 <home>/secrets/members/<member>/apps/<app>/<account>.json  a member's values for one account of the app
 ```
@@ -378,11 +382,15 @@ with (`ctx`) are the toolkit's (chapter 21); the kit keeps the code, runs it and
 ```python
 # code.py
 MAX_CODE_CHARS = 120_000; MAX_ACCOUNT_VALUE = 500
-def app_dir(app_id, *, make=True) -> Path         # <home>/apps/<id>, with files/ state/ logs/ unless make=False
-def code_path(app_id) -> Path
+def app_dir(app_id, *, make=True) -> Path         # <home>/apps/<id>, with src/ files/ state/ logs/ unless make=False
+def src_dir(app_id, *, make=True) -> Path         # <home>/apps/<id>/src
+def code_path(app_id) -> Path                     # src/app.py
 def read_code(app_id) -> str | None
-def write_code(app_id, code) -> None              # the one before it stays as app.prev.py
-def undo_code(app_id) -> bool                     # swap app.py and app.prev.py
+def save(app_id, *, code=None, spec=None, screen=None, message="고침") -> str | None   # write what is given, commit
+def write_code(app_id, code) -> None              # save(code=...); the one before it stays as app.prev.py
+def undo_code(app_id) -> bool                     # swap app.py and app.prev.py, commit
+def commit(app_id, message) -> str | None         # git add -A + commit in src/ (made a repository first); the hash
+def history(app_id, limit=20) -> list[dict]       # [{hash, when, message}], newest first
 def account_filled(member_id, app_id, key) -> bool
 def read_account(member_id, app_id, key) -> dict | None      # for the app's code only (ctx.account)
 def write_account(member_id, app_id, account, values) -> None   # every field of the account, atomically
@@ -414,12 +422,42 @@ def stop_worker(timeout=5.0) -> None
 ```
 
 - **The code** is one module per app: a function per action (`def check_now(ctx, args) -> dict`) and
-  per job (`def check(ctx) -> None`), named by the spec's keys. The builder writes it with `write_code`.
-- **A run** (`runner.run`) starts `python -X utf8 -m life.tools.toolkit.run <request.json>` in the app's
-  folder (no window; `LIFE_HOME` and `PYTHONPATH` set) and reads `<request>.out.json`: `{ok, result,
-  error, traceback, logs, notifications, records, seconds}`. The time limit is the job's `timeout`, 60
-  seconds for an action. It never raises for the code's faults: a crash, no answer or the time limit
-  come back as `{ok: false, error}`. The server is not touched by what the code does.
+  per job (`def check(ctx) -> None`), named by the spec's keys. Applying a build (chapter 41,
+  `chat/apply.py`) saves the app's source with `save`: the code when there is one, and copies of the
+  spec and the screen, so `src/` is the whole app as files (what Claude Code works on, chapter 42).
+  Each save is a commit of `src/` (`git` with life's own name; without git the files are written and
+  nothing is committed). An app made before 2026-12-11 kept `app.py` in its folder: `app_dir` moves it
+  (and `app.prev.py`) into `src/` the first time the folder is used.
+- **A run** (`runner.run`) goes in a container when `containers.use_container()` (below), else in a
+  process: `python -X utf8 -m life.tools.toolkit.run <request.json>` in the app's folder (no window;
+  `LIFE_HOME` and `PYTHONPATH` set), reading `<request>.out.json`. Either way the answer is `{ok,
+  result, error, traceback, logs, notifications, records, seconds}`, the code is `src/app.py`, the
+  time limit is the job's `timeout` (60 seconds for an action), and it never raises for the code's
+  faults: a crash, no answer or the time limit come back as `{ok: false, error}`.
+- **In a container** (2026-12-11, docs/APP_CONTAINER.md): `docker run --rm -i` of the app image
+  `life-app-base:<hash>` (docker/app-base.Dockerfile: Python, requests, bs4, Playwright with Chromium,
+  and the app SDK `src/life_app` only; the hash is of the Dockerfile and the SDK, so an SDK change
+  is a new image) with `python -m life_app.run`: the request on stdin, the answer as the last line of
+  stdout. Mounted: the app's `src/` read only at `/app/src`, its `files/` and `state/`; nothing else
+  of the home. No port, no docker socket, `--cap-drop ALL`, `no-new-privileges`, `--memory`
+  (`app_memory`, 1g), `--cpus` (`app_cpus`, 1), 512 processes. The code reaches the records, the
+  model, push and its accounts through **life's app API** (`api.py`): the runner opens a session
+  (a random token; the app, the member, test or not; a `life.tools.toolkit.Ctx` of life's own that
+  answers each call the way a run in a process would), passes the token in the environment, and
+  closes the session when the container ends (a test run's records come from it). `POST
+  /internal/apps/run/<op>` (`records.list|add|update|remove|set`, `ai`, `notify`, `account`) with
+  `Authorization: Bearer <token>`: no token or an ended one is 401, a request through the tunnel
+  (`Cf-Connecting-Ip`) 403, another app's record 400, an unknown op 404; the session also caps AI
+  calls (20) and pushes (10), refuses push in a test run, and has no accounts in a test run.
+  `/internal/` is a public prefix of the shell's gate (no login: the token is the credential).
+- **Which runtime**: `app_runtime` in life.toml: `auto` (the default: a container when `why_not()` is
+  None), `container` (always; a run that cannot is `{ok: false, error: "앱을 컨테이너로 돌리지
+  못했어요: ..."}`), `process`. `why_not`: no `LIFE_APP_API` (only `life serve` sets it, to
+  `http://host.docker.internal:<port>`, which Docker Desktop routes to this PC's 127.0.0.1; compose.yaml
+  sets `http://life:8054` and `LIFE_APP_NETWORK`), the engine does not answer (`docker version`,
+  believed for 5 minutes), or the image is not built yet (`prepare` builds it in the background, so
+  runs use a process meanwhile). Folders are given to docker as this machine's paths: under
+  `LIFE_HOST_HOME` when life itself is in a container.
 - **A test run** (`test=True`, the builder's, before the app exists) works in a temporary folder with
   the code given, keeps records in memory starting from the seed (`records` in the answer), collects
   notifications instead of pushing and has no accounts.
@@ -724,6 +762,10 @@ texts), `test_screens_web.py` (the app pages, the frame, the records API, the fr
 keyed rows, the page-script rules), `test_project.py` and `test_projects_web.py` (due days, progress;
 archiving, finishing, deleting, restoring, purging on the pages), `test_code.py` and `test_code_web.py`
 (code files, accounts, the runner with real processes, jobs and the worker's rules, their API),
+`test_app_container.py` (the container's side stood in for here, calling the app API through the test
+client: a real run and a test run reach life only through their session; what the API refuses; the
+docker line; the runtime setting; the SDK alone without life, and old code's imports; `src/` and its
+history),
 `test_actions.py` (every action both ways: through its route and through `actions.run(...,
 source="chat")`; who may; the purge leaving nothing; an id used again). Pages and API together with the
 other domains: `tests/web` (the shell's).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import getpass
 import sys
 
@@ -17,6 +18,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     port = args.port if args.port is not None else config.settings().port
     config.logs_dir()
+    # Where an app's container finds life's app API (tools/appkit/containers.py); compose.yaml sets its own.
+    os.environ.setdefault("LIFE_APP_API", f"http://host.docker.internal:{port}")
     uvicorn.run(create_app(), host=args.host, port=port, log_level="info")
     return 0
 

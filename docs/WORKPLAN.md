@@ -75,18 +75,18 @@
 
 - [x] B1. 경로 점검: DB·설정 파일에 호스트 절대 경로가 들어가는 곳이 없는지(첨부는 이미 상대 경로). 있으면 life 홈 기준 — 967695c
       상대 경로로 바꾸고 이전 값도 읽게. 시험 추가.
-- [ ] B2. `life backup <파일>`: 서버가 돌아도 안전하게(sqlite online backup API로 me.db·policy.db·members/*.db),
+- [x] B2. `life backup <파일>`: 서버가 돌아도 안전하게(sqlite online backup API로 me.db·policy.db·members/*.db), — 398b0d4
       그 밖에 life.toml·models.json·secrets/·apps/·data/raw·data/text·dev/(개발 세션 기록)·푸시 VAPID 키. venv·logs·work·
       *.bak는 뺌. 묶음 안에 목록(manifest.json: 버전, 만든 때, 파일·해시).
-- [ ] B3. `life restore <파일> [--home 경로]`: 빈 홈에만 풀고(아니면 거절, `--force`로만), 해시 확인, DB 버전 확인.
+- [x] B3. `life restore <파일> [--home 경로]`: 빈 홈에만 풀고(아니면 거절, `--force`로만), 해시 확인, DB 버전 확인. — 398b0d4
       시험: scratch 홈 → backup → 다른 scratch 홈에 restore → 서버가 뜨고 데이터가 같다.
-- [ ] B4. 리눅스에서 돈다: 윈도우 전용 부분(codex/agy 찾기, CREATE_NO_WINDOW, benefits runs)이 리눅스에서 막히지 않는지,
+- [x] B4. 리눅스에서 돈다: 윈도우 전용 부분(codex/agy 찾기, CREATE_NO_WINDOW, benefits runs)이 리눅스에서 막히지 않는지, — fe367c5
       `Dockerfile.life` + 리눅스 컨테이너에서 전체 시험을 돌리는 `scripts/linux_check.py`(Playwright 이미지 사용).
-- [ ] B5. `compose.yaml`: life 본체 + (선택)cloudflared. 앱 실행 컨테이너는 life가 그때그때 띄운다(리눅스에서는 docker
+- [x] B5. `compose.yaml`: life 본체 + (선택)cloudflared. 앱 실행 컨테이너는 life가 그때그때 띄운다(리눅스에서는 docker — fe367c5
       소켓을 life에만 줌). 노트북에서는 지금처럼 life를 로컬로 돌린다.
-- [ ] B6. `docs/HOMESERVER.md`: 옮기는 순서(backup → 새 기계 준비 → restore → 로그인 다시: Codex·Claude·Gemini →
+- [x] B6. `docs/HOMESERVER.md`: 옮기는 순서(backup → 새 기계 준비 → restore → 로그인 다시: Codex·Claude·Gemini → — fe367c5
       터널 인증 옮기기 → 확인), 알려진 위험(Antigravity 리눅스 미확인, GANT 따로, ARM이면 번거로움).
-- [ ] B7. **사용자 결정 필요**: git 원격(비공개 GitHub 또는 나중의 홈서버). 레포를 OneDrive 밖으로 옮길지(배포 때).
+- [ ] B7. **사용자 결정 필요**: git 원격(비공개 GitHub 또는 나중의 홈서버). 레포를 OneDrive 밖으로 옮길지(배포 때). (12-11: 마지막 F3에서 배포와 함께 묻는다)
 
 ## C. 앱 실행 구조: 컨테이너 + life API
 
@@ -169,6 +169,38 @@
 ---
 
 ## 부록 1. 지금 앱 코드가 무엇에 직접 닿나 (C1에서 채움)
+
+12-11 읽은 것: `tools/appkit/runner.py`(요청 JSON을 work/에 쓰고 `python -m life.tools.toolkit.run`을 앱 폴더에서
+띄움, 환경 변수 그대로 + `LIFE_HOME`, `PYTHONPATH`=life의 src), `tools/toolkit/{ctx,records,http,sources,browser,run}.py`,
+`tools/appkit/code.py`(코드·계정 파일), 부르는 곳 4군데(`appkit/jobs.py` 예약, `appkit/routes.py` life.call,
+`assistant/builder/code.py` 시험 실행, `assistant/chat/routes.py` 미리보기의 기능 실행).
+
+| Ctx의 것 | 지금 닿는 곳 (같은 프로세스 권한: life 홈 전체를 읽고 쓸 수 있음) | 컨테이너에서 |
+|---|---|---|
+| `records/store/update/remove/get/set` | `connect_member` → 회원 DB, `appkit.store`(spec 검사) / 시험은 메모리 | life API (life 쪽이 같은 코드로) |
+| `notify` | 회원 DB + `core.push.send_push`(VAPID 개인키 `secrets/`) / 시험은 모음 | 모음은 컨테이너, 보내기는 life API |
+| `account` | `secrets/members/<m>/apps/<a>/<key>.json` 직접 읽기 | life API: 그 앱·그 회원 것만, 시험은 없음 |
+| `ai`, `extract` | `core.llm` 공급자(Codex CLI·로그인·`llm.lock`) | life API (횟수 상한도 life 쪽에서 다시) |
+| `diff` | `<앱>/state/diff-*.json` | 컨테이너 안, state 마운트 |
+| `files` | `<앱>/files/` | 컨테이너 안, files 마운트 |
+| `http`, `sources.google_news` | 인터넷 (requests, urllib) | 컨테이너 안 |
+| `browser` | 이 PC의 Playwright Chromium | 컨테이너 안 (이미지에 Chromium) |
+| 코드 import | `from life.toolkit import AccountMissing` (life 패키지 전체가 import 가능) | `life_app`만. 옛 이름은 실행기가 별칭으로 |
+
+확인한 것: Docker Desktop의 컨테이너에서 `host.docker.internal:<포트>`로 이 PC의 127.0.0.1에만 열린 life 서버에
+닿는다(8054·8064 둘 다 200). 같은 이유로 앱 컨테이너는 이 PC의 다른 로컬 서버에도 닿을 수 있다 — life API는
+실행 토큰으로 막지만 다른 서버(GANT 8035 등)는 각자의 인증에 맡긴다(위험으로 적어 둠).
+
+설계(C2~C5):
+- `src/life_app/`(life를 import하지 않는 맨 아래 패키지): `errors`, `http`, `sources`, `browser`는 toolkit에서 이리로
+  옮기고 toolkit의 같은 이름 모듈은 이 모듈 자체를 가리킨다(`sys.modules` 별칭: import·monkeypatch가 그대로).
+  `base.BaseCtx`: 로그·soup/select/text·diff·store 규칙·알림 모음과 상한·ai 횟수·browser. 바깥에 닿는 것 넷
+  (`_records`, `_ask`, `_push`, `_account`)만 하위 클래스가 채운다. `remote.Ctx`: 그 넷을 life API로.
+  `run.execute(req, make_ctx)`: 함수 하나 실행(프로세스판·컨테이너판 공용), `python -m life_app.run`: 컨테이너판
+  (요청은 stdin, 답은 stdout 마지막 줄).
+- life 쪽: `toolkit.Ctx(BaseCtx)`가 넷을 직접(DB·공급자·push·계정 파일). 앱 API는 실행마다 세션 하나 =
+  `toolkit.Ctx` 하나(토큰 → 세션), `POST /internal/apps/run/{op}` (Bearer 토큰, Cf-Connecting-Ip가 있으면 거절).
+- 프로세스판은 지금처럼(테스트·Docker 없는 설치본). 컨테이너판은 서버가 듣는 포트를 알 때만(서버 안에서 돌 때).
 
 ## 부록 2. 스파이크 결과 (D1에서 채움)
 

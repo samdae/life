@@ -104,8 +104,9 @@ def _apply_build(me_conn, plan: dict, *, seed: bool, shared: bool | None) -> tup
     else:
         app_id = app_repo.create_app(me_conn, spec, screen,
                                     shared=bool(plan.get("shared")) if shared is None else shared)
-    if app_id is not None and plan.get("code"):
-        app_code.write_code(app_id, plan["code"])
+    if app_id is not None:  # the app's source: the code, and copies of its spec and screen (git keeps each)
+        app_code.save(app_id, code=plan.get("code") or None, spec=spec, screen=screen,
+                      message="고침" if plan.get("app_id") is not None else "만듦")
     if app_id is not None and seed:
         seeded = app_store.add_seed(me_conn, app_id, plan.get("seed") or [])
     return app_id, seeded

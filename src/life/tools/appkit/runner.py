@@ -1,8 +1,10 @@
-"""Runs a function of an app's code in its own process (life.tools.toolkit.run) and waits for it.
+"""Runs a function of an app's code and waits for it: in a container (tools/appkit/containers.py) when
+one can and the settings let it, else in a process of its own (life.tools.toolkit.run).
 
 A real run uses the app's folder and records; a test run (the build agent's, before the app
 exists) gets a temporary folder, the code given, records in memory from the seed, and collects
-notifications instead of sending them.
+notifications instead of sending them. In a container the code reaches the records, the model, push
+and the accounts through life's app API, with a session of its own (tools/appkit/api.py).
 
 The module also knows which apps' code is running in this process, so that an app is not removed
 for good under a run (`closed`).
@@ -24,7 +26,9 @@ from pathlib import Path
 
 import life
 from life.core import config
+from life.tools.appkit import api as app_api
 from life.tools.appkit import code as app_code
+from life.tools.appkit import containers
 from life.tools.appkit import spec as app_spec
 
 DEFAULT_TIMEOUT = app_spec.JOB_TIMEOUT
@@ -113,21 +117,45 @@ def run(app: dict, func: str, *, member_id: int, args: dict | None = None, test:
     if test:
         tmp = Path(tempfile.mkdtemp(prefix="app-test-", dir=config.work_dir()))
         try:
-            (tmp / "app.py").write_text(code or "", encoding="utf-8")
-            return _process(request, tmp, timeout)
+            (tmp / "src").mkdir()
+            (tmp / "src" / "app.py").write_text(code or "", encoding="utf-8")
+            return _go(request, tmp, timeout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     with _in_flight(app["id"]) as counted:
         if not counted:
             return failed(GONE)
-        if not (app_code.app_dir(app["id"], make=False) / "app.py").exists():
+        if app_code.read_code(app["id"]) is None:
             return failed("앱 코드가 아직 없어요.")
-        return _process(request, app_code.app_dir(app["id"]), timeout)
+        return _go(request, app_code.app_dir(app["id"]), timeout)
+
+
+def _go(request: dict, folder: Path, timeout: int) -> dict:
+    """The run, in the folder (its src/app.py is the code): in a container or a process."""
+    return _container(request, folder, timeout) if containers.use_container() else _process(request, folder, timeout)
+
+
+def _container(request: dict, folder: Path, timeout: int) -> dict:
+    """The run in a container, with a session of life's app API for it."""
+    why = containers.why_not()
+    if why is not None:
+        return failed(f"앱을 컨테이너로 돌리지 못했어요: {why}")
+    session = app_api.open_session(request["app"], request["member_id"], folder=folder, test=request["test"],
+                                   seed=request["seed"], seconds=timeout + containers.START_SECONDS + 60)
+    started = time.monotonic()
+    try:
+        out = containers.run({k: v for k, v in request.items() if k != "seed"}, src=folder / "src",
+                             files=folder / "files", state=folder / "state", token=session.token, timeout=timeout)
+    finally:
+        records = app_api.close_session(session)
+    if "ok" not in out:
+        return failed(out["error"], traceback=out.get("traceback"), seconds=round(time.monotonic() - started, 2))
+    return {**out, "records": records}
 
 
 def _process(request: dict, folder: Path, timeout: int) -> dict:
-    """Start the process in the folder (whose app.py is the code) and read its answer."""
-    request = {**request, "code_path": str(folder / "app.py"), "folder": str(folder)}
+    """Start the process in the folder and read its answer."""
+    request = {**request, "code_path": str(folder / "src" / "app.py"), "folder": str(folder)}
     fd, req_path = tempfile.mkstemp(prefix="run-", suffix=".json", dir=config.work_dir())
     os.close(fd)
     Path(req_path).write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")

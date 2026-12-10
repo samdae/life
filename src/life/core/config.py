@@ -170,6 +170,11 @@ class Settings:
     gant_url: str = "http://127.0.0.1:8035"
     last30days_script: str | None = None
     stock_trend_seconds: int = 240  # how long the SNS collection of a ticker may take
+    # Where an app's code runs (tools/appkit/containers.py): 'auto' = a container when the Docker engine
+    # answers and life serves its app API, else a process of life's own; 'container'; 'process'.
+    app_runtime: str = "auto"
+    app_memory: str = "1g"  # an app container's memory cap (docker --memory)
+    app_cpus: str = "1"  # its CPU cap (docker --cpus)
 
 
 # Field name -> annotation string ('int', 'float', 'str' or 'str | None').

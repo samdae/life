@@ -20,6 +20,8 @@ core        life/core/        config, db, llm, web shell, auth, push, family, pr
 ```
 
 - **Imports go downward only.** `core` imports nothing above it. One app never imports another.
+- **Below core: the app SDK** (`src/life_app`, 2026-12-11). It runs in an app's container, where life
+  is not, so it imports nothing of `life`; any layer may import it. App code imports only it.
 - **The assistant does not reach into an app.** An app registers what it offers (section 3) and the
   assistant asks the registry. Adding an app must not need a change in the assistant.
 - **Shared data lives in `core`.** Profile values and members are read and written through

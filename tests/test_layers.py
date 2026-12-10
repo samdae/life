@@ -213,3 +213,11 @@ def test_domain_of():
     assert domain_of("life.core.db.conn") == "core" and domain_of("life.core") == "core"
     assert domain_of("life.tools.appkit.store") == "tools.appkit"
     assert domain_of("life.boot") is None and domain_of("life") is None and domain_of("fastapi") is None
+
+
+def test_the_app_sdk_imports_nothing_of_life():
+    """src/life_app runs where life is not (an app's container): no import of life in it, anywhere.
+    life's own layers may import it (it is below core)."""
+    found = [f"{path.relative_to(SRC).as_posix()}: {target}" for path in sorted((SRC / "life_app").rglob("*.py"))
+             for target in sorted(imports_of(path))]
+    assert not found, "life_app must not import life:\n" + "\n".join(found)

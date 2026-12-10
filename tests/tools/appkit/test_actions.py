@@ -295,7 +295,7 @@ def kept_whole(conn, wife: int, app_id: int) -> bool:
     return (app_repo.get_app(conn, app_id) is not None and len(app_repo.list_records(conn, app_id)) == 2
             and runs_of(conn, app_id) == 1
             and all((folder / name).is_file() for name in (
-                "app.py", "app.prev.py", "files/seats.csv", "files/kept.bin", "state/diff-seen.json", "logs/check.log"))
+                "src/app.py", "src/app.prev.py", "src/.git/HEAD", "files/seats.csv", "files/kept.bin", "state/diff-seen.json", "logs/check.log"))
             and all(app_code.account_filled(member, app_id, "camp") for member in (1, wife)))
 
 

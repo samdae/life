@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from life.tools.toolkit.errors import ToolkitError
+from life_app.errors import ToolkitError
 
 HTTP_TIMEOUT = 20
 HOST_GAP_SECONDS = 1.0  # at least this long between two requests to one host
