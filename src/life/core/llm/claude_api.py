@@ -51,6 +51,13 @@ PRICES: dict[str, tuple[float, float, float]] = {
 _UNSUPPORTED = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
                 "minLength", "maxLength", "pattern", "minItems", "maxItems", "uniqueItems")
 _CREDIT_RE = re.compile(r"(?i)credit balance|billing|spend limit")
+# A 400 saying the schema is more than structured outputs compile (the build design's schema is).
+# The request then goes without `format`, with the schema in the prompt; the answer is checked
+# against the full schema here all the same. Such a schema is remembered for the process.
+_GRAMMAR_RE = re.compile(r"(?i)compiled grammar is too large|schema is too complex|too complex for compilation")
+_PLAIN_SCHEMAS: set[str] = set()
+PLAIN_SCHEMA_NOTE = ("\n\n---\n답은 아래 JSON 스키마를 따르는 JSON 객체 하나만 쓰세요. "
+                     "앞뒤에 다른 글이나 코드 블록 표시를 붙이지 마세요.\n\n{schema}\n")
 
 _NO_KEY_MESSAGE = (
     "Claude API 인증 정보가 없습니다. Claude Console에서 API 키를 만들어 secrets 폴더의 anthropic.key "
@@ -124,6 +131,24 @@ def _answer_text(message: Any) -> str | None:
     last_switch = max((i for i, b in enumerate(blocks) if getattr(b, "type", None) == "fallback"), default=-1)
     texts = [b.text for b in blocks[last_switch + 1:] if getattr(b, "type", None) == "text"]
     return "".join(texts) if texts else None
+
+
+def _json_of(text: str | None) -> Any:
+    """The JSON value of an answer. Without structured outputs a model may wrap it in a code block
+    or a line before it, so the outermost {...} is tried when the whole text does not parse."""
+    if text is None:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
 
 
 def _spent(message: Any) -> tuple[dict, int]:
@@ -202,19 +227,28 @@ class ClaudeApiProvider:
         (workdir / "prompt.md").write_text(full_prompt, encoding="utf-8")
         log_path = workdir / "run.log"
 
-        content: Any = full_prompt
-        if images:  # pictures first, then the text that refers to them
-            content = [*(image_block(Path(p)) for p in images), {"type": "text", "text": full_prompt}]
-        params = {
-            "model": model,
-            "max_tokens": MAX_TOKENS,
-            "messages": [{"role": "user", "content": content}],
-            "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": api_schema(schema)}},
-            "timeout": timeout,
-        }
+        schema_key = json.dumps(schema, sort_keys=True, ensure_ascii=False)
+        plain = schema_key in _PLAIN_SCHEMAS
+
+        def request_params() -> dict:
+            text = full_prompt
+            output_config: dict[str, Any] = {"effort": effort}
+            if plain:
+                text += PLAIN_SCHEMA_NOTE.format(schema=json.dumps(schema, ensure_ascii=False, indent=1))
+            else:
+                output_config["format"] = {"type": "json_schema", "schema": api_schema(schema)}
+            content: Any = text
+            if images:  # pictures first, then the text that refers to them
+                content = [*(image_block(Path(p)) for p in images), {"type": "text", "text": text}]
+            return {"model": model, "max_tokens": MAX_TOKENS, "messages": [{"role": "user", "content": content}],
+                    "output_config": output_config, "timeout": timeout}
+
+        params = request_params()
         started = time.monotonic()
         reason = "no attempt was made"
-        for attempt in (1, 2):
+        attempt = 0
+        while attempt < 2:
+            attempt += 1
             attempt_started = time.monotonic()
             try:
                 cancel.check()
@@ -231,8 +265,19 @@ class ClaudeApiProvider:
             except _TOO_LARGE_ERRORS as exc:
                 raise LLMOutputError(f"입력이 너무 커서 Claude API가 받지 않았습니다 ({type(exc).__name__})") from exc
             except anthropic.BadRequestError as exc:
-                if _CREDIT_RE.search(str(getattr(exc, "message", "") or "")):
+                said = str(getattr(exc, "message", "") or "")
+                if _CREDIT_RE.search(said):
                     raise LLMQuotaError("Claude API 크레딧이 부족합니다. 크레딧이 채워진 뒤 다시 실행하세요.") from exc
+                if not plain and _GRAMMAR_RE.search(said):
+                    plain = True
+                    _PLAIN_SCHEMAS.add(schema_key)
+                    params = request_params()
+                    with open(log_path, "a", encoding="utf-8") as fh:
+                        fh.write(f"=== attempt {attempt}: schema too large for structured outputs, "
+                                 "asking again with the schema in the prompt ===\n")
+                    log.warning("claude %s: schema too large for structured outputs, schema goes in the prompt", task)
+                    attempt -= 1
+                    continue
                 raise LLMError(f"Claude API가 요청을 거절했습니다: {str(getattr(exc, 'message', exc))[:300]}") from exc
             except anthropic.APITimeoutError as exc:
                 raise LLMError(f"Claude API가 {timeout}초 안에 답하지 않아 중단했습니다.") from exc
@@ -258,11 +303,7 @@ class ClaudeApiProvider:
             elif stop == "max_tokens":
                 reason = f"답이 출력 한도({MAX_TOKENS:,} 토큰)를 넘어 잘렸습니다"
             else:
-                text = _answer_text(message)
-                try:
-                    parsed = json.loads(text) if text is not None else None
-                except ValueError:
-                    parsed = None
+                parsed = _json_of(_answer_text(message))
                 problem = _validate(schema, parsed) if isinstance(parsed, dict) else "not a JSON object"
                 if problem is None:
                     data = parsed

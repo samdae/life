@@ -286,6 +286,15 @@ plan can link monthly credits to one Console organization).
   (`messages.stream(...).get_final_message()`), `timeout` passed through. `api_schema` drops
   the keywords structured outputs do not take (`minimum`, `maxLength`, `pattern`, ...); the full
   schema is checked with `jsonschema` after the answer, as for Codex.
+- **A schema too large for structured outputs.** The API compiles a schema into a grammar and
+  refuses one that is too large with a 400 ("The compiled grammar is too large", or "Schema is too
+  complex for compilation"). The app builder's design schema (`build.json`) is one: from
+  2026-12-10, when it gained the rounds of questions and the server code, every design call on
+  Claude was refused, and the tests (fake provider) did not see it. On that 400 the same request
+  goes again without `format`, with `PLAIN_SCHEMA_NOTE` and the schema (JSON) after the prompt; this
+  does not use up an attempt. The schema is remembered (`_PLAIN_SCHEMAS`, for the process), so
+  later calls with it go that way at once. The answer is read with `_json_of` (the whole text, or
+  the outermost `{...}` when the model wrapped it) and checked against the full schema as always.
 - **Refusal fallbacks.** For the models in `FALLBACK_MODELS` (Opus 5.5, Sonnet 5.5 and others
   that take it) the request goes through `client.beta.messages.stream` with
   `betas=["server-side-fallback-2026-07-01"]` and `fallbacks="default"`: when the model declines
@@ -298,7 +307,8 @@ plan can link monthly credits to one Console organization).
   errors (`max_retries=3`).
 - **Errors.** Rate limit after the SDK's retries, payment or spend-limit errors, and a 400 that
   says the credit balance is too low → `LLMQuotaError`. Request too large → `LLMOutputError`.
-  Authentication, other 400s (a wrong model name), timeouts, connection and server errors →
+  Authentication, other 400s (a wrong model name; not the schema-too-large 400 above), timeouts,
+  connection and server errors →
   `LLMError`. Messages are Korean and carry no prompt or model text.
 - **Records.** The final prompt goes to `work_dir()/<task>-<stamp>-<hex>/prompt.md` like Codex;
   `run.log` there gets one line per attempt (served model, stop reason, token counts, request

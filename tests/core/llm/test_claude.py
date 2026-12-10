@@ -72,7 +72,46 @@ def api_error(cls, status, message):
 @pytest.fixture
 def home(life_home, monkeypatch):
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "claude")
+    monkeypatch.setattr(claude_api, "_PLAIN_SCHEMAS", set())
     return life_home
+
+
+GRAMMAR_ERROR = ("The compiled grammar is too large, which would cause performance issues. Simplify your "
+                 "tool schemas or reduce the number of strict tools.")
+
+
+def test_a_schema_too_large_for_structured_outputs_goes_in_the_prompt(home):
+    """The app builder's design schema is more than the API compiles (400 on 2026-12-10)."""
+    client = FakeClient(api_error(anthropic.BadRequestError, 400, GRAMMAR_ERROR),
+                        msg('설계예요.\n```json\n{"n": 1, "word": "a"}\n```'),
+                        msg('{"n": 2, "word": "b"}'))
+    provider = ClaudeApiProvider(client=client)
+    first = provider.run("build", "설계해 줘", schema=SCHEMA, tier="smart")
+    assert first.data == {"n": 1, "word": "a"}
+    refused, plain = client.calls[0], client.calls[1]
+    assert "format" in refused["output_config"]
+    assert "format" not in plain["output_config"] and plain["output_config"]["effort"]
+    asked = plain["messages"][0]["content"]
+    assert asked.startswith("설계해 줘") and '"maxLength": 5' in asked and "JSON 객체 하나만" in asked
+    # remembered: the next call with that schema goes without structured outputs at once
+    assert provider.run("build", "또", schema=SCHEMA, tier="smart").data == {"n": 2, "word": "b"}
+    assert len(client.calls) == 3 and "format" not in client.calls[2]["output_config"]
+    assert [r["ok"] for r in usage.entries()] == [True, True]
+
+
+def test_without_structured_outputs_the_answer_is_still_checked_and_tried_once_more(home):
+    client = FakeClient(api_error(anthropic.BadRequestError, 400, "Schema is too complex for compilation."),
+                        msg('{"n": -1, "word": "a"}'), msg("답이 없어요"))
+    with pytest.raises(LLMOutputError):
+        ClaudeApiProvider(client=client).run("build", "p", schema=SCHEMA, tier="smart")
+    assert len(client.calls) == 3
+
+
+def test_other_bad_requests_are_not_asked_again(home):
+    client = FakeClient(api_error(anthropic.BadRequestError, 400, "model: not a valid model"))
+    with pytest.raises(LLMError):
+        ClaudeApiProvider(client=client).run("build", "p", schema=SCHEMA, tier="smart")
+    assert len(client.calls) == 1 and not claude_api._PLAIN_SCHEMAS
 
 
 def test_tiers_pick_the_claude_models_and_ask_for_the_schema(home):
