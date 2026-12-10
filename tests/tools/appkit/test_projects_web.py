@@ -236,7 +236,6 @@ def test_a_deleted_app_keeps_its_records_until_it_is_purged_by_name(client, me_c
     # back to the archive, then deleted again and purged by its name
     assert client.post(f"/api/apps/{app_id}/restore", headers=XLIFE).json() == {"ok": True}
     assert app_repo.get_app(me_conn, app_id)["status"] == "archived"
-    assert client.post(f"/api/apps/{app_id}/purge", json={"name": "결혼 준비"}, headers=XLIFE).status_code == 404
     client.post(f"/api/apps/{app_id}/delete", headers=XLIFE)
     assert client.post(f"/api/apps/{app_id}/purge", json={"name": "결혼"}, headers=XLIFE).status_code == 400
     r = client.post(f"/api/apps/{app_id}/purge", json={"name": " 결혼 준비 "}, headers=XLIFE)

@@ -71,6 +71,8 @@ def run_job(app: dict, job_key: str, member_id: int, *, manual: bool = False) ->
         run_id = app_repo.start_job_run(family, app["id"], job_key, member_id, manual=manual)
     finally:
         family.close()
+    if run_id is None:  # the app was removed for good after the caller read it
+        return runner.failed(runner.GONE)
     result = runner.run(app, job_key, member_id=member_id)
     tail = "\n".join((result.get("logs") or [])[-LOG_TAIL_LINES:])
     if result.get("traceback"):
