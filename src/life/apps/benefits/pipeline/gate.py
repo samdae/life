@@ -1,4 +1,4 @@
-"""What the extraction reads, decided by code. See docs/IMPLEMENTATION.md section 8.2.
+"""What the extraction reads, decided by code. docs/impl/32-apps-benefits-pipeline.md
 
 Government documents say the same thing many times: a booklet, its detailed edition, a Q&A and
 an infographic next to a summary; this year's guide repeating most of last year's; a press

@@ -1,4 +1,4 @@
-"""정부24 공공서비스(혜택) catalog. See docs/IMPLEMENTATION.md section 7.6.
+"""정부24 공공서비스(혜택) catalog. docs/impl/31-apps-benefits-collect.md
 
 The whole list (about 11,000 services) and the support-condition codes of every service are
 read through the 공공데이터포털 API in about 25 requests and stored in catalog_entries. No LLM.

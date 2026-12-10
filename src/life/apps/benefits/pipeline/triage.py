@@ -1,6 +1,6 @@
-"""First look at catalog items with the fast model. See docs/IMPLEMENTATION.md section 8.12.
+"""First look at catalog items with the fast model. docs/impl/32-apps-benefits-pipeline.md
 
-The code screen (pipeline/catalog.py) leaves a few hundred services for a household. Reading
+The code screen (pipeline/catalog_screen.py) leaves a few hundred services for a household. Reading
 every one of them in full with the smart model would cost more than a day's tokens, so the fast
 model first sees only the title, the agency and a line on who it is for, many at a time, and
 drops what plainly does not concern the household. What it keeps goes on to the judge.
@@ -17,7 +17,7 @@ from life.core import config
 from life.apps.benefits.repo import member as benefit_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutputError, LLMProvider,
                                LLMQuotaError, load_schema, render_prompt)
-from life.apps.benefits.pipeline import catalog
+from life.apps.benefits.pipeline import catalog_screen
 from life.core.profile import fields
 from life.core.profile.eval import deps_unchanged, snapshot_deps
 
@@ -111,7 +111,7 @@ def triage(me_conn, provider: LLMProvider, items: list[dict], profile: dict, pha
             if item is None:
                 continue
             keys = {k for k in res["used_fields"] if k in fields.FIELD_BY_KEY}
-            keys |= catalog.dep_keys((item["body"].get("catalog") or {}).get("facts") or {})
+            keys |= catalog_screen.dep_keys((item["body"].get("catalog") or {}).get("facts") or {})
             deps = snapshot_deps(sorted(keys), profile, as_of=as_of)
             why = res["why"].strip() or "간단 검토에서 제외"
             benefit_repo.save_triage(me_conn, item_id=item["id"], item_version=item["current_version"],

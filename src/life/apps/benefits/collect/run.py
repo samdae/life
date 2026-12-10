@@ -1,4 +1,4 @@
-"""Collection run: discover, store raw bytes, insert documents. See IMPLEMENTATION.md 7.4."""
+"""Collection run: discover, store raw bytes, insert documents. docs/impl/31-apps-benefits-collect.md"""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import logging
 from collections.abc import Sequence
 
 from life.core import config
-from life.apps.benefits.collect.adapters import Fetched, discover
+from life.apps.benefits.collect.adapters import discover
+from life.apps.benefits.collect.fetched import Fetched
 from life.core.http import PoliteClient
 from life.apps.benefits.collect.parse import html_to_text
 from life.apps.benefits.repo import policy as policy_repo

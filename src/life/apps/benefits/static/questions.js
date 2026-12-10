@@ -1,24 +1,29 @@
-/* Question cards: answer or skip. */
+/* The questions page (/questions): answer a judging question or skip it. */
 (function () {
   "use strict";
 
-  document.addEventListener("click", function (event) {
+  var Life = window.Life;
+  var page = null; /* the page while it is on screen */
+  var refreshing = null; /* the wait between "저장했어요." and showing the page again */
+
+  function onClick(event) {
     var answer = event.target.closest("[data-answer]");
     var dismiss = event.target.closest("[data-dismiss]");
     var button = answer || dismiss;
     if (!button) return;
     var card = button.closest("[data-question]");
+    if (!card) return;
     var id = card.dataset.questionId;
     var errorBox = card.querySelector(":scope > [data-error]");
-    window.Life.showError(errorBox, "");
+    Life.showError(errorBox, "");
 
     if (dismiss) {
-      window.Life.busy(button, async function () {
+      Life.busy(button, async function () {
         try {
-          await window.Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/dismiss");
-          location.reload();
+          await Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/dismiss");
+          Life.refresh();
         } catch (e) {
-          window.Life.showError(errorBox, e.message);
+          Life.showError(errorBox, e.message);
         }
       });
       return;
@@ -32,23 +37,36 @@
       fieldError.textContent = "";
     }
     if (value === null) {
-      window.Life.showError(errorBox, "값을 입력해 주세요. 모르면 건너뛰기를 누르세요.");
+      Life.showError(errorBox, "값을 입력해 주세요. 모르면 건너뛰기를 누르세요.");
       return;
     }
-    window.Life.busy(
+    Life.busy(
       button,
       async function () {
         try {
-          await window.Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/answer", { value: value });
-          window.Life.toast("저장했어요.");
-          setTimeout(function () {
-            location.reload();
+          await Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/answer", { value: value });
+          Life.toast("저장했어요.");
+          if (!page) return; /* the page left while the answer was being saved */
+          refreshing = setTimeout(function () {
+            Life.refresh();
           }, 500);
         } catch (e) {
-          window.Life.showError(errorBox, e.message);
+          Life.showError(errorBox, e.message);
         }
       },
       "저장 중…"
     );
+  }
+
+  Life.page("questions", {
+    mount: function (root) {
+      page = root;
+      page.addEventListener("click", onClick);
+    },
+    unmount: function () {
+      clearTimeout(refreshing);
+      page.removeEventListener("click", onClick);
+      page = refreshing = null;
+    },
   });
 })();

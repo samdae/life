@@ -1,4 +1,4 @@
-"""The daily briefing, built without an LLM. See docs/IMPLEMENTATION.md section 8.6.
+"""The daily briefing, built without an LLM. docs/impl/32-apps-benefits-pipeline.md
 
 There is no weekly list any more (2026-12-08): what was filtered out is on the 걸러낸 것 page,
 grouped by category, at any time."""

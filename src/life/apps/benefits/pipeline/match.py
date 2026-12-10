@@ -1,4 +1,4 @@
-"""Judge which items apply to the owner. See docs/IMPLEMENTATION.md section 8.5."""
+"""Judge which items apply to the owner. docs/impl/32-apps-benefits-pipeline.md"""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.provider import (Budget, BudgetExhausted, LLMError, LLMOutputError,
                                LLMProvider, LLMQuotaError, load_schema, render_prompt)
-from life.apps.benefits.pipeline import catalog, triage
+from life.apps.benefits.pipeline import catalog, catalog_screen, triage
+from life.apps.benefits.pipeline.catalog_household import Household
 from life.core.evidence import evidence_windows, quote_in_text
 from life.apps.benefits.pipeline.point import profile_json_text, unknown_fields_text
 from life.core.profile import fields
@@ -157,7 +158,7 @@ def match_all(policy_conn, me_conn, provider: LLMProvider, *, budget: Budget,
         return stats
     stats["catalog"] = catalog.refresh(policy_conn, me_conn, as_of=as_of)
     phash = profile_repo.profile_hash(me_conn)
-    house = catalog.Household(profile, as_of)
+    house = Household(profile, as_of)
 
     unjudged: list[dict] = []
     rejudge: list[dict] = []
@@ -273,7 +274,7 @@ def _save_result(me_conn, item: dict, res: dict, full: str, profile: dict, phash
     keys.update(m["field"] for m in res["missing"] if m.get("field"))
     facts = (item["body"].get("catalog") or {}).get("facts")
     if facts:
-        keys.update(catalog.dep_keys(facts))
+        keys.update(catalog_screen.dep_keys(facts))
     deps = snapshot_deps(sorted(keys), profile, as_of=as_of)
     benefit_repo.save_match(
         me_conn, item_id=item["id"], item_version=item["current_version"], profile_hash=phash,

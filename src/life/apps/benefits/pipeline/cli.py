@@ -1,4 +1,4 @@
-"""Pipeline commands. See docs/IMPLEMENTATION.md section 8.9."""
+"""Pipeline commands. docs/impl/32-apps-benefits-pipeline.md"""
 
 from __future__ import annotations
 

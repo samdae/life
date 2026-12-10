@@ -1,4 +1,5 @@
-"""The 정부24 catalog screen and its items (no LLM)."""
+"""The 정부24 catalog (no LLM): a service's facts and region (catalog_facts), the screen (catalog_screen),
+and the whole catalog as items and questions (catalog)."""
 
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import Budget
-from life.apps.benefits.pipeline import catalog
+from life.apps.benefits.pipeline import catalog, catalog_facts, catalog_screen
 from life.apps.benefits.pipeline.match import match_all
 
 AS_OF = date(2026, 12, 7)
@@ -46,11 +47,11 @@ def cond(sid, **codes):
 
 def entry_of(service, condition=None, regions=None):
     [row] = gov24.to_rows([service], [condition or cond(service["서비스ID"])])
-    return catalog.facts(row, regions or {})
+    return catalog_facts.facts(row, regions or {})
 
 
 def check(service, condition=None, profile=OWNER, regions=None):
-    return catalog.screen(entry_of(service, condition, regions), profile, AS_OF)
+    return catalog_screen.screen(entry_of(service, condition, regions), profile, AS_OF)
 
 
 # --- regions -----------------------------------------------------------------------------------
@@ -60,15 +61,15 @@ def check(service, condition=None, profile=OWNER, regions=None):
                                       ("강원특별자치도교육청", "강원"), ("전라북도", "전북"), ("서울특별시 광진구", "서울"),
                                       ("서울시", "서울"), ("고양시", None), ("", None)])
 def test_sido_key_reads_old_and_new_names(name, key):
-    assert catalog.sido_key(name) == key
+    assert catalog_facts.sido_key(name) == key
 
 
 def test_local_corporations_take_the_region_of_their_government():
     rows = gov24.to_rows([svc("G1", "고양시 사업", agency="경기도 고양시", kind="시군구", code="3780000"),
                           svc("C1", "공사 사업", agency="고양도시개발공사", kind="지방공기업", code="3780000")], [])
-    regions = catalog.region_map(rows)
+    regions = catalog_facts.region_map(rows)
     assert regions["3780000"] == ("경기", "고양시")
-    f = catalog.facts(rows[1], regions)
+    f = catalog_facts.facts(rows[1], regions)
     assert (f["local"], f["sido"], f["sigungu"], f["region_known"]) == (True, "경기", "고양시", True)
 
 

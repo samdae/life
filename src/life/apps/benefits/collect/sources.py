@@ -1,4 +1,4 @@
-"""Seed sources for v1 and the function that registers them. See IMPLEMENTATION.md 7.4.
+"""Seed sources for v1 and the function that registers them. docs/impl/31-apps-benefits-collect.md
 
 Every seed URL was fetched on 2026-12-03 and the structure the adapters rely on was checked
 (the 국세청 종합소득세 and 근로·자녀장려금 pages on 2026-12-07).

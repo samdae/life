@@ -13,7 +13,7 @@ from datetime import date
 
 from life.core import config
 from life.apps.benefits.repo import policy as policy_repo
-from life.apps.benefits.pipeline.upsert import _evidence_rows
+from life.apps.benefits.pipeline.quotes import evidence_rows
 
 log = logging.getLogger("life.pipeline")
 
@@ -73,7 +73,7 @@ def refresh_item_statuses(policy_conn, *, today: date | None = None) -> dict:
                 basis_note=item["basis_note"], as_of=item["as_of"], body=item["body"],
                 document_id=base["document_id"], section_id=base.get("section_id"),
                 change_summary=f"시행일({start})이 되어 시행 중으로 바뀌었습니다.")
-            policy_repo.add_evidence(policy_conn, item["id"], version, _evidence_rows(item["body"]))
+            policy_repo.add_evidence(policy_conn, item["id"], version, evidence_rows(item["body"]))
             stats["started"] += 1
     if stats["started"] or stats["ended"]:
         log.info("lifecycle: %s", stats)

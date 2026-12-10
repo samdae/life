@@ -1,4 +1,4 @@
-"""Section extraction. See docs/IMPLEMENTATION.md section 8.2."""
+"""Section extraction. docs/impl/32-apps-benefits-pipeline.md"""
 
 from __future__ import annotations
 

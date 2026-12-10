@@ -1,4 +1,4 @@
-"""POINT: the watch memo the judge reads. See docs/IMPLEMENTATION.md section 8.4."""
+"""POINT: the watch memo the judge reads. docs/impl/32-apps-benefits-pipeline.md"""
 
 from __future__ import annotations
 
