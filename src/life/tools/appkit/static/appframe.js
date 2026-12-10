@@ -207,28 +207,43 @@
   }
 
   /* ---- an app page: the frame is answered from the server; an error of the screen shows in the banner ---- */
+  /* The banner says what went wrong in the screen now shown. Its 채팅으로 고치기 link takes the first error
+     of that screen with it; the address it had before is kept in data-base. */
+  function showFrameError(root, message) {
+    var banner = root.querySelector("[data-frame-error]");
+    if (!banner) return;
+    banner.querySelector("[data-frame-error-text]").textContent = message || "알 수 없는 오류";
+    var fix = banner.querySelector("[data-fix-link]");
+    if (fix && !fix.dataset.base) {
+      fix.dataset.base = fix.getAttribute("href");
+      fix.href = fix.dataset.base + encodeURIComponent("화면 오류 \"" + (message || "").slice(0, 120) + "\" 고쳐줘");
+    }
+    banner.hidden = false;
+  }
+
+  /* Another screen comes: what the banner said was about the one before. */
+  function clearFrameError(root) {
+    var banner = root.querySelector("[data-frame-error]");
+    if (!banner) return;
+    banner.hidden = true;
+    var fix = banner.querySelector("[data-fix-link]");
+    if (fix && fix.dataset.base) {
+      fix.href = fix.dataset.base;
+      delete fix.dataset.base;
+    }
+  }
+
   function mountAppFrame(root, frame) {
     var bridge = bridges.get(frame);
     var version = frame.dataset.version || "";
     if (bridge && bridge.version === version) return; /* the same frame with the same screen: left as it is */
-    var banner = root.querySelector("[data-frame-error]");
-    if (banner) banner.hidden = true; /* what it said was about the screen before */
+    clearFrameError(root);
     if (bridge) { /* the same element, another screen behind its address: load it again */
       bridge.version = version;
       frame.src = frame.getAttribute("src");
       return;
     }
-    attach(frame, serverBackend(frame.dataset.appId), function (message) {
-      var banner = root.querySelector("[data-frame-error]");
-      if (!banner) return;
-      banner.querySelector("[data-frame-error-text]").textContent = message || "알 수 없는 오류";
-      var fix = banner.querySelector("[data-fix-link]");
-      if (fix && !fix.dataset.done) {
-        fix.dataset.done = "1";
-        fix.href += encodeURIComponent("화면 오류 \"" + (message || "").slice(0, 120) + "\" 고쳐줘");
-      }
-      banner.hidden = false;
-    });
+    attach(frame, serverBackend(frame.dataset.appId), function (message) { showFrameError(root, message); });
   }
 
   /* ---- a chat preview of a proposed app: answered from memory, starting from its seed ---- */
