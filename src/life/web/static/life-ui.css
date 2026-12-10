@@ -1,5 +1,5 @@
 /* life-ui.css: life's components, one set for life's own pages and for the app screens the model
-   writes (life.apps.screen.compose puts this file inside every app frame). See the UI 모음 page
+   writes (life.tools.appkit.screen.compose puts this file inside every app frame). See the UI 모음 page
    (/settings/ui) for every part in both themes.
 
    Colours come in light/dark pairs written once: color-mix(in srgb, DARK var(--dk), LIGHT).

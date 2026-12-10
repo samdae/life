@@ -1,9 +1,9 @@
 """The app page's 자동 작업 · 계정 sheet, the frame's life.call, and 만들기 on a 기획서 (web)."""
 from __future__ import annotations
 
-from life.apps import code as app_code
-from life.db import me_repo
-from life.pipeline import chat
+from life.tools.appkit import code as app_code
+from life.core.db import me_repo
+from life.assistant.chat import chat
 
 from ..test_apps_code import CODE, watch_spec
 from .conftest import XLIFE

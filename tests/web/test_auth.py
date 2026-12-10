@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from life.web import auth
+from life.core import auth
 
 PASSWORD = "correct horse battery"
 XLIFE = {"X-Life": "1"}
@@ -150,7 +150,7 @@ class _Req:
 
 
 def test_session_member_checks_status_password_and_epoch(life_home, me_conn):
-    from life.db import family_repo
+    from life.core import family as family_repo
 
     wife = family_repo.add_member(me_conn, "아내")
     assert auth.session_member(_Req(auth.make_session_value(wife, 0)), me_conn) is None  # no password yet

@@ -7,9 +7,9 @@ from datetime import date
 
 import pytest
 
-from life.apps import spec as app_spec
-from life.apps import views as app_views
-from life.apps.spec import SpecError, clean_record, clean_seed, upgrade_spec, validate_spec
+from life.tools.appkit import spec as app_spec
+from life.tools.appkit import views as app_views
+from life.tools.appkit.spec import SpecError, clean_record, clean_seed, upgrade_spec, validate_spec
 
 TODAY = date(2026, 12, 8)
 

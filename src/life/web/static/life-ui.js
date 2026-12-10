@@ -1,5 +1,5 @@
 /* life-ui.js: life's moving parts, for life's own pages and for the app screens the model writes
-   (life.apps.screen.compose puts this file inside every app frame, where life.ui is this object).
+   (life.tools.appkit.screen.compose puts this file inside every app frame, where life.ui is this object).
 
    LifeUI.sheet / confirm / alert / toast       layers: a bottom sheet, a dialog, a toast with an action
    LifeUI.pickDate / pickMonth / pickTime / pickOption   pickers in a sheet; each returns a Promise of

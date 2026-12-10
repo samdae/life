@@ -8,13 +8,14 @@ from datetime import date
 
 import pytest
 
-from life.collect import gov24
-from life.collect.sources import seed_sources
-from life.db import me_repo, policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, LLMOutputError
-from life.pipeline import triage as triage_mod
-from life.pipeline.match import match_all
+from life.apps.benefits.collect import gov24
+from life.apps.benefits.collect.sources import seed_sources
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, LLMOutputError
+from life.apps.benefits.pipeline import triage as triage_mod
+from life.apps.benefits.pipeline.match import match_all
 
 AS_OF = date(2026, 12, 7)
 PROFILE = {"birth_year": 1990, "gender": "남성", "marital_status": "기혼", "children_birth_years": [2022],
@@ -130,7 +131,7 @@ def test_judge_batches_are_packed_by_size(policy_conn, me_conn, items, monkeypat
 
 
 def test_brief_of_keeps_it_short(policy_conn, me_conn, items):
-    from life.pipeline import catalog
+    from life.apps.benefits.pipeline import catalog
 
     catalog.refresh(policy_conn, me_conn, as_of=AS_OF)
     item = next(i for i in policy_repo.list_items(policy_conn) if i["title"] == "아동수당")

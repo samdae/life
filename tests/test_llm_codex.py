@@ -8,9 +8,9 @@ import time
 
 import pytest
 
-from life.llm import codex_cli
-from life.llm.codex_cli import CodexCliProvider, cleanup_workdirs
-from life.llm.provider import LLMError, LLMOutputError, LLMQuotaError
+from life.core.llm import codex_cli
+from life.core.llm.codex_cli import CodexCliProvider, cleanup_workdirs
+from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError
 
 SCHEMA = {
     "type": "object",
@@ -200,7 +200,7 @@ def test_lean_mode_is_kept_when_the_model_answered_badly(env):
 
 
 def test_usage_of_every_attempt_is_logged(env):
-    from life.llm import usage
+    from life.core.llm import usage
 
     env.steps = [(0, good_events(100, 10), "", "{bad"), (0, good_events(200, 20), "", GOOD)]
     run(tier="fast")
@@ -451,8 +451,8 @@ def test_timeout_kills_process_tree_and_raises(env, monkeypatch):
 
 
 def test_a_stopped_call_kills_the_process_and_is_not_retried(env, monkeypatch):
-    from life.llm import cancel
-    from life.llm.provider import LLMCancelled
+    from life.core.llm import cancel
+    from life.core.llm.provider import LLMCancelled
 
     monkeypatch.setattr(codex_cli.sys, "platform", "win32")
     env.steps = ["block"]

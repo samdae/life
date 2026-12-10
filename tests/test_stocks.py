@@ -88,7 +88,7 @@ def script(life_home, tmp_path, monkeypatch):
 
 @pytest.fixture
 def family(life_home):
-    from life.db import conn
+    from life.core.db import conn
 
     c = conn.connect_family()
     yield c
@@ -97,7 +97,7 @@ def family(life_home):
 
 @pytest.fixture
 def gant_columns(monkeypatch):
-    from life.stocks import gant
+    from life.apps.stocks import gant
 
     asked = []
 
@@ -118,7 +118,7 @@ def gant_columns(monkeypatch):
 
 
 def test_gant_reads_the_day_the_archive_and_one_column(life_home, monkeypatch):
-    from life.stocks import gant
+    from life.apps.stocks import gant
 
     calls = []
     monkeypatch.setattr(gant, "_get", lambda path, params=None: calls.append((path, params)) or {"posts": []})
@@ -138,7 +138,7 @@ def test_gant_reads_the_day_the_archive_and_one_column(life_home, monkeypatch):
 
 
 def test_gant_down_is_its_own_error(life_home, monkeypatch):
-    from life.stocks import gant
+    from life.apps.stocks import gant
 
     monkeypatch.setenv("LIFE_GANT_URL", "http://127.0.0.1:9")  # nothing listens there
     with pytest.raises(gant.GantUnavailable):
@@ -149,7 +149,7 @@ def test_gant_down_is_its_own_error(life_home, monkeypatch):
 
 
 def test_resolve_finds_the_symbol_and_a_plain_name(life_home):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_NVDA, "finance/search": YAHOO_NVDA})
     us = trend.resolve("nvda", fetch)
@@ -167,7 +167,7 @@ def test_resolve_finds_the_symbol_and_a_plain_name(life_home):
 
 
 def test_resolve_falls_back_to_the_words_typed(life_home):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     hangul = fetcher({})  # Naver does not answer either
     info = trend.resolve("삼성전자", hangul)
@@ -181,7 +181,7 @@ def test_resolve_falls_back_to_the_words_typed(life_home):
 
 
 def test_a_korean_name_is_turned_into_its_code_first(life_home):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_SAMSUNG, "lang=en-US": YAHOO_SAMSUNG_EN,
                      "finance/search": YAHOO_SAMSUNG})
@@ -194,7 +194,7 @@ def test_a_korean_name_is_turned_into_its_code_first(life_home):
 
 
 def test_suggest_lists_stocks_from_naver(life_home, monkeypatch):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_SAMSUNG})
     assert trend.suggest("  삼성  ", fetch) == [
@@ -215,7 +215,7 @@ def test_suggest_lists_stocks_from_naver(life_home, monkeypatch):
 
 
 def test_news_reads_google_news_newest_first_without_repeats(life_home):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     fetch = fetcher({"news.google.com": RSS.encode("utf-8")})
     rows, note = trend.news({"name": "NVIDIA", "name_en": "NVIDIA", "ticker": "NVDA", "korean": False}, fetch)
@@ -230,7 +230,7 @@ def test_news_reads_google_news_newest_first_without_repeats(life_home):
 
 
 def test_social_runs_last30days_with_the_keyless_sources(script, monkeypatch):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     monkeypatch.setenv("CLAUDECODE", "1")
     run = program(L30)
@@ -246,7 +246,7 @@ def test_social_runs_last30days_with_the_keyless_sources(script, monkeypatch):
 
 
 def test_social_says_why_it_has_nothing(life_home, script, monkeypatch, tmp_path):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     kr = {"name": "삼성전자", "name_en": "SamsungElec", "ticker": "005930", "korean": True}
     run = program(L30)
@@ -263,7 +263,7 @@ def test_social_says_why_it_has_nothing(life_home, script, monkeypatch, tmp_path
 
 
 def test_clean_result_keeps_only_known_references():
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     sources = {"social": [{}], "news": [{}, {}], "columns": [{}]}
     out = trend.clean_result({**RESULT, "mood": "대박"}, sources)
@@ -272,8 +272,8 @@ def test_clean_result_keeps_only_known_references():
 
 
 def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns):
-    from life.llm.fake import FakeProvider
-    from life.stocks import trend
+    from life.core.llm.fake import FakeProvider
+    from life.apps.stocks import trend
 
     tid = trend.create(family, 1, "NVDA")
     provider = FakeProvider({"stock_trend": RESULT})
@@ -298,8 +298,8 @@ def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns)
 
 
 def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, monkeypatch):
-    from life.llm.fake import FakeProvider
-    from life.stocks import gant, trend
+    from life.core.llm.fake import FakeProvider
+    from life.apps.stocks import gant, trend
 
     monkeypatch.setattr(gant, "search", lambda **kw: (_ for _ in ()).throw(gant.GantUnavailable("down")))
     tid = trend.create(family, 1, "ZZZZ")
@@ -314,8 +314,8 @@ def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, m
 
 
 def test_a_trend_deleted_while_it_runs_stops_before_the_model(family, script, gant_columns, monkeypatch):
-    from life.llm.fake import FakeProvider
-    from life.stocks import trend
+    from life.core.llm.fake import FakeProvider
+    from life.apps.stocks import trend
 
     tid = trend.create(family, 1, "NVDA")
     assert trend.delete(family, 2, tid) is False and trend.get(family, tid)  # not theirs
@@ -333,7 +333,7 @@ def test_a_trend_deleted_while_it_runs_stops_before_the_model(family, script, ga
 
 
 def test_a_trend_left_running_is_failed_when_the_worker_starts(family):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     tid = trend.create(family, 1, "NVDA")
     trend._claim(family)

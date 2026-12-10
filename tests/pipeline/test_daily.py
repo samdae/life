@@ -4,10 +4,12 @@ import types
 
 import pytest
 
-from life.db import me_repo, policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import LLMError, LLMQuotaError
-from life.pipeline import daily, remind
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import LLMError, LLMQuotaError
+from life.apps.benefits.pipeline import daily
+from life.assistant.briefing import remind
 
 
 def judge_fn(prompt, files):
@@ -33,16 +35,16 @@ def _everyone_ready(request, monkeypatch):
 @pytest.fixture
 def fakes(monkeypatch):
     calls = []
-    import life.collect.parse as parse
-    import life.collect.run as run
-    import life.collect.sources as sources
+    import life.apps.benefits.collect.parse as parse
+    import life.apps.benefits.collect.run as run
+    import life.apps.benefits.collect.sources as sources
     monkeypatch.setattr(sources, "seed_sources", lambda conn: calls.append("seed"))
     monkeypatch.setattr(run, "collect_all", lambda conn, **kw: calls.append("collect") or {"new_documents": 2})
     monkeypatch.setattr(parse, "parse_pending", lambda conn: calls.append("parse") or {"parsed": 1})
-    push = types.ModuleType("life.web.push")
+    push = types.ModuleType("life.core.push")
     push.sent = []
     push.send_briefing_push = lambda conn, briefing: push.sent.append(briefing["id"]) or {"sent": 1, "removed": 0, "failed": 0}
-    monkeypatch.setitem(sys.modules, "life.web.push", push)
+    monkeypatch.setitem(sys.modules, "life.core.push", push)
     monkeypatch.setattr(remind, "morning_sent", lambda conn, now: True)  # the run pushes on its own
     return types.SimpleNamespace(calls=calls, push=push)
 
@@ -87,7 +89,7 @@ def test_already_running(me_conn, fakes):
 
 
 def test_missing_packages_are_skipped(policy_conn, me_conn, put_item, monkeypatch):
-    for name in ("life.collect.run", "life.collect.parse", "life.web.push"):
+    for name in ("life.apps.benefits.collect.run", "life.apps.benefits.collect.parse", "life.core.push"):
         monkeypatch.setitem(sys.modules, name, None)
     put_item()
     me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
@@ -101,7 +103,7 @@ def test_missing_packages_are_skipped(policy_conn, me_conn, put_item, monkeypatc
 
 
 def test_step_failure_isolated(policy_conn, me_conn, fakes, monkeypatch):
-    import life.collect.run as run
+    import life.apps.benefits.collect.run as run
     def boom(conn, **kw):
         raise RuntimeError("network down")
     monkeypatch.setattr(run, "collect_all", boom)
@@ -112,7 +114,7 @@ def test_step_failure_isolated(policy_conn, me_conn, fakes, monkeypatch):
 
 
 def test_all_failed_is_error(me_conn, fakes, monkeypatch):
-    import life.collect.run as run
+    import life.apps.benefits.collect.run as run
     monkeypatch.setattr(run, "collect_all", lambda conn, **kw: 1 / 0)
     stats = daily.run_daily(steps=["collect"], provider=provider())
     assert stats["status"] == "error"
@@ -163,10 +165,10 @@ def test_passed_deadline_leaves_the_briefing(policy_conn, me_conn, put_item, ext
     due = {"text": "납부", "due": "2026-12-15", "due_text": None, "documents": [], "quote": None}
     item = put_item(extracted(title="종합부동산세 납부", kind="deadline", actions=[due]))
     me_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
-    monkeypatch.setattr("life.config.today_local", lambda: date(2026, 12, 10))
+    monkeypatch.setattr("life.core.config.today_local", lambda: date(2026, 12, 10))
     stats = daily.run_daily(steps=["point", "match", "brief"], provider=provider())
     assert stats["steps"]["brief"]["entries"] == 1
-    monkeypatch.setattr("life.config.today_local", lambda: date(2026, 12, 16))
+    monkeypatch.setattr("life.core.config.today_local", lambda: date(2026, 12, 16))
     stats = daily.run_daily(steps=["brief"], provider=provider())
     assert stats["steps"]["brief"]["entries"] == 0
     assert policy_repo.get_item(policy_conn, item["id"])["status"] == "종료"
@@ -190,8 +192,8 @@ def test_members_under_30_percent_get_no_benefit_search(policy_conn, me_conn, pu
 
 @pytest.mark.gate
 def test_each_ready_member_gets_their_own_run(policy_conn, me_conn, put_item, fakes, fill_profile):
-    from life.db import family_repo
-    from life.db.conn import connect_member
+    from life.core import family as family_repo
+    from life.core.db.conn import connect_member
 
     put_item()
     fill_profile(me_conn, total_salary=50_000_000)
@@ -223,7 +225,7 @@ def test_each_ready_member_gets_their_own_run(policy_conn, me_conn, put_item, fa
 def test_no_weekly_list_on_mondays(policy_conn, me_conn, fakes, monkeypatch):
     # the weekly 걸러낸 것 list was only reachable through 지난 브리핑, which is gone (2026-12-08)
     from datetime import date
-    monkeypatch.setattr("life.config.today_local", lambda: date(2026, 12, 7))
+    monkeypatch.setattr("life.core.config.today_local", lambda: date(2026, 12, 7))
     stats = daily.run_daily(steps=["brief"], provider=provider())
     assert "weekly_entries" not in stats["steps"]["brief"]
     assert me_repo.get_briefing(me_conn, kind="weekly") is None

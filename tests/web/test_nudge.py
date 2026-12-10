@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from life import config
-from life.pipeline import nudge
+from life.core import config
+from life.assistant.suggest import nudge
 
 from .conftest import XLIFE
 

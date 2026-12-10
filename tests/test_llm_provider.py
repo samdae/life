@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from life.llm import provider
-from life.llm.codex_cli import CodexCliProvider
-from life.llm.fake import FakeProvider
-from life.llm.provider import (
+from life.core.llm import provider
+from life.core.llm.codex_cli import CodexCliProvider
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import (
     Budget,
     BudgetExhausted,
     LLMError,
@@ -44,7 +44,7 @@ def test_budget_exhausted_does_not_change_used():
 
 
 def _log_tokens(n: int) -> None:
-    from life.llm import usage
+    from life.core.llm import usage
 
     usage.record(task="t", tier="fast", model="m", seconds=1, usage={"input": n, "output": 0}, ok=True)
 
@@ -75,7 +75,7 @@ def test_budget_takes_what_is_left_of_the_daily_cap(monkeypatch):
 def test_budget_keeps_counting_past_midnight(monkeypatch):
     from datetime import date
 
-    from life import config
+    from life.core import config
 
     monkeypatch.setenv("LIFE_MAX_LLM_TOKENS_PER_DAY", "1000")
     monkeypatch.setattr(config, "today_local", lambda: date(2026, 12, 7))

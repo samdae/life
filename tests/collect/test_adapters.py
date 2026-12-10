@@ -3,10 +3,10 @@ from datetime import date
 
 import pytest
 
-from life import config
-from life.collect.adapters import Fetched, discover, sniff_format, unwrap_archive
-from life.collect.http import FetchError
-from life.collect.sources import SEED_SOURCES
+from life.core import config
+from life.apps.benefits.collect.adapters import Fetched, discover, sniff_format, unwrap_archive
+from life.core.http import FetchError
+from life.apps.benefits.collect.sources import SEED_SOURCES
 
 NTS = "https://www.nts.go.kr"
 KOREA = "https://www.korea.kr"
@@ -162,7 +162,7 @@ def test_nts_income_page_takes_its_title_from_the_seed(site_factory, fixture_byt
 
 
 def test_nts_income_page_text_is_the_contents_block(fixture_bytes):
-    from life.collect.parse import html_to_text
+    from life.apps.benefits.collect.parse import html_to_text
 
     text = html_to_text(fixture_bytes("nts_income_refund.html"),
                         selectors=seed("nts.income.refund")["config"]["selectors"])

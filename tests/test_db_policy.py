@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from life.db import conn as db_conn
-from life.db import policy_repo as repo
+from life.core.db import conn as db_conn
+from life.apps.benefits.repo import policy as repo
 
 
 def make_source(conn, key="nts.test", domain="tax"):
@@ -364,7 +364,7 @@ def test_connection_setup(life_home):
 
 
 def test_version_1_databases_are_migrated_and_keep_their_rows(life_home):
-    import life.config as config
+    import life.core.config as config
 
     # a me.db made by the first release, with one verdict in it
     me_path = config.me_db_path()

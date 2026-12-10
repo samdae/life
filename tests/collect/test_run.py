@@ -3,12 +3,12 @@ from datetime import date
 
 import pytest
 
-from life import config
-from life.collect import run as run_module
-from life.collect.adapters import Fetched
-from life.collect.run import collect_all, content_hash_for
-from life.collect.sources import SEED_SOURCES, seed_sources
-from life.db import policy_repo
+from life.core import config
+from life.apps.benefits.collect import run as run_module
+from life.apps.benefits.collect.adapters import Fetched
+from life.apps.benefits.collect.run import collect_all, content_hash_for
+from life.apps.benefits.collect.sources import SEED_SOURCES, seed_sources
+from life.apps.benefits.repo import policy as policy_repo
 
 NTS = "https://www.nts.go.kr"
 POST_BASE = f"{NTS}/nts/na/ntt/selectNttInfo.do?mi=2201&bbsId=1028&nttSn="
@@ -86,7 +86,7 @@ def test_nts_income_seeds_are_plain_guide_pages():
 
 
 def test_nts_income_page_is_collected_and_parsed(seeded, site_factory, fixture_bytes):
-    from life.collect.parse import parse_pending
+    from life.apps.benefits.collect.parse import parse_pending
 
     source = next(s for s in SEED_SOURCES if s["key"] == "nts.income.refund")
     site = site_factory({source["url"]: (fixture_bytes("nts_income_refund.html"), "text/html")})

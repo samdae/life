@@ -24,20 +24,23 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from life import config
-from life.apps import code as app_code
-from life.apps import jobs as app_jobs
-from life.apps import project
-from life.apps import runner as app_runner
-from life.apps import screen as app_screen
-from life.apps import spec as app_spec
-from life.apps import store as app_store
-from life.apps import views as app_views
-from life.db import family_repo, me_repo, policy_repo
-from life.db.conn import OWNER_ID, connect_family, connect_member, connect_policy, init_all
-from life.pipeline import arrange  # pure code, no LLM client behind it: imported directly
-from life.profile import fields
-from life.web import auth, fmt, push
+from life.core import config
+from life.tools.appkit import code as app_code
+from life.tools.appkit import jobs as app_jobs
+from life.tools.appkit import project
+from life.tools.appkit import runner as app_runner
+from life.tools.appkit import screen as app_screen
+from life.tools.appkit import spec as app_spec
+from life.tools.appkit import store as app_store
+from life.tools.appkit import views as app_views
+from life.core import family as family_repo
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.db.conn import OWNER_ID, connect_family, connect_member, connect_policy, init_all
+from life.apps.benefits.pipeline import arrange  # pure code, no LLM client behind it: imported directly
+from life.core.profile import fields
+from life.core import auth, push
+from life.core.web import fmt
 
 log = logging.getLogger("life.web")
 
@@ -122,11 +125,19 @@ class PipelineUnavailable(Exception):
     """The pipeline package is missing or failed to import."""
 
 
+_PIPELINE_MODULES = {
+    "daily": "life.apps.benefits.pipeline.daily", "classify": "life.apps.benefits.pipeline.classify",
+    "match": "life.apps.benefits.pipeline.match", "brief": "life.apps.benefits.pipeline.brief",
+    "ask": "life.assistant.chat.ask", "chat": "life.assistant.chat.chat", "attach": "life.assistant.chat.attach",
+    "remind": "life.assistant.briefing.remind", "nudge": "life.assistant.suggest.nudge",
+}
+
+
 def _pipeline_module(name: str):
     try:
         import importlib
 
-        return importlib.import_module(f"life.pipeline.{name}")
+        return importlib.import_module(_PIPELINE_MODULES[name])
     except Exception as exc:  # noqa: BLE001 - a broken import must not break the web app
         log.warning("pipeline module %s is unavailable: %s", name, exc)
         raise PipelineUnavailable(name) from exc
@@ -157,7 +168,7 @@ def _start_worker() -> None:
     _pipeline_module("nudge").start_worker()
     app_jobs.start_worker()
     try:
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         trend.start_worker()
     except Exception as exc:  # noqa: BLE001 - the rest of life still works
@@ -397,8 +408,8 @@ TASK_LABELS = {"build": "앱 만들기", "build_screen": "앱 만들기", "chat"
 
 def _model_usage_view() -> list[dict]:
     """설정 > 모델 사용량 (admin): Codex and Claude, what each runs and how much it used."""
-    from life.llm import usage
-    from life.llm.provider import claude_tasks
+    from life.core.llm import usage
+    from life.core.llm.provider import claude_tasks
 
     cfg = config.settings()
     tasks = claude_tasks() if cfg.llm_provider == "codex" else frozenset()
@@ -570,7 +581,7 @@ def _coming_seen(me, today) -> dict[str, str]:
 
 def _coming_rows(me, view: dict | None, wallet: list[dict], today) -> list[dict]:
     """What is coming across the apps, for the top of the home and the briefing: the coming
-    records of the owner's apps (life.apps.project; past days are not shown, 2026-12-10), the
+    records of the owner's apps (life.tools.appkit.project; past days are not shown, 2026-12-10), the
     deadlines of the benefits briefing within urgent_days (not 참고), and benefits in use that end
     soon. By date. A row the member marked 확인 stays hidden (its key holds its date, so a moved
     date shows it again)."""
@@ -639,7 +650,7 @@ def _app_cards(policy, me, today) -> list[dict]:
 
 def _related_benefits(policy, me, spec: dict) -> list[dict]:
     """Benefits judged 해당 or 불확실 (current version, not marked 관심 없음) whose title, other
-    names or summary has one of the app's words (life.apps.project.terms): 해당 first, then the
+    names or summary has one of the app's words (life.tools.appkit.project.terms): 해당 first, then the
     more important."""
     if not project.terms(spec):
         return []
@@ -987,7 +998,7 @@ def _register_pages(app: FastAPI) -> None:
         """컬럼인사이트, laid out as GANT's viewer (#/columns): 데일리 (one day's columns, the latest by
         default, then the 5 archive columns before them) or 보관함 (everything newest first, searched
         by meaning (q, by relevance) or by tag, 20 a page)."""
-        from life.stocks import gant
+        from life.apps.stocks import gant
 
         q, page = q.strip()[:160], max(1, min(page, 10_000))
         tag = tag if gant.TAG_KEY.match(tag or "") else ""
@@ -1017,7 +1028,7 @@ def _register_pages(app: FastAPI) -> None:
     @app.get("/stocks/columns/{post_id}")
     def stocks_column(post_id: str, request: Request, back: str = "", tab: str = ""):
         """One column as GANT's viewer shows it: GANT 해석, 본문 and 함께 읽기 as tabs."""
-        from life.stocks import gant
+        from life.apps.stocks import gant
 
         back = back if back.startswith("/stocks") and "//" not in back else "/stocks"
         try:
@@ -1058,14 +1069,14 @@ def _register_pages(app: FastAPI) -> None:
     @app.get("/stocks/ticker")
     def stocks_ticker(request: Request, family=Depends(family_db)):
         """티커: a box for a ticker and the member's earlier trends."""
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         return _stocks_page(request, "stocks_ticker.html", "ticker",
                             trends=trend.list_for(family, member_of(request)["id"]))
 
     @app.get("/stocks/ticker/{trend_id}")
     def stocks_trend(trend_id: int, request: Request, family=Depends(family_db)):
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         row = trend.get(family, trend_id)
         if row is None or row["member_id"] != member_of(request)["id"]:
@@ -1449,7 +1460,7 @@ def _register_api(app: FastAPI) -> None:
         me_repo.kv_set(me, KV_APP_ORDER, json.dumps(list(dict.fromkeys(order))))
         return {"ok": True}
 
-    # ---- 먼저 말 거는 비서 (life/pipeline/nudge.py) ----
+    # ---- 먼저 말 거는 비서 (life/assistant/suggest/nudge.py) ----
 
     @app.post("/api/prefs/nudge")
     def nudge_prefs(payload: Any = Body(default=None), me=Depends(me_db)):
@@ -1508,8 +1519,8 @@ def _register_api(app: FastAPI) -> None:
 
     @app.post("/api/stocks/trends")
     def stocks_trend_new(request: Request, payload: Any = Body(default=None), family=Depends(family_db)):
-        """A ticker or a name to look into: queued for the trend worker (life/stocks/trend.py)."""
-        from life.stocks import trend
+        """A ticker or a name to look into: queued for the trend worker (life/apps/stocks/trend.py)."""
+        from life.apps.stocks import trend
 
         data = _as_dict(payload) or {}
         raw, code, name = data.get("query"), data.get("code"), data.get("name")
@@ -1531,7 +1542,7 @@ def _register_api(app: FastAPI) -> None:
     @app.get("/api/stocks/suggest")
     def stocks_suggest(request: Request, q: str = ""):
         """Stocks for the ticker box as the member types (Naver's autocomplete through the server)."""
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         q = " ".join(q.split())[:trend.MAX_QUERY]
         if not q:
@@ -1544,7 +1555,7 @@ def _register_api(app: FastAPI) -> None:
 
     @app.get("/api/stocks/trends/{trend_id}")
     def stocks_trend_state(trend_id: int, request: Request, family=Depends(family_db)):
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         row = trend.get(family, trend_id)
         if row is None or row["member_id"] != member_of(request)["id"]:
@@ -1554,7 +1565,7 @@ def _register_api(app: FastAPI) -> None:
     @app.post("/api/stocks/trends/{trend_id}/delete")
     def stocks_trend_delete(trend_id: int, request: Request, family=Depends(family_db)):
         """찾아본 종목 지우기: the member's own trend, whatever its state (a running one stops)."""
-        from life.stocks import trend
+        from life.apps.stocks import trend
 
         if not trend.delete(family, member_of(request)["id"], trend_id):
             return _json_error(404, "그 동향을 찾을 수 없어요.")

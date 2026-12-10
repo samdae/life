@@ -1,4 +1,4 @@
-"""먼저 말 거는 비서 (life/pipeline/nudge.py)."""
+"""먼저 말 거는 비서 (life/assistant/suggest/nudge.py)."""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from life import config
-from life.apps.spec import validate_spec
-from life.db import conn as db_conn
-from life.db import family_repo, me_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import LLMError
-from life.pipeline import nudge
+from life.core import config
+from life.tools.appkit.spec import validate_spec
+from life.core.db import conn as db_conn
+from life.core import family as family_repo
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import LLMError
+from life.assistant.suggest import nudge
 
 
 def now_at(hour, minute=0, days=0):

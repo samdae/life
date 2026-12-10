@@ -4,11 +4,11 @@ from datetime import date
 
 import pytest
 
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, LLMError, LLMOutputError, LLMQuotaError
-from life.pipeline import match as match_mod
-from life.pipeline.match import match_all, pending_count, source_text_for_item
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, LLMError, LLMOutputError, LLMQuotaError
+from life.apps.benefits.pipeline import match as match_mod
+from life.apps.benefits.pipeline.match import match_all, pending_count, source_text_for_item
 
 GOOD_QUOTE = "월세액의 15%를 세액공제"
 
@@ -72,8 +72,8 @@ def test_unverified_condition_does_not_prefilter(policy_conn, me_conn, put_item,
 
 def test_amendments_skip_prefilter(policy_conn, me_conn, put_item, extracted, mk_doc):
     item = put_item()
-    from life.llm.provider import Budget as B
-    from life.pipeline.upsert import upsert_extracted
+    from life.core.llm.provider import Budget as B
+    from life.apps.benefits.pipeline.upsert import upsert_extracted
     d, s, t = mk_doc(url="https://o/1", source_key="press", kind="board")
     upsert_extracted(policy_conn, FakeProvider({"resolve": {"decisions": [
         {"new_index": 0, "relation": "update", "match_key": item["key"], "change_summary": "x"}]}}),

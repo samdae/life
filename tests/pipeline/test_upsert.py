@@ -2,10 +2,10 @@ import copy
 
 import pytest
 
-from life.db import policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, BudgetExhausted, LLMError, LLMOutputError, LLMQuotaError
-from life.pipeline.upsert import upsert_extracted
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, BudgetExhausted, LLMError, LLMOutputError, LLMQuotaError
+from life.apps.benefits.pipeline.upsert import upsert_extracted
 
 
 def run(conn, provider, items, doc, sec, text, budget=None):

@@ -7,9 +7,9 @@ from datetime import timedelta
 
 import pytest
 
-from life.apps.spec import validate_spec
-from life.config import today_local
-from life.db import me_repo
+from life.tools.appkit.spec import validate_spec
+from life.core.config import today_local
+from life.core.db import me_repo
 
 from .conftest import XLIFE
 

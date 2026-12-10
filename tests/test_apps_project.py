@@ -1,12 +1,12 @@
-"""An app as a project (life/apps/project.py): coming and late dates, progress, the weekly look,
+"""An app as a project (life/tools/appkit/project.py): coming and late dates, progress, the weekly look,
 what a finished project adds up to, and the words that find related benefits."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
 
-from life.apps import project
-from life.apps.spec import validate_spec
+from life.tools.appkit import project
+from life.tools.appkit.spec import validate_spec
 
 TODAY = date(2026, 12, 8)
 

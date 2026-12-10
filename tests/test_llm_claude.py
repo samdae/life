@@ -9,9 +9,9 @@ import anthropic
 import httpx2
 import pytest
 
-from life.llm import claude_api, usage
-from life.llm.claude_api import ClaudeApiProvider
-from life.llm.provider import LLMError, LLMOutputError, LLMQuotaError, get_provider, load_schema
+from life.core.llm import claude_api, usage
+from life.core.llm.claude_api import ClaudeApiProvider
+from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError, get_provider, load_schema
 
 SCHEMA = {
     "type": "object",
@@ -171,7 +171,7 @@ def test_every_attempt_is_logged_with_its_cost(home):
 
 
 def test_key_comes_from_the_settings_or_the_secrets_file(home, monkeypatch):
-    from life import config
+    from life.core import config
 
     assert claude_api.api_key() is None
     (config.secrets_dir() / claude_api.KEY_FILE).write_text('"sk-ant-test"\n', encoding="utf-8")
@@ -181,8 +181,8 @@ def test_key_comes_from_the_settings_or_the_secrets_file(home, monkeypatch):
 
 
 def test_claude_tasks_run_on_claude_and_the_rest_on_the_main_provider(life_home, monkeypatch):
-    from life.llm.codex_cli import CodexCliProvider
-    from life.llm.provider import RoutedProvider
+    from life.core.llm.codex_cli import CodexCliProvider
+    from life.core.llm.provider import RoutedProvider
 
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
     assert isinstance(get_provider(), CodexCliProvider)  # nothing named: no routing

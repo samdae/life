@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from life.llm.fake import FakeProvider
-from life.llm.provider import LLMError, LLMOutputError, LLMQuotaError, LLMResult, load_schema
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError, LLMResult, load_schema
 
 SCHEMA = {
     "type": "object",

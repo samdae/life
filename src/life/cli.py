@@ -7,14 +7,15 @@ import importlib
 import logging
 import sys
 
-from life import config
-from life.db import conn as db_conn
-from life.db import me_repo, policy_repo
-from life.llm import usage
+from life.core import config
+from life.core.db import conn as db_conn
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm import usage
 
 log = logging.getLogger("life.cli")
 
-_OPTIONAL_COMMAND_MODULES = ("life.collect.cli", "life.pipeline.cli", "life.web.cli")
+_OPTIONAL_COMMAND_MODULES = ("life.apps.benefits.collect.cli", "life.apps.benefits.pipeline.cli", "life.cli_web")
 
 
 def cmd_init(args: argparse.Namespace) -> int:

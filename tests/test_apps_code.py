@@ -3,12 +3,12 @@ from datetime import datetime
 
 import pytest
 
-from life import config
-from life.apps import code as app_code
-from life.apps import jobs as app_jobs
-from life.apps import runner
-from life.apps import spec as app_spec
-from life.db import me_repo
+from life.core import config
+from life.tools.appkit import code as app_code
+from life.tools.appkit import jobs as app_jobs
+from life.tools.appkit import runner
+from life.tools.appkit import spec as app_spec
+from life.core.db import me_repo
 
 
 def watch_spec(**over):
@@ -28,7 +28,7 @@ def watch_spec(**over):
 
 
 CODE = '''
-from life.toolkit import AccountMissing
+from life.tools.toolkit import AccountMissing
 
 def check(ctx):
     for r in ctx.records("dates"):
@@ -73,7 +73,7 @@ def test_a_test_run_keeps_records_in_memory_and_collects_pushes(life_home):
 
 def test_a_job_runs_for_real_records_and_stops_after_three_failures(life_home, me_conn, monkeypatch):
     pushed = []
-    monkeypatch.setattr("life.web.push.send_push", lambda conn, payload: pushed.append(payload))
+    monkeypatch.setattr("life.core.push.send_push", lambda conn, payload: pushed.append(payload))
     app_id = me_repo.create_app(me_conn, watch_spec(), None)
     me_repo.add_record(me_conn, app_id, {"day": "2026-12-24"}, "dates")
     app = me_repo.get_app(me_conn, app_id)

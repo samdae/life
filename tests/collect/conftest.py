@@ -116,7 +116,7 @@ class FakeSite:
         return httpx.Response(200, content=body, headers=headers)
 
     def client(self, **kwargs):
-        from life.collect.http import PoliteClient
+        from life.core.http import PoliteClient
 
         return PoliteClient(delay_sec=0, transport=httpx.MockTransport(self.handler), **kwargs)
 
@@ -128,7 +128,7 @@ class FakeSite:
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
     """Retries and politeness delays must not slow the tests down."""
-    from life.collect import http
+    from life.core import http
 
     monkeypatch.setattr(http, "_sleep", lambda seconds: None)
 

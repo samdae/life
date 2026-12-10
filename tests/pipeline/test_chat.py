@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from life.apps.spec import validate_spec
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.pipeline import chat
+from life.tools.appkit.spec import validate_spec
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.assistant.chat import chat
 
 
 def answer(**over) -> dict:
@@ -301,7 +301,7 @@ def test_a_screen_that_breaks_a_rule_is_written_again_once(me_conn):
 
 
 def test_a_failed_screen_call_still_offers_the_spec(me_conn):
-    from life.llm.provider import LLMError
+    from life.core.llm.provider import LLMError
 
     fp = FakeProvider({"chat": answer(build={"app_id": None, "request": "결혼 준비"}),
                        "build": plan(), "build_screen": LLMError("down")})
@@ -534,7 +534,7 @@ def test_a_waiting_turn_can_be_stopped_before_it_starts(me_conn):
 
 def test_stopping_a_running_build_cuts_off_its_calls_and_keeps_the_stop(me_conn, monkeypatch):
     sent = []
-    monkeypatch.setattr("life.web.push.send_push", lambda conn, payload: sent.append(payload))
+    monkeypatch.setattr("life.core.push.send_push", lambda conn, payload: sent.append(payload))
     fp = FakeProvider({"chat": answer(build={"app_id": None, "request": "결혼 준비"}), "build": plan()})
     planned = run_turn(me_conn, "결혼 준비 앱", fp, through_plan=False)
     assert sent[0]["title"] == "기획서가 준비됐어요"
@@ -568,7 +568,7 @@ def test_a_turn_waits_for_the_members_earlier_turn_unless_sent_now(me_conn):
 
 def test_a_finished_build_is_pushed_and_other_turns_are_not(me_conn, monkeypatch):
     sent = []
-    monkeypatch.setattr("life.web.push.send_push", lambda conn, payload: sent.append(payload))
+    monkeypatch.setattr("life.core.push.send_push", lambda conn, payload: sent.append(payload))
     run_turn(me_conn, "안녕", FakeProvider({"chat": answer()}))
     assert sent == []
     turn = run_turn(me_conn, "결혼 준비 앱", FakeProvider({
@@ -618,7 +618,7 @@ def test_discarding_a_build_drops_it_and_keeps_the_rest(me_conn):
 
 
 def test_an_app_with_jobs_gets_its_code_written_test_run_and_fixed(me_conn):
-    from life.apps import code as app_code
+    from life.tools.appkit import code as app_code
 
     from ..test_apps_code import CODE, watch_spec
 

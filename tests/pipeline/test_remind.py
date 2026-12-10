@@ -1,5 +1,5 @@
 """The morning push of the master briefing (the coming dates in the apps and today's benefits),
-and the weekly look at the projects (life.pipeline.remind). See docs/IMPLEMENTATION.md section 8.18."""
+and the weekly look at the projects (life.assistant.briefing.remind). See docs/IMPLEMENTATION.md section 8.18."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from datetime import datetime
 
 import pytest
 
-from life import config
-from life.apps.spec import validate_spec
-from life.db import me_repo
-from life.pipeline import remind
+from life.core import config
+from life.tools.appkit.spec import validate_spec
+from life.core.db import me_repo
+from life.assistant.briefing import remind
 
 MONDAY = datetime(2026, 12, 7, 9, 0, tzinfo=config.TZ)
 TUESDAY = datetime(2026, 12, 8, 9, 0, tzinfo=config.TZ)

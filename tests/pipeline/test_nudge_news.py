@@ -1,7 +1,7 @@
 """Assistant 2차: news on the member's strongest interests becomes a nudge candidate."""
 from datetime import date
 
-from life.pipeline import nudge
+from life.assistant.suggest import nudge
 
 
 def _interest(conn, topic, strength):

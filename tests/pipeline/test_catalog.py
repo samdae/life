@@ -7,14 +7,15 @@ from datetime import date
 
 import pytest
 
-from life import config
-from life.collect import gov24
-from life.collect.sources import seed_sources
-from life.db import me_repo, policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget
-from life.pipeline import catalog
-from life.pipeline.match import match_all
+from life.core import config
+from life.apps.benefits.collect import gov24
+from life.apps.benefits.collect.sources import seed_sources
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget
+from life.apps.benefits.pipeline import catalog
+from life.apps.benefits.pipeline.match import match_all
 
 AS_OF = date(2026, 12, 7)
 

@@ -2,9 +2,9 @@ import argparse
 
 import pytest
 
-from life.collect import cli
-from life.collect.sources import SEED_SOURCES
-from life.db import policy_repo
+from life.apps.benefits.collect import cli
+from life.apps.benefits.collect.sources import SEED_SOURCES
+from life.apps.benefits.repo import policy as policy_repo
 
 
 def build_parser():
@@ -33,7 +33,7 @@ def test_sources_command_seeds_nothing_and_says_so(life_home, capsys):
 
 
 def test_collect_command_prints_korean_summary(life_home, capsys, monkeypatch):
-    from life.collect import run
+    from life.apps.benefits.collect import run
 
     monkeypatch.setattr(run, "discover", lambda source, client, is_known: iter(()))
     args = build_parser().parse_args(["collect", "--only", "nts.press"])
@@ -43,7 +43,7 @@ def test_collect_command_prints_korean_summary(life_home, capsys, monkeypatch):
 
 
 def test_collect_command_returns_1_on_errors_and_lists_them(life_home, capsys, monkeypatch):
-    from life.collect import run
+    from life.apps.benefits.collect import run
 
     def boom(source, client, is_known):
         raise RuntimeError("접속 실패")

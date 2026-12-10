@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from life.db import family_repo, me_repo
-from life.web import auth
+from life.core import family as family_repo
+from life.core.db import me_repo
+from life.core import auth
 
 XLIFE = {"X-Life": "1"}
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64

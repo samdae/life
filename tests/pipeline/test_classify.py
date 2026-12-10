@@ -6,12 +6,12 @@ from datetime import date
 
 import pytest
 
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, LLMQuotaError
-from life.pipeline import classify
-from life.pipeline.brief import build_briefing
-from life.pipeline.match import match_all
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, LLMQuotaError
+from life.apps.benefits.pipeline import classify
+from life.apps.benefits.pipeline.brief import build_briefing
+from life.apps.benefits.pipeline.match import match_all
 
 D1 = date(2026, 12, 3)
 

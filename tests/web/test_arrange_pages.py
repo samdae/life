@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 
-from life.config import today_local
-from life.db import me_repo
-from life.db import policy_repo
+from life.core.config import today_local
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
 
 from .conftest import XLIFE, make_entry
 

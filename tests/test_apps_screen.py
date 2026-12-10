@@ -1,4 +1,4 @@
-"""An app's own screen (life/apps/screen.py): the guard for model-written screens and the frame."""
+"""An app's own screen (life/tools/appkit/screen.py): the guard for model-written screens and the frame."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from life.apps.screen import FRAME_CSP, FRAME_SANDBOX, MAX_SCREEN_CHARS, check_screen, compose
-from life.apps.spec import SpecError, validate_spec
+from life.tools.appkit.screen import FRAME_CSP, FRAME_SANDBOX, MAX_SCREEN_CHARS, check_screen, compose
+from life.tools.appkit.spec import SpecError, validate_spec
 
 GOOD = """<main id="app"></main>
 <style>main { color: var(--text); }</style>

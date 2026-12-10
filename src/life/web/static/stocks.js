@@ -1,5 +1,5 @@
 /* 주식칼럼 티커: suggest stocks as the name is typed, confirm the stock (and that it takes about
-   3 minutes) before a trend is asked for, then poll while it is being made (life/stocks/trend.py). */
+   3 minutes) before a trend is asked for, then poll while it is being made (life/apps/stocks/trend.py). */
 (function () {
   "use strict";
 

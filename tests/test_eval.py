@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from life.profile.eval import EvalResult, deps_unchanged, evaluate_conditions, snapshot_deps
+from life.core.profile.eval import EvalResult, deps_unchanged, evaluate_conditions, snapshot_deps
 
 AS_OF = date(2026, 12, 3)
 

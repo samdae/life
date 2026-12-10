@@ -28,7 +28,7 @@ def _classify_off(request, monkeypatch):
     if "classify_on" in request.fixturenames:
         return
     try:
-        from life.pipeline import classify
+        from life.apps.benefits.pipeline import classify
     except Exception:  # noqa: BLE001 - a broken import is for the tests of that module to show
         return
     monkeypatch.setattr(classify, "classify_shown", lambda *args, **kwargs: 0)
@@ -74,7 +74,7 @@ def life_home(tmp_path, monkeypatch):
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "fake")
     monkeypatch.setenv("LIFE_DISABLE_WORKER", "1")
 
-    from life.db import conn
+    from life.core.db import conn
 
     conn.init_all()
     return root
@@ -82,7 +82,7 @@ def life_home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def policy_conn(life_home):
-    from life.db import conn
+    from life.core.db import conn
 
     connection = conn.connect_policy()
     yield connection
@@ -91,7 +91,7 @@ def policy_conn(life_home):
 
 @pytest.fixture
 def me_conn(life_home):
-    from life.db import conn
+    from life.core.db import conn
 
     connection = conn.connect_me()
     yield connection
@@ -108,8 +108,8 @@ def _sample_value(field):
 def fill_enough(me_conn, **values):
     """Fill the member's own profile past the 30% from which benefits are searched (DESIGN 4
     "가족"), keeping the given values."""
-    from life.db import me_repo
-    from life.profile import fields
+    from life.core.db import me_repo
+    from life.core.profile import fields
 
     chosen = dict(values)
     profile = {**me_repo.get_profile(me_conn), **chosen}
@@ -143,6 +143,6 @@ def fill_profile():
 
 @pytest.fixture
 def fake_provider():
-    from life.llm.fake import FakeProvider
+    from life.core.llm.fake import FakeProvider
 
     return FakeProvider()

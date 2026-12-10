@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from life.apps.screen import FRAME_CSP
-from life.apps.spec import validate_spec
-from life.db import conn as db_conn
-from life.db import me_repo
+from life.tools.appkit.screen import FRAME_CSP
+from life.tools.appkit.spec import validate_spec
+from life.core.db import conn as db_conn
+from life.core.db import me_repo
 
 from .conftest import XLIFE
 
@@ -235,7 +235,7 @@ def test_a_running_turn_shows_what_it_is_doing(client, me_conn):
 
 
 def test_a_version_3_app_keeps_its_records_as_its_main_collection(life_home):
-    import life.config as config
+    import life.core.config as config
 
     path = config.me_db_path()
     for suffix in ("", "-wal", "-shm"):

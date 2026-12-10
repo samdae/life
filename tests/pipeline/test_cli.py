@@ -2,9 +2,9 @@ import argparse
 
 import pytest
 
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.pipeline import cli
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.apps.benefits.pipeline import cli
 
 
 def parse(*argv):

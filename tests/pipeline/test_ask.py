@@ -2,10 +2,10 @@ import time
 
 import pytest
 
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import LLMError
-from life.pipeline import ask
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import LLMError
+from life.assistant.chat import ask
 
 QUOTE = "월세액의 15%를 세액공제"
 

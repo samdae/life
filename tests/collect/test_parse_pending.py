@@ -2,9 +2,9 @@ from datetime import date
 
 import pytest
 
-from life import config
-from life.collect.parse import cycle_tax_year, parse_pending, target_tax_year
-from life.db import policy_repo
+from life.core import config
+from life.apps.benefits.collect.parse import cycle_tax_year, parse_pending, target_tax_year
+from life.apps.benefits.repo import policy as policy_repo
 
 
 @pytest.fixture

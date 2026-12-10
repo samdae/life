@@ -10,7 +10,7 @@ XLIFE = {"X-Life": "1"}
 
 @pytest.fixture(autouse=True)
 def _fresh_rate_limit():
-    from life.web import auth
+    from life.core import auth
 
     auth.reset_rate_limit()
     yield
@@ -19,7 +19,7 @@ def _fresh_rate_limit():
 
 @pytest.fixture
 def password_set(life_home, me_conn):
-    from life.web import auth
+    from life.core import auth
 
     auth.set_password(me_conn, PASSWORD)
     return PASSWORD
@@ -58,7 +58,7 @@ def client(anon_client, password_set):
 @pytest.fixture
 def seeded(policy_conn):
     """One item with a base, an amendment, evidence, sources and two versions."""
-    from life.db import policy_repo as repo
+    from life.apps.benefits.repo import policy as repo
 
     source_id = repo.upsert_source(policy_conn, key="t.guide", name="안내", domain="tax",
                                    kind="page", url="https://example.test/guide")
@@ -132,8 +132,8 @@ def make_entry(item_id: int, **overrides) -> dict:
 @pytest.fixture
 def seeded_briefing(me_conn, seeded):
     """A daily briefing for today with entries in several sections."""
-    from life.config import today_local
-    from life.db import me_repo
+    from life.core.config import today_local
+    from life.core.db import me_repo
 
     from datetime import timedelta
 

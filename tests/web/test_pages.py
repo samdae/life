@@ -11,11 +11,11 @@ from datetime import timedelta
 
 import pytest
 
-from life.config import today_local
-from life.db import me_repo
-from life.profile import fields
+from life.core.config import today_local
+from life.core.db import me_repo
+from life.core.profile import fields
 from life.web import app as app_module
-from life.web import fmt
+from life.core.web import fmt
 
 ALL_PAGES = ["/", "/briefing", "/benefits", "/questions", "/profile", "/ask", "/filtered", "/settings",
              "/wallet", "/apps"]
@@ -267,7 +267,7 @@ def test_item_page_marks_verdict_the_profile_has_moved_past(client, me_conn, see
 
 
 def test_item_text_is_escaped(client, policy_conn, seeded):
-    from life.db import policy_repo as repo
+    from life.apps.benefits.repo import policy as repo
 
     item = repo.get_item(policy_conn, seeded["item_id"])
     evil = "<script>alert('x')</script>"
@@ -562,7 +562,7 @@ def test_korean_date_formats():
 
 
 def test_item_page_shows_what_an_amendment_says(client, policy_conn, seeded):
-    from life.db import policy_repo as repo
+    from life.apps.benefits.repo import policy as repo
 
     item = repo.get_item(policy_conn, seeded["item_id"])
     body = {**item["body"], "amendments": [{
@@ -586,7 +586,7 @@ def test_item_page_shows_what_an_amendment_says(client, policy_conn, seeded):
 
 
 def test_ended_item_says_so(client, policy_conn, seeded):
-    from life.db import policy_repo as repo
+    from life.apps.benefits.repo import policy as repo
 
     repo.end_item(policy_conn, seeded["item_id"], ended_at="2026-12-01", reason="기한이 지났습니다.")
     text = _text(client.get(f"/items/{seeded['item_id']}").text)

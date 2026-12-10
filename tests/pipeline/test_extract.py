@@ -1,10 +1,10 @@
 import pytest
 
-from life import config
-from life.db import policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, LLMError, LLMOutputError, LLMQuotaError
-from life.pipeline.extract import extract_pending
+from life.core import config
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, LLMError, LLMOutputError, LLMQuotaError
+from life.apps.benefits.pipeline.extract import extract_pending
 
 
 def resp(*items):

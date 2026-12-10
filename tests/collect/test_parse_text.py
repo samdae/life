@@ -2,7 +2,7 @@ import unicodedata
 
 import pytest
 
-from life.collect.parse import (
+from life.apps.benefits.collect.parse import (
     UnreadableDocument,
     _hwp_paragraphs,
     html_to_text,

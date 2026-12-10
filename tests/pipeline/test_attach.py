@@ -10,10 +10,10 @@ import zipfile
 
 import pytest
 
-from life import config
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.pipeline import attach, chat
+from life.core import config
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.assistant.chat import attach, chat
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64

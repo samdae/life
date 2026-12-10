@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from life.db import family_repo, me_repo
-from life.web import auth
+from life.core import family as family_repo
+from life.core.db import me_repo
+from life.core import auth
 
 PASSWORD = "correct horse battery"
 WIFE_PASSWORD = "her own long password"
@@ -19,7 +20,7 @@ XLIFE = {"X-Life": "1"}
 def wife(life_home, me_conn, password_set):
     member_id = family_repo.add_member(me_conn, "아내")
     auth.set_password(me_conn, WIFE_PASSWORD, member_id)
-    from life.db.conn import connect_member
+    from life.core.db.conn import connect_member
 
     connect_member(member_id).close()
     return member_id
@@ -34,7 +35,7 @@ def _client():
 
 
 def _spec(name="가계부"):
-    from life.apps.spec import validate_spec
+    from life.tools.appkit.spec import validate_spec
 
     return validate_spec({
         "name": name, "icon": "💰", "description": "",
@@ -124,7 +125,7 @@ def test_joining_with_an_invitation(anon_client, me_conn):
     member_id = auth.verify_session_value(anon_client.cookies.get(auth.SESSION_COOKIE))[0]
     member = family_repo.get_member(me_conn, member_id)
     assert member["name"] == "지은" and member["role"] == "member" and member["has_password"]
-    from life import config
+    from life.core import config
 
     assert config.member_db_path(member_id).is_file()
     assert anon_client.get("/profile").status_code == 200
@@ -174,7 +175,7 @@ def test_only_one_join_per_link(me_conn):
 
 
 def test_private_apps_and_chat_stay_with_their_member(life_home, wife, me_conn):
-    from life.db.conn import connect_member
+    from life.core.db.conn import connect_member
 
     private = me_repo.create_app(me_conn, _spec("내 가계부"))
     shared = me_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
@@ -207,7 +208,7 @@ def _wife_client(wife):
 
 
 def test_the_admin_sees_codex_and_claude_usage_in_the_settings(client, wife, monkeypatch):
-    from life.llm import usage
+    from life.core.llm import usage
 
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
     monkeypatch.setenv("LIFE_CLAUDE_TASKS", "build,build_screen")
@@ -293,9 +294,9 @@ def test_only_the_maker_shares_or_deletes_an_app(client, wife, me_conn):
 
 
 def test_chat_and_questions_go_to_the_member_who_wrote(life_home, wife, me_conn, monkeypatch):
-    from life.db.conn import connect_member
-    from life.llm.fake import FakeProvider
-    from life.pipeline import ask, chat
+    from life.core.db.conn import connect_member
+    from life.core.llm.fake import FakeProvider
+    from life.assistant.chat import ask, chat
 
     turn_id = chat.submit_message("나는 92년생이야", wife)
     fp = FakeProvider({"chat": {"reply": "알겠어요.", "values": [], "answers": [], "ask": "", "open": None,
@@ -323,9 +324,10 @@ def test_the_model_never_reads_another_members_private_app(life_home, wife, me_c
     never the owner's private apps (active or archived) or their records."""
     from datetime import date
 
-    from life.db.conn import connect_member
-    from life.llm.fake import FakeProvider
-    from life.pipeline import chat, remind
+    from life.core.db.conn import connect_member
+    from life.core.llm.fake import FakeProvider
+    from life.assistant.chat import chat
+    from life.assistant.briefing import remind
 
     private = me_repo.create_app(me_conn, _spec("비밀 가계부"))
     me_repo.add_record(me_conn, private, {"memo": "비밀메모123"})
@@ -359,7 +361,7 @@ def test_the_model_never_reads_another_members_private_app(life_home, wife, me_c
 
 
 def test_reminders_go_to_each_member(life_home, wife, me_conn, monkeypatch):
-    from life.pipeline import remind
+    from life.assistant.briefing import remind
 
     calls = []
     monkeypatch.setattr(remind, "check", lambda conn, now: calls.append(me_repo.member_of(conn)) or {})
@@ -372,7 +374,7 @@ def test_reminders_go_to_each_member(life_home, wife, me_conn, monkeypatch):
 
 
 def test_the_family_sees_who_applied(client, wife, me_conn, seeded):
-    from life.db.conn import connect_member
+    from life.core.db.conn import connect_member
 
     item_id = seeded["item_id"]
     her = connect_member(wife)
@@ -390,7 +392,7 @@ def test_the_family_sees_who_applied(client, wife, me_conn, seeded):
 
 
 def test_household_values_are_shared_and_personal_ones_are_not(life_home, wife, me_conn):
-    from life.db.conn import connect_member
+    from life.core.db.conn import connect_member
 
     me_repo.set_profile_values(me_conn, {"region_sido": "서울특별시", "birth_year": 1990})
     her = connect_member(wife)

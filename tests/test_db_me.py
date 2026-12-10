@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from life.db import me_repo as repo
+from life.core.db import me_repo as repo
 
 
 def iso_ago(**kw):

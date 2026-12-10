@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from life.db import policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget
-from life.pipeline import gate
-from life.pipeline.extract import extract_pending
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget
+from life.apps.benefits.pipeline import gate
+from life.apps.benefits.pipeline.extract import extract_pending
 
 LONG = "".join(f"제{i}조 근로자의 월세액 세액공제 요건을 설명하는 긴 문장입니다 {i}\n" for i in range(20))
 

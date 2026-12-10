@@ -7,9 +7,10 @@ import json
 import sqlite3
 from pathlib import Path
 
-from life import config
-from life.db import conn as db_conn
-from life.db import family_repo, me_repo
+from life.core import config
+from life.core.db import conn as db_conn
+from life.core import family as family_repo
+from life.core.db import me_repo
 
 
 def _v5_database() -> None:

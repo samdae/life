@@ -1,4 +1,4 @@
-from life.pipeline.evidence import (evidence_windows, locate_quote, normalize_text, quote_in_text)
+from life.core.evidence import (evidence_windows, locate_quote, normalize_text, quote_in_text)
 
 
 def test_normalize_drops_space_and_unifies():

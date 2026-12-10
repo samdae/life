@@ -33,7 +33,7 @@ DETAIL = {"post_id": "224305346386", "title": "젠슨 황이 칭찬한 기업", 
 
 @pytest.fixture
 def gant_up(monkeypatch):
-    from life.stocks import gant
+    from life.apps.stocks import gant
 
     asked = []
     monkeypatch.setattr(gant, "daily", lambda day="": asked.append(("daily", day)) or DAILY)
@@ -44,7 +44,7 @@ def gant_up(monkeypatch):
 
 @pytest.fixture
 def gant_down(monkeypatch):
-    from life.stocks import gant
+    from life.apps.stocks import gant
 
     def down(*args, **kwargs):
         raise gant.GantUnavailable("refused")
@@ -128,8 +128,8 @@ def test_gant_down_is_said_plainly(client, gant_down):
 
 
 def test_a_ticker_is_queued_and_its_state_read(client, me_conn):
-    from life.db import conn
-    from life.stocks import trend
+    from life.core.db import conn
+    from life.apps.stocks import trend
 
     page = client.get("/stocks/ticker").text
     assert "아직 찾아본 종목이 없어요" in page and "data-suggest" in page and 'role="combobox"' in page
@@ -158,7 +158,7 @@ def test_a_ticker_is_queued_and_its_state_read(client, me_conn):
 
 
 def test_a_suggested_stock_is_looked_up_by_its_code(client, monkeypatch):
-    from life.stocks import trend
+    from life.apps.stocks import trend
 
     asked = []
     items = [{"code": "005930", "name": "삼성전자", "market": "코스피", "nation": "KOR"}]
@@ -184,8 +184,8 @@ def test_a_suggested_stock_is_looked_up_by_its_code(client, monkeypatch):
 
 
 def test_a_trend_is_deleted_by_its_member_only(client):
-    from life.db import conn
-    from life.stocks import trend
+    from life.core.db import conn
+    from life.apps.stocks import trend
 
     made = client.post("/api/stocks/trends", json={"query": "NVDA"}, headers=XLIFE).json()
     listing = client.get("/stocks/ticker").text
@@ -211,8 +211,8 @@ def test_a_trend_is_deleted_by_its_member_only(client):
 def test_a_finished_trend_shows_the_summary_and_its_sources(client):
     import json
 
-    from life.db import conn
-    from life.stocks import trend
+    from life.core.db import conn
+    from life.apps.stocks import trend
 
     family = conn.connect_family()
     try:

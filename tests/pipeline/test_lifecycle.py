@@ -1,11 +1,11 @@
 import copy
 from datetime import date
 
-from life.db import policy_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget
-from life.pipeline.lifecycle import ENDED_REASON, refresh_item_statuses, upcoming_dues
-from life.pipeline.upsert import upsert_extracted
+from life.apps.benefits.repo import policy as policy_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget
+from life.apps.benefits.pipeline.lifecycle import ENDED_REASON, refresh_item_statuses, upcoming_dues
+from life.apps.benefits.pipeline.upsert import upsert_extracted
 
 
 def action(due):

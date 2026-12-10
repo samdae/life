@@ -2,8 +2,9 @@ from datetime import date
 
 import pytest
 
-from life.db import me_repo, policy_repo
-from life.pipeline.brief import build_briefing
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
+from life.apps.benefits.pipeline.brief import build_briefing
 
 D1, D2 = date(2026, 12, 3), date(2026, 12, 4)
 

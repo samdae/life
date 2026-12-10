@@ -1,7 +1,7 @@
-from life.db import me_repo
-from life.llm.fake import FakeProvider
-from life.llm.provider import Budget, LLMQuotaError
-from life.pipeline.point import ensure_point
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import Budget, LLMQuotaError
+from life.apps.benefits.pipeline.point import ensure_point
 
 
 def test_empty_profile(me_conn):

@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from life.config import today_local
-from life.db import me_repo
+from life.core.config import today_local
+from life.core.db import me_repo
 from life.web import app as app_module
-from life.web import push
+from life.core import push
 
 XLIFE = {"X-Life": "1"}
 

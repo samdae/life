@@ -7,12 +7,12 @@ import json
 import httpx
 import pytest
 
-from life import config
-from life.collect import gov24
-from life.collect.http import FetchError, PoliteClient
-from life.collect.run import collect_all
-from life.collect.sources import seed_sources
-from life.db import policy_repo
+from life.core import config
+from life.apps.benefits.collect import gov24
+from life.core.http import FetchError, PoliteClient
+from life.apps.benefits.collect.run import collect_all
+from life.apps.benefits.collect.sources import seed_sources
+from life.apps.benefits.repo import policy as policy_repo
 
 KEY = "test-key-123"
 

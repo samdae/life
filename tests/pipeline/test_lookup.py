@@ -3,10 +3,11 @@ member sees, in any state, counted in code, read in parts, searched wider before
 
 from __future__ import annotations
 
-from life.apps.spec import validate_spec
-from life.db import family_repo, me_repo
-from life.llm.fake import FakeProvider
-from life.pipeline import chat, lookup
+from life.tools.appkit.spec import validate_spec
+from life.core import family as family_repo
+from life.core.db import me_repo
+from life.core.llm.fake import FakeProvider
+from life.assistant.chat import chat, lookup
 
 
 def f(key, label, type_, *, options=(), required=False):
@@ -170,7 +171,7 @@ def test_a_failed_lookup_keeps_the_rest_of_the_turn(me_conn):
 
 
 def test_a_member_never_looks_up_another_members_private_app(life_home, me_conn):
-    from life.db.conn import connect_member
+    from life.core.db.conn import connect_member
     wife = family_repo.add_member(me_conn, "아내")
     private = me_repo.create_app(me_conn, ledger("내 비밀 장부"))
     spend(me_conn, private, "2026-05-01", 990000, memo="비밀메모")

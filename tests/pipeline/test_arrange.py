@@ -1,6 +1,6 @@
 import pytest
 
-from life.pipeline import arrange
+from life.apps.benefits.pipeline import arrange
 
 
 def gov24(field=None, due_text=None, **kw):

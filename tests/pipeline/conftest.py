@@ -42,8 +42,8 @@ def extracted():
 @pytest.fixture
 def mk_doc(policy_conn, life_home):
     """Factory: a source (reused by key), a document and one section with a text file."""
-    from life import config
-    from life.db import policy_repo
+    from life.core import config
+    from life.apps.benefits.repo import policy as policy_repo
 
     counter = itertools.count(1)
 
@@ -74,7 +74,7 @@ def mk_doc(policy_conn, life_home):
 
 @pytest.fixture
 def budget():
-    from life.llm.provider import Budget
+    from life.core.llm.provider import Budget
 
     return Budget(50)
 
@@ -82,16 +82,16 @@ def budget():
 @pytest.fixture
 def put_item(policy_conn, mk_doc):
     """Insert an item through upsert_extracted without any LLM call."""
-    from life.llm.fake import FakeProvider
-    from life.llm.provider import Budget
-    from life.pipeline.upsert import upsert_extracted
+    from life.core.llm.fake import FakeProvider
+    from life.core.llm.provider import Budget
+    from life.apps.benefits.pipeline.upsert import upsert_extracted
 
     def put(item=None, **doc_kwargs):
         doc, sec, text = mk_doc(**doc_kwargs)
         item = item or make_extracted()
         upsert_extracted(policy_conn, FakeProvider(), [copy.deepcopy(item)], document=doc,
                          section=sec, section_text=text, domain="tax", budget=Budget(5))
-        from life.db import policy_repo
+        from life.apps.benefits.repo import policy as policy_repo
         return policy_repo.list_items(policy_conn, statuses=None)[-1]
 
     return put

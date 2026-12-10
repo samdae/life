@@ -1,4 +1,4 @@
-"""Stopping a model call from another thread (life/llm/cancel.py)."""
+"""Stopping a model call from another thread (life/core/llm/cancel.py)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from life.llm import cancel
-from life.llm.fake import FakeProvider
-from life.llm.provider import LLMCancelled
+from life.core.llm import cancel
+from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import LLMCancelled
 
 
 def test_calls_outside_a_watch_are_never_cancelled():

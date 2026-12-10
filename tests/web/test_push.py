@@ -1,4 +1,4 @@
-"""life.web.push and the web CLI commands."""
+"""life.core.push and the web CLI commands."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from life.db import me_repo
-from life.web import auth, cli, push
+from life.core.db import me_repo
+from life.core import auth, push
+from life import cli_web as cli
 
 
 def _subscribe(me_conn, n: int) -> str:
@@ -159,7 +160,7 @@ class _Req:
 
 
 def test_set_password_ends_old_sessions(life_home, me_conn, monkeypatch):
-    from life.db import family_repo
+    from life.core import family as family_repo
 
     auth.set_password(me_conn, "the first long password")
     owner = family_repo.get_member(me_conn, 1)
@@ -173,7 +174,7 @@ def test_set_password_ends_old_sessions(life_home, me_conn, monkeypatch):
 
 
 def test_set_password_command_for_another_member(life_home, me_conn, monkeypatch, capsys):
-    from life.db import family_repo
+    from life.core import family as family_repo
 
     wife = family_repo.add_member(me_conn, "아내")
     answers = iter(["her new long password", "her new long password"])

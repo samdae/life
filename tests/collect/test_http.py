@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from life.collect import http
-from life.collect.http import FetchError, PoliteClient
+from life.core import http
+from life.core.http import FetchError, PoliteClient
 
 
 class Clock:

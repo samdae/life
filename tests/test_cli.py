@@ -3,8 +3,9 @@ from __future__ import annotations
 import pytest
 
 from life import cli
-from life.db import conn as db_conn
-from life.db import me_repo, policy_repo
+from life.core.db import conn as db_conn
+from life.core.db import me_repo
+from life.apps.benefits.repo import policy as policy_repo
 
 
 def test_init_creates_everything(tmp_path, monkeypatch, capsys):
@@ -55,7 +56,7 @@ def test_missing_command_modules_are_skipped(life_home, monkeypatch):
     real = cli.importlib.import_module
 
     def fake_import(name, *a, **k):
-        if name == "life.collect.cli":
+        if name == "life.apps.benefits.collect.cli":
             raise ImportError("not here")
         return real(name, *a, **k)
 
@@ -66,7 +67,7 @@ def test_missing_command_modules_are_skipped(life_home, monkeypatch):
 def test_registered_module_is_called(life_home, monkeypatch):
     import types
 
-    mod = types.ModuleType("life.collect.cli")
+    mod = types.ModuleType("life.apps.benefits.collect.cli")
 
     def register(sub):
         p = sub.add_parser("hello")
@@ -75,5 +76,5 @@ def test_registered_module_is_called(life_home, monkeypatch):
     mod.register = register
     real = cli.importlib.import_module
     monkeypatch.setattr(cli.importlib, "import_module",
-                        lambda name, *a, **k: mod if name == "life.collect.cli" else real(name, *a, **k))
+                        lambda name, *a, **k: mod if name == "life.apps.benefits.collect.cli" else real(name, *a, **k))
     assert cli.main(["hello"]) == 7

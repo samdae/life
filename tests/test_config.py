@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from life import config
+from life.core import config
 
 
 def test_paths_under_life_home(life_home):
