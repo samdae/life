@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from life.assistant.suggest import prefs, repo, util
+from life.core import family as family_repo
 from life.core.db import util as db_util
 from life.core.evidence import quote_in_text
 from life.core.llm.provider import LLMProvider, load_schema, render_prompt
@@ -70,8 +71,19 @@ def feedback_text(conn, today: date) -> str:
 
 
 def apps_text(conn) -> str:
-    rows = app_repo.list_apps(conn, status=None)
-    return "\n".join(f"- {a['name']} ({'쓰는 중' if a['status'] == 'active' else '끝남'})" for a in rows) or "없음"
+    """The apps the member sees. One another member made says so: written as "쓰는 중" like the
+    member's own, the model took the 가족이 만든 앱 candidate for one they already used and dropped
+    it (2026-12-10)."""
+    member = db_util.member_of(conn)
+    names = {m["id"]: m["name"] for m in family_repo.list_members(conn)}
+    lines = []
+    for a in app_repo.list_apps(conn, status=None):
+        state = "쓰는 중" if a["status"] == "active" else "끝남"
+        owner = a.get("owner_id")
+        if member is not None and owner is not None and owner != member:
+            state = f"{names.get(owner, '가족')}님이 만들어 같이 쓰는 앱, {state}"
+        lines.append(f"- {a['name']} ({state})")
+    return "\n".join(lines) or "없음"
 
 
 def pick(conn, provider: LLMProvider, today: date, name: str, kinds: list[str],

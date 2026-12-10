@@ -93,7 +93,9 @@ back off when ignored):
    `life.tools.toolkit.sources.google_news` (the last 2 days, 5 articles); the freshest article is the
    candidate, score 0.5 + 0.2 × strength; a failed lookup is skipped quietly.
 4. `pick.pick`: one call, task `nudge` (Codex, tier mid). The prompt gets the member's profile lines,
-   their apps, what they wrote in the chat in the last 30 days (60 messages at most, 200 characters
+   their apps (`apps_text`; an app another member made reads "<name>님이 만들어 같이 쓰는 앱":
+   listed like the member's own, the model dropped the 가족이 만든 앱 candidate every time,
+   2026-12-10), what they wrote in the chat in the last 30 days (60 messages at most, 200 characters
    each), their interests, how they answered the last bundles, the topics that rest and the
    candidates. The answer: `interests` (the whole list anew; each kept only with a quote found in
    those messages, 8 at most; an empty result leaves the old list), `ideas` (app ideas from asks that

@@ -106,6 +106,8 @@ def test_a_bundle_picks_from_the_candidates_and_the_ideas_with_real_quotes(me_co
     assert [i["topic"] for i in nudge.interests(me_conn)] == ["장보기"]
     prompt = provider.calls[0]["prompt"]
     assert "장보기 목록에 우유 넣어줘" in prompt and "엄마님이" in prompt
+    # the shared app is not listed as one the member made and already uses
+    assert "- 장보기 같이 (엄마님이 만들어 같이 쓰는 앱, 쓰는 중)" in prompt
     assert len(pushed) == 1
 
 
