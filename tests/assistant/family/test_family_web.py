@@ -293,7 +293,7 @@ def test_chat_and_questions_go_to_the_member_who_wrote(life_home, wife, me_conn,
 
     turn_id = chat.submit_message("나는 92년생이야", wife)
     fp = FakeProvider({"chat": {"reply": "알겠어요.", "values": [], "answers": [], "ask": "", "open": None,
-                                "records": [], "build": None, "finish": None, "lookup": None}})
+                                "records": [], "build": None, "finish": None, "lookup": None, "actions": []}})
     assert chat.process_next(fp) is True
     her = connect_member(wife)
     try:
@@ -331,7 +331,7 @@ def test_the_model_never_reads_another_members_private_app(life_home, wife, me_c
     shared = app_repo.create_app(me_conn, _spec("결혼 준비"), shared=True)
     app_repo.add_record(me_conn, shared, {"memo": "청첩장"})
     reply = {"reply": "네.", "values": [], "answers": [], "ask": "", "open": None, "records": [],
-             "build": None, "finish": None, "lookup": None}
+             "build": None, "finish": None, "lookup": None, "actions": []}
 
     fp = FakeProvider({"chat": reply})
     chat.submit_message("우리 앱들 기록 뭐 있어?", wife)

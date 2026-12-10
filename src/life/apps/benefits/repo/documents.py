@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from life.core.config import now_iso
-from life.core.db.util import dumps as _dumps, row as _row
+from life.core.db.util import dumps as _dumps, limit_sql as _limit_sql, row as _row
 
 
 def _source(row):
@@ -17,12 +17,6 @@ def _source(row):
 
 def _document(row):
     return _row(row, json_cols=("meta_json",))
-
-
-def _limit_sql(limit: int | None) -> tuple[str, list]:
-    if limit is None:
-        return "", []
-    return " LIMIT ?", [int(limit)]
 
 
 # --- sources ---------------------------------------------------------------------------------

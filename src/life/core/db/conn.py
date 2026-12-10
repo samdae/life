@@ -330,7 +330,7 @@ COMMIT;
 
 _ME_9 = """
 BEGIN;
--- 주식칼럼 app (life/apps/stocks/trend.py): a ticker searched by a member, its SNS, news and columns
+-- 주식칼럼 app (life/apps/stocks/repo.py): a ticker searched by a member, its SNS, news and columns
 -- (sources_json) and the trend summary written from them (result_json).
 CREATE TABLE IF NOT EXISTS stock_trends (
   id           INTEGER PRIMARY KEY,

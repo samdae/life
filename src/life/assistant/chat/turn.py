@@ -89,26 +89,15 @@ def _said_first(me_conn, earlier: list[dict]) -> str:
         return ""
 
 
-def chat_schema(strict: bool) -> dict:
-    """chat.json. Every key is required there, as a real model's structured output asks. A reply
-    scripted by hand before `actions` was added (a test's fake) has no such key, so for a provider
-    that is handed in the key may be missing."""
-    schema = load_schema("chat")
-    if strict:
-        return schema
-    return {**schema, "required": [key for key in schema["required"] if key != "actions"]}
-
-
-def reply_to(me_conn, turn: dict, provider: LLMProvider, *, strict: bool = False) -> dict:
-    """The reply to keep for a turn. `strict`: the model must give every key of chat.json (the
-    worker's own provider); else `actions` may be missing (chat_schema)."""
+def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
+    """The reply to keep for a turn."""
     if turn.get("plan_turn"):
         return build_from_plan(me_conn, turn, provider)
     with cards.ctx_of(me_conn, turn.get("member_id")) as ctx:  # who may do what: the catalog and the cards
-        return _answer(ctx, turn, provider, strict)
+        return _answer(ctx, turn, provider)
 
 
-def _answer(ctx: Ctx, turn: dict, provider: LLMProvider, strict: bool) -> dict:
+def _answer(ctx: Ctx, turn: dict, provider: LLMProvider) -> dict:
     me_conn = ctx.me
     profile = profile_repo.get_profile(me_conn)
     earlier = material.earlier_turns(me_conn, turn["id"])
@@ -135,7 +124,7 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider, strict: bool) -> dict:
         actions=cards.catalog_text(ctx), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}
-    data = provider.run("chat", prompt, schema=chat_schema(strict), tier="mid", **extra).data
+    data = provider.run("chat", prompt, schema=load_schema("chat"), tier="mid", **extra).data
     cancel.check()  # stopped during the call: no ask, lookup or build after it
     reply = (data.get("reply") or "").strip() or "알려 주셔서 고마워요."
 

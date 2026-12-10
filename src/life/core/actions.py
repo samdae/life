@@ -14,8 +14,9 @@ A domain writes the thing as a function of (ctx, **args) in its actions.py and r
 So a button and a sentence do the same thing, with the same checks. Rules (docs/impl/00-ground-rules.md):
 - An action function never trusts its caller: it checks ownership and state itself.
 - Expected refusals are ActionError(status, message) with a message the member can read.
-- confirm: "none" (reading or opening; the chat may run it at once), "card" (the member presses 적용),
-  "type_name" (the member types confirm_name(ctx, args), e.g. the app's name, to go on).
+- confirm: what the screen asks before it runs: "none" (nothing), "card" (a yes), "type_name" (the
+  member types confirm_name(ctx, args), e.g. the app's name, to go on). In the chat nothing runs
+  before the member presses 적용 on its card, whatever this says; a type_name card also asks for the name.
 - secret=True: passwords and account values. Never run from the chat, never put in a prompt; the chat
   gives the link from `where` instead.
 - chat=False: needs the device in the member's hand (its push subscription): not offered
@@ -34,6 +35,7 @@ from life.core import events
 log = logging.getLogger("life.actions")
 
 CONFIRM = ("none", "card", "type_name")
+ADMIN_ONLY = "관리자만 할 수 있어요."
 TYPES = ("int", "str", "bool", "date", "number", "list", "object")
 
 
@@ -164,7 +166,7 @@ def run(ctx, key: str, args: dict | None = None, *, typed: str | None = None, so
     if source == "chat" and not act.chat:
         raise ActionError(403, "이 일은 화면에서 직접 해 주세요.")
     if act.admin_only and not ctx.is_admin:
-        raise ActionError(403, "관리자만 할 수 있어요.")
+        raise ActionError(403, ADMIN_ONLY)
     clean = clean_args(act, args)
     if act.confirm == "type_name":
         expected = act.confirm_name(ctx, clean)
@@ -182,6 +184,8 @@ def describe(ctx, key: str, args: dict | None = None) -> dict:
     act = _actions.get(key)
     if act is None:
         raise ActionError(404, "그런 기능은 없어요.")
+    if act.admin_only and not ctx.is_admin:
+        raise ActionError(403, ADMIN_ONLY)
     clean = clean_args(act, args)
     out = {"key": key, "label": act.label, "args": clean, "confirm": act.confirm,
            "text": act.describe(ctx, clean) if act.describe else act.label}

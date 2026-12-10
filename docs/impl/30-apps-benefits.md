@@ -32,10 +32,10 @@ A member's marks, answers and verdicts are in that member's own file; the items 
 | module | job | public names |
 |---|---|---|
 | `app.py` | who the app is | `APP` |
-| `routes.py` | the HTTP side: pages and API, and what the app registers | `router`; kept for `tests/web`: `_run_daily`, `_run_thread` |
+| `routes.py` | the HTTP side: pages and API, and what the app registers | `router` |
 | `views.py` | what the pages show, worked out from the tables | below ("Views") |
 | `actions.py` | what a member does, once for the screen and the chat | `set_state`, `hide_kind`, `answer_question`, `dismiss_question`, `run_now`, `CLEAR` |
-| `runner.py` | the daily run started by hand (one background thread) | `start`, `thread`, `run_daily`, `work` |
+| `runner.py` | the daily run started by hand (one background thread) | `start`, `thread`, `run_daily` |
 | `report.py` | what the app tells the assistant | `build` (returns `None`: not filled yet, see "Left for the shell") |
 | `repo/policy.py` | `policy.db` under one name | every function of the three modules below, and `CURRENT_STATUSES` |
 | `repo/documents.py` | sources, documents, sections, the lines already read | below |
@@ -526,17 +526,14 @@ non-admin who sends `steps` that is not a list gets the 400 before the 403.
 def start(me, steps: Sequence[str] | None) -> bool
 def thread() -> threading.Thread | None       # the thread of the last run started here
 def run_daily(steps: Sequence[str] | None)    # pipeline.daily.run_daily, all steps or the given ones
-work: Callable | None                         # called instead of run_daily when set
 ```
 
 `start` runs the daily job in one background thread (`life-run`, a daemon) of the server process and
 returns False, starting nothing, while the thread of an earlier call is alive or
 `runs_repo.has_running_run(me, "daily")`. An exception in the run is logged ("manual run failed").
 The scheduled runs are the `run-daily` command (chapter 32); both end in `pipeline/daily.py`.
-
-`routes.py` keeps two names for the shell's API tests: `_run_daily(steps)` (it sets
-`runner.work = lambda steps: _run_daily(steps)`, so a test that replaces `routes._run_daily` replaces
-what the thread calls) and `_run_thread` (a module `__getattr__` that returns `runner.thread()`).
+The thread calls the module's `run_daily` by name, so a test that replaces `runner.run_daily`
+replaces what runs.
 
 ## What the app registers
 
@@ -667,6 +664,6 @@ schema each). They are the pipeline's: chapter 32.
 
 The pages and the API as a whole are checked by the shell's `tests/web` (`test_pages.py`,
 `test_api.py`, `test_arrange_pages.py`), which uses `views.pending_count`, `views.match_mod`,
-`routes._run_daily` and `routes._run_thread` by name. Fixtures shared with other domains:
+`runner.run_daily` and `runner.thread` by name. Fixtures shared with other domains:
 `tests/support/pipeline.py` (`mk_doc`, `put_item`, `extracted`, `budget`) and `tests/support/web.py`
 (`client`, `seeded`).

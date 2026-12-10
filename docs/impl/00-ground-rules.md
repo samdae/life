@@ -100,8 +100,8 @@ def purge_app(ctx, app_id: int) -> dict:
 - The function never trusts its caller: ownership ("나만" apps, the maker only), state and limits are
   checked inside. A refusal is `ActionError(status, message)` with words the member can read; the shell
   turns it into the usual `{"error": message}` answer.
-- `confirm`: `"none"` (reading, opening), `"card"` (적용 on a card), `"type_name"` (the member types
-  `confirm_name(ctx, args)`, e.g. the app's name).
+- `confirm`: what the screen asks first: `"none"`, `"card"` (a yes), `"type_name"` (the member types
+  `confirm_name(ctx, args)`, e.g. the app's name). In the chat every action waits for 적용 on its card.
 - `secret=True` (passwords, an app's account values): never through the chat or a prompt; the chat
   gives the screen's link (`where`). `chat=False`: needs the member's own device (push subscription).
 - Keys are `<domain>.<verb>`: `app.finish`, `app.purge`, `benefit.state`, `stocks.trend`, `prefs.theme`.

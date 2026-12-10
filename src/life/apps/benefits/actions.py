@@ -207,22 +207,21 @@ def dismiss_question(ctx, question_id: int) -> dict:
 # --- benefit.run: the daily run, now ---------------------------------------------------------------
 
 
-def _steps(ctx, steps: list | None) -> list | None:
-    if not ctx.is_admin:  # it spends the model quota of the whole family
-        raise ActionError(403, "관리자만 실행할 수 있어요.")
+def _steps(steps: list | None) -> list | None:
     if steps is not None and (not steps or any(s not in views.RUN_STEPS for s in steps)):
         raise ActionError(400, "실행할 단계를 확인해 주세요.")
     return steps
 
 
 def _describe_run(ctx, args: dict) -> str:
-    steps = _steps(ctx, args.get("steps"))
+    steps = _steps(args.get("steps"))
     which = ", ".join(views.STEP_LABELS[s] for s in steps) if steps else "모든 단계"
     return f"매일 실행을 지금 시작 ({which})"
 
 
 @action(
     "benefit.run", label="혜택 매일 실행 지금 시작", confirm="card", describe=_describe_run,
+    admin_only=True,  # it spends the model quota of the whole family
     params={
         "steps": Param("list", "일부 단계만 돌릴 때 그 단계들: "
                                + ", ".join(f"{s}({views.STEP_LABELS[s]})" for s in views.RUN_STEPS)
@@ -231,4 +230,4 @@ def _describe_run(ctx, args: dict) -> str:
     help="관리자가 혜택 자료 수집이나 판정을 지금 돌려 달라고 할 때만. 평일 새벽에 저절로 돌고, 도는 동안에는 "
          "채팅 답이 늦어질 수 있어요. 이미 돌고 있으면 시작하지 않아요(started: false).")
 def run_now(ctx, steps: list | None = None) -> dict:
-    return {"started": runner.start(ctx.me, _steps(ctx, steps))}
+    return {"started": runner.start(ctx.me, _steps(steps))}

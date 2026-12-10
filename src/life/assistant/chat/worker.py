@@ -74,8 +74,7 @@ def process_next(provider: LLMProvider | None = None) -> bool:
     try:
         try:
             with cancel.watching(event):
-                # the server's own provider is a real model: it gets chat.json with every key required
-                reply = chat_turn.reply_to(me, turn, provider or get_provider(), strict=provider is None)
+                reply = chat_turn.reply_to(me, turn, provider or get_provider())
                 cancel.check()
             if chat_repo.finish_chat_turn(me, turn["id"], reply=reply):
                 _push_build(me, turn["id"], reply)

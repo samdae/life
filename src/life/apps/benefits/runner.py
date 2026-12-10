@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Callable, Sequence
+from typing import Sequence
 
 from life.apps.benefits.pipeline import daily
 from life.apps.benefits.repo import runs as runs_repo
@@ -16,10 +16,6 @@ log = logging.getLogger("life.web")
 
 _lock = threading.Lock()
 _thread: threading.Thread | None = None
-
-# What the thread calls instead of run_daily when set. routes.py puts its `_run_daily` here, the name the
-# shell's API tests replace.
-work: Callable[[Sequence[str] | None], object] | None = None
 
 
 def run_daily(steps: Sequence[str] | None):
@@ -44,7 +40,7 @@ def start(me, steps: Sequence[str] | None) -> bool:
 
         def target():
             try:
-                (work or run_daily)(steps)
+                run_daily(steps)  # the module's, looked up now: a test's replacement is the one called
             except Exception:  # noqa: BLE001
                 log.exception("manual run failed")
 

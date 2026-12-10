@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 
 from life.apps.benefits import actions as benefit_actions  # registers the benefit.* actions
-from life.apps.benefits import ask, report, runner, views
+from life.apps.benefits import ask, report, views
 from life.apps.benefits.app import APP
 from life.apps.benefits.pipeline import arrange
 from life.apps.benefits.repo import policy as policy_repo
@@ -132,22 +132,6 @@ def run_status(me=Depends(me_db)):
             "runs": runs_repo.list_runs(me, limit=10)}
 
 
-# ---- the names the shell's API tests use for the run started by hand (runner.py does the work) ----
-
-
-def _run_daily(steps):
-    return runner.run_daily(steps)
-
-
-runner.work = lambda steps: _run_daily(steps)  # looked up at each run, so a test's replacement is the one called
-
-
-def __getattr__(name: str):
-    if name == "_run_thread":
-        return runner.thread()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 # ---- what the rest of life sees of 정부 혜택 ----
 
 APP.report = report.build
@@ -156,4 +140,4 @@ APP.subjects = ask.subjects
 APP.frame = views.frame
 registry.add_app_links(views.app_links)
 registry.add_settings_section("runs", 70, "_settings_runs.html", views.settings_runs)
-registry.add_settings_section("kinds", 90, "_settings_kinds.html", views.settings_kinds)
+registry.add_settings_section("kinds", 90, "_settings_kinds.html", views.settings_kinds, script="benefits.js")

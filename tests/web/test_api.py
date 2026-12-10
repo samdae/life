@@ -13,7 +13,7 @@ from life.core.profile import repo as profile_repo
 from life.assistant.chat import repo as chat_repo
 from life.core import push
 from life.apps.benefits.repo import runs as runs_repo
-from life.apps.benefits import routes as benefit_routes
+from life.apps.benefits import runner as benefit_runner
 from life.apps.benefits import views as benefit_views
 from life.assistant.chat import routes as chat_routes
 from life.core import push
@@ -279,7 +279,7 @@ def test_push_test_uses_fake_sender(client, me_conn, monkeypatch):
 
 
 def _join_run_thread():
-    thread = benefit_routes._run_thread
+    thread = benefit_runner.thread()
     if thread is not None:
         thread.join(5)
 
@@ -292,7 +292,7 @@ def test_run_starts_background_thread(client, monkeypatch):
         seen.append(steps)
         done.set()
 
-    monkeypatch.setattr(benefit_routes, "_run_daily", fake)
+    monkeypatch.setattr(benefit_runner, "run_daily", fake)
     r = client.post("/api/run", json={"steps": ["point", "match", "brief"]}, headers=XLIFE)
     assert r.status_code == 200 and r.json() == {"started": True}
     assert done.wait(5)
@@ -306,7 +306,7 @@ def test_run_starts_background_thread(client, monkeypatch):
 
 def test_run_not_started_while_daily_run_is_running(client, me_conn, monkeypatch):
     called = []
-    monkeypatch.setattr(benefit_routes, "_run_daily", lambda steps: called.append(steps))
+    monkeypatch.setattr(benefit_runner, "run_daily", lambda steps: called.append(steps))
     runs_repo.start_run(me_conn, "daily")
     r = client.post("/api/run", json={}, headers=XLIFE)
     assert r.json() == {"started": False}
@@ -315,7 +315,7 @@ def test_run_not_started_while_daily_run_is_running(client, me_conn, monkeypatch
 
 
 def test_run_validates_steps(client, monkeypatch):
-    monkeypatch.setattr(benefit_routes, "_run_daily", lambda steps: None)
+    monkeypatch.setattr(benefit_runner, "run_daily", lambda steps: None)
     for steps in (["collect", "bogus"], [], "match", [1]):
         r = client.post("/api/run", json={"steps": steps}, headers=XLIFE)
         assert r.status_code == 400, steps
@@ -325,7 +325,7 @@ def test_run_thread_survives_a_failing_run(client, monkeypatch):
     def boom(steps):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(benefit_routes, "_run_daily", boom)
+    monkeypatch.setattr(benefit_runner, "run_daily", boom)
     assert client.post("/api/run", json={}, headers=XLIFE).json() == {"started": True}
     _join_run_thread()
     assert client.get("/healthz").status_code == 200

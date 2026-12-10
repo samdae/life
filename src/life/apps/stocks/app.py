@@ -1,5 +1,7 @@
 """주식칼럼 as the registry knows it: its place among the apps and the screens the chat can open.
-What it offers (report) is set in routes.py."""
+What it offers (report) is set in routes.py.
+
+docs/impl/35-apps-stocks.md"""
 
 from __future__ import annotations
 

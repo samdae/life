@@ -29,6 +29,13 @@ def row(row: sqlite3.Row | None, *, json_cols: Sequence[str] = (),
     return out
 
 
+def limit_sql(limit: int | None) -> tuple[str, list]:
+    """(" LIMIT ?", [n]) to put at the end of a query and its parameters; nothing for no limit."""
+    if limit is None:
+        return "", []
+    return " LIMIT ?", [int(limit)]
+
+
 def ago(**delta) -> str:
     moment = datetime.now(timezone.utc) - timedelta(**delta)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")

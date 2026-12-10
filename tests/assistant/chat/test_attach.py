@@ -147,7 +147,7 @@ def test_old_uploads_are_deleted_and_then_show_as_gone(life_home):
 
 def answer(**over) -> dict:
     data = {"reply": "확인했어요.", "values": [], "answers": [], "ask": None, "open": None, "records": [],
-            "build": None, "finish": None, "lookup": None}
+            "build": None, "finish": None, "lookup": None, "actions": []}
     data.update(over)
     return data
 

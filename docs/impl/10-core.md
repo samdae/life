@@ -246,6 +246,7 @@ reaction) and `member_interests` (the topics the member cares about, each with t
 # util.py
 def dumps(value) -> str                                  # JSON as it is stored
 def row(row, *, json_cols=(), bool_cols=()) -> dict | None   # a row by the conventions above
+def limit_sql(limit) -> tuple[str, list]                 # (" LIMIT ?", [n]) for a query's end, ("", []) for none
 def ago(**delta) -> str                                  # now minus a timedelta, as now_iso() writes it
 def member_of(conn) -> int | None                        # whose connection this is; None for the family's
 

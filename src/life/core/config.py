@@ -174,7 +174,7 @@ class Settings:
     urgent_days: int = 14
     remind_hour: int = 8  # app reminders go out once a day from this hour (local time) until 22:00
     weekly_weekday: int = 0  # the day of the weekly look at the projects (0 = Monday)
-    # 주식칼럼 app (life/stocks): GANT v4's public reads on this PC (컬럼인사이트), and the
+    # 주식칼럼 app (life/apps/stocks): GANT v4's public reads on this PC (컬럼인사이트), and the
     # last30days engine; empty = ~/.codex/skills/last30days/scripts/last30days.py
     gant_url: str = "http://127.0.0.1:8035"
     last30days_script: str | None = None

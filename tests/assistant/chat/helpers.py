@@ -12,7 +12,7 @@ from life.assistant.chat import repo as chat_repo
 
 def answer(**over) -> dict:
     data = {"reply": "알겠어요.", "values": [], "answers": [], "ask": None, "open": None, "records": [],
-            "build": None, "finish": None, "lookup": None}
+            "build": None, "finish": None, "lookup": None, "actions": []}
     data.update(over)
     return data
 

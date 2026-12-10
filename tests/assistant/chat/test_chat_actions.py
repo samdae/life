@@ -9,13 +9,14 @@ import json
 import pytest
 
 from life import boot
-from life.assistant.chat import cards, chat, turn
+from life.assistant.chat import cards, chat
 from life.assistant.chat import repo as chat_repo
 from life.core import actions
 from life.core import family as family_repo
 from life.core.actions import ActionError, Param
 from life.core.db.conn import connect_member
 from life.core.llm.fake import FakeProvider
+from life.core.llm.provider import load_schema
 from life.core.profile import repo as profile_repo
 
 from tests.assistant.chat.helpers import answer, run_turn, value
@@ -230,20 +231,16 @@ def test_an_admin_only_action_is_not_offered_to_a_member(me_conn, ran):
     assert ran[-1] == ("invite", 1, "어머니")
 
 
-def test_the_servers_own_provider_gets_the_schema_with_every_key_required(me_conn, ran, monkeypatch):
-    from life.assistant.chat import worker
-
-    assert "actions" in turn.chat_schema(True)["required"] and "actions" not in turn.chat_schema(False)["required"]
-    assert sorted(turn.chat_schema(True)["required"]) == sorted(turn.chat_schema(True)["properties"])
-    old = FakeProvider({"chat": answer()})          # scripted without `actions`
-    monkeypatch.setattr(worker, "get_provider", lambda: old)
+def test_the_schema_asks_for_every_key_and_a_reply_without_actions_is_no_reply(me_conn, ran):
+    schema = load_schema("chat")
+    assert "actions" in schema["required"] and sorted(schema["required"]) == sorted(schema["properties"])
+    old = answer()
+    del old["actions"]  # as a model answered before the key was there
     first = chat_repo.create_chat_turn(me_conn, "안녕")
-    assert chat.process_next() is True
-    assert chat_repo.get_chat_turn(me_conn, first)["status"] == "error"  # a real model must give every key
-    new = FakeProvider({"chat": answer(actions=[pick("app.archive", app_id=3)])})
-    monkeypatch.setattr(worker, "get_provider", lambda: new)
+    assert chat.process_next(FakeProvider({"chat": old})) is True
+    assert chat_repo.get_chat_turn(me_conn, first)["status"] == "error"  # a model must give every key
     second = chat_repo.create_chat_turn(me_conn, "3번 앱 보관해줘")
-    assert chat.process_next() is True
+    assert chat.process_next(FakeProvider({"chat": answer(actions=[pick("app.archive", app_id=3)])})) is True
     assert chat_repo.get_chat_turn(me_conn, second)["reply"]["actions"] == [ARCHIVE_CARD]
 
 

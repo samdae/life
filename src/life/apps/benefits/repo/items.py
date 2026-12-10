@@ -11,7 +11,7 @@ import unicodedata
 from typing import Sequence
 
 from life.core.config import now_iso
-from life.core.db.util import dumps as _dumps, row as _row
+from life.core.db.util import dumps as _dumps, limit_sql as _limit_sql, row as _row
 
 CURRENT_STATUSES = ("시행중", "시행예정", "예고")
 
@@ -20,12 +20,6 @@ _SEARCH_THRESHOLD = 0.15
 
 def _item(row):
     return _row(row, json_cols=("aliases_json", "body_json"), bool_cols=("confirmed",))
-
-
-def _limit_sql(limit: int | None) -> tuple[str, list]:
-    if limit is None:
-        return "", []
-    return " LIMIT ?", [int(limit)]
 
 
 def get_item(conn, item_id: int) -> dict | None:

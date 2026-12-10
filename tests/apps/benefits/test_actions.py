@@ -307,7 +307,7 @@ def test_dismiss_card_names_the_question(me_conn, policy_conn):
 def runs(monkeypatch):
     """The steps of every run the runner starts, instead of the real daily run."""
     seen = []
-    monkeypatch.setattr(runner, "work", seen.append)
+    monkeypatch.setattr(runner, "run_daily", seen.append)
     yield seen
     _join()
 
@@ -334,7 +334,7 @@ def test_run_is_not_started_while_one_is_going(do, me_conn, runs, monkeypatch):
     runs_repo.finish_run(me_conn, run_id, status="ok", stats={})
     # the one started here before, by its thread
     release = threading.Event()
-    monkeypatch.setattr(runner, "work", lambda steps: release.wait(5))
+    monkeypatch.setattr(runner, "run_daily", lambda steps: release.wait(5))
     assert do("benefit.run", {}) == (200, {"started": True})
     assert do("benefit.run", {}) == (200, {"started": False})
     release.set()
@@ -357,7 +357,7 @@ def test_a_failing_run_is_only_logged(do, monkeypatch):
     def boom(steps):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(runner, "work", boom)
+    monkeypatch.setattr(runner, "run_daily", boom)
     assert do("benefit.run", {}) == (200, {"started": True})
     _join()
     assert not runner.thread().is_alive()
@@ -376,7 +376,7 @@ def test_run_is_for_the_admin_through_the_route(anon_client, wife, runs):
     r = anon_client.post("/login", data={"member": str(wife), "password": WIFE_PASSWORD}, follow_redirects=False)
     assert r.status_code == 303
     r = anon_client.post("/api/run", json={}, headers=XLIFE)
-    assert (r.status_code, r.json()) == (403, {"error": "관리자만 실행할 수 있어요."})
+    assert (r.status_code, r.json()) == (403, {"error": "관리자만 할 수 있어요."})
     assert runs == []
 
 
@@ -386,7 +386,7 @@ def test_run_is_for_the_admin_through_the_chat(wife, policy_conn, runs):
         ctx = Ctx(me=me, member_id=wife, is_admin=False, _policy=policy_conn)
         with pytest.raises(ActionError) as caught:
             actions.run(ctx, "benefit.run", {}, source="chat")
-        assert (caught.value.status, caught.value.message) == (403, "관리자만 실행할 수 있어요.")
+        assert (caught.value.status, caught.value.message) == (403, "관리자만 할 수 있어요.")
         with pytest.raises(ActionError) as caught:  # and no card is shown for it
             actions.describe(ctx, "benefit.run", {})
         assert caught.value.status == 403

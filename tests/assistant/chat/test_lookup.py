@@ -31,7 +31,7 @@ def notes(**over) -> dict:
 
 def chat_answer(**over) -> dict:
     data = {"reply": "기록을 찾아볼게요.", "values": [], "answers": [], "ask": None, "open": None, "records": [],
-            "build": None, "finish": None, "lookup": None}
+            "build": None, "finish": None, "lookup": None, "actions": []}
     data.update(over)
     return data
 
