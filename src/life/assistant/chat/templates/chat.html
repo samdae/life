@@ -363,4 +363,5 @@
   <p class="error" role="alert" data-error hidden></p>
 </form>
 {% endblock %}
-{% block scripts %}<script src="{{ static_url('appframe.js') }}" defer></script><script src="{{ static_url('chat.js') }}" defer></script>{% endblock %}
+{# the page's script in three parts (Life.page("chat") each): the conversation, the cards, the assistant's messages #}
+{% block scripts %}<script src="{{ static_url('appframe.js') }}" defer></script><script src="{{ static_url('chat.js') }}" defer></script><script src="{{ static_url('chat-cards.js') }}" defer></script><script src="{{ static_url('chat-nudges.js') }}" defer></script>{% endblock %}
