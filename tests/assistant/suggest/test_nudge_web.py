@@ -15,12 +15,19 @@ def bundle(conn, *items):
 
 IDEA = {"kind": "app_idea", "topic": "app:장보기", "title": "장보기 앱 만들어 드릴까요?", "body": "자주 사는 걸 기억해요.",
         "why": "장보기를 두 번 부탁하셔서", "say": "장보기 앱 만들어줘", "score": 0.8}
-CARE = {"kind": "app_care", "topic": "care:idle:1", "title": "이사 준비 14일째 기록이 없어요", "body": "남은 일 2개.",
-        "url": "/apps/1", "score": 0.6}
+SHARED = {"kind": "shared_app", "topic": "shared:1", "title": "엄마님이 만든 '장보기 같이' 앱이 있어요",
+          "body": "한번 열어 보세요.", "url": "/apps/1", "score": 0.7}
+# Rows of the two kinds that are gone (2026-12-10), as messages sent before still have them.
+OLD_CARE = {"kind": "app_care", "topic": "care:idle:1", "title": "이사 준비 14일째 기록이 없어요", "body": "남은 일 2개.",
+            "url": "/apps/1", "score": 0.6}
+OLD_BENEFIT = {"kind": "benefit", "topic": "benefit:5", "title": "월세 세액공제", "body": "아직 안 보셨어요.",
+               "url": "/items/5", "score": 0.7}
+OLD_FINISH = {"kind": "app_care", "topic": "care:finish:2", "title": "'여행 준비' 거의 끝났어요", "body": "마무리할까요?",
+              "say": "여행 준비 마무리해 줘", "score": 0.65}
 
 
 def test_the_chat_shows_the_message_with_its_buttons_and_it_counts_as_seen(client, me_conn):
-    nudge_id = bundle(me_conn, IDEA, CARE)
+    nudge_id = bundle(me_conn, IDEA, SHARED)
     home = client.get("/apps").text
     assert "data-nudge-notice" in home and f"/chat#nudge-{nudge_id}" in home
     page = client.get("/chat").text
@@ -29,6 +36,22 @@ def test_the_chat_shows_the_message_with_its_buttons_and_it_counts_as_seen(clien
     assert "장보기를 두 번 부탁하셔서" in page and "data-nudge-less" in page
     assert nudge.get_nudge(me_conn, nudge_id)["seen_at"]
     assert "data-nudge-notice" not in client.get("/apps").text
+
+
+def test_a_message_sent_before_the_two_kinds_went_still_draws_and_answers(client, me_conn):
+    nudge_id = bundle(me_conn, OLD_CARE, OLD_BENEFIT, OLD_FINISH)
+    assert f"/chat#nudge-{nudge_id}" in client.get("/apps").text  # the home's notice
+    page = client.get("/chat").text
+    for shown in ("이사 준비 14일째 기록이 없어요", "월세 세액공제", "&#39;여행 준비&#39; 거의 끝났어요",
+                  'href="/apps/1" data-nudge-react="acted"', 'href="/items/5" data-nudge-react="acted"',
+                  'data-say-now="여행 준비 마무리해 줘"'):
+        assert shown in page, shown
+    items = nudge.get_nudge(me_conn, nudge_id)["items"]
+    for item, reaction in zip(items, ("dismissed", "liked", "acted")):
+        r = client.post(f"/api/nudges/items/{item['id']}/react", json={"reaction": reaction}, headers=XLIFE)
+        assert r.json() == {"ok": True, "reaction": reaction}
+    assert "한 달 동안 이런 건 가져오지 않을게요" in client.get("/chat").text
+    assert client.get("/settings").status_code == 200
 
 
 def test_the_buttons_answer_and_dismissed_stays_quiet(client, me_conn):
@@ -54,8 +77,22 @@ def test_the_intro_answer_and_the_settings(client, me_conn):
     assert 'data-nudge-level="sometimes"' not in client.get("/chat").text
     page = client.get("/settings").text
     assert 'id="assistant"' in page and 'value="sometimes" checked' in page
-    r = client.post("/api/prefs/nudge", json={"kinds": ["benefit"]}, headers=XLIFE)
-    assert r.json()["kinds"] == ["benefit"]
+    r = client.post("/api/prefs/nudge", json={"kinds": ["interest_news"]}, headers=XLIFE)
+    assert r.json() == {"ok": True, "level": "sometimes", "kinds": ["interest_news"]}
     assert client.post("/api/prefs/nudge", json={"level": "loud"}, headers=XLIFE).status_code == 400
     assert client.post("/api/prefs/nudge", json={"kinds": ["spam"]}, headers=XLIFE).status_code == 400
     assert client.post("/api/prefs/nudge", json={}, headers=XLIFE).status_code == 400
+
+
+def test_the_settings_offer_three_kinds_and_an_old_page_does_no_harm(client, me_conn):
+    page = client.get("/settings").text
+    for kind, label in (("app_idea", "새 앱 아이디어"), ("shared_app", "가족이 만든 앱"), ("interest_news", "관심 소식")):
+        assert f'name="nudge_kind" value="{kind}" checked><span>{label}</span>' in page
+    assert page.count('name="nudge_kind"') == 3
+    assert 'value="benefit"' not in page and 'value="app_care"' not in page and "앱 챙기기" not in page
+    # a page opened before the two kinds went still sends their boxes: they are dropped, not refused
+    r = client.post("/api/prefs/nudge", json={"kinds": ["app_idea", "benefit", "app_care"]}, headers=XLIFE)
+    assert r.status_code == 200 and r.json()["kinds"] == ["app_idea"]
+    page = client.get("/settings").text
+    assert 'name="nudge_kind" value="app_idea" checked>' in page
+    assert 'name="nudge_kind" value="shared_app"><span>' in page

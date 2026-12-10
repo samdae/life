@@ -15,10 +15,14 @@ it; adapt per person and back off when ignored):
 - Urgent things (deadlines) are not here: the app reminders send those on their own.
 
 The first message only asks whether the member wants this (no model call). Then on a day a
-message is due, code gathers candidates (a shared app someone made, a benefit not looked at, an
-app to look after), and one model call (Codex) keeps the member's interests, adds app ideas from
-what the member keeps asking, picks and words the items. If the call fails the code's own words go.
+message is due, code gathers candidates (a shared app someone made, news on the member's
+interests), and one model call (Codex) keeps the member's interests, adds app ideas from what the
+member keeps asking, picks and words the items. If the call fails the code's own words go.
 The message goes to the member's chat and as a push.
+
+Only what the owner should know is brought up (the user, 2026-12-10): benefits not looked at and
+apps not used lately were kinds once (`benefit`, `app_care`) and are gone. The benefits and an
+app's progress are the briefing's. Old rows and saved choices may still name them (REMOVED_KINDS).
 """
 
 from __future__ import annotations
@@ -31,21 +35,22 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from life.core import config
-from life.tools.appkit import project
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
 from life.core.db import kv, util as db_util
 from life.tools.appkit import repo as app_repo
-from life.apps.benefits.repo import member as benefit_repo
 from life.core.profile import repo as profile_repo
 from life.core.llm.provider import LLMProvider, get_provider, load_schema, render_prompt
 from life.core.evidence import quote_in_text
 
 log = logging.getLogger("life.pipeline")
 
-KINDS = ("app_idea", "shared_app", "benefit", "app_care", "interest_news")
-KIND_LABELS = {"app_idea": "새 앱 아이디어", "shared_app": "가족이 만든 앱", "benefit": "정부 혜택",
-               "app_care": "앱 챙기기", "interest_news": "관심 소식"}
+KINDS = ("app_idea", "shared_app", "interest_news")
+KIND_LABELS = {"app_idea": "새 앱 아이디어", "shared_app": "가족이 만든 앱", "interest_news": "관심 소식"}
+# Kinds that were taken out (2026-12-10: 안 본 혜택, 앱 챙기기). A saved choice, an old page or an old
+# row of nudge_items may still name them: they are read as nothing, never as an error.
+REMOVED_KINDS = ("benefit", "app_care")
+OTHER_KIND_LABEL = "제안"  # what a removed or unknown kind of an old row is called
 NEWS_STRENGTH = 0.6  # interests this strong get news looked up
 NEWS_TOPICS = 3
 NEWS_DAYS = 2
@@ -79,8 +84,6 @@ SAID_DAYS = 30
 SAID_MAX = 60
 SAID_CHARS = 200
 SHARED_APP_DAYS = 14
-IDLE_DAYS = 14
-FINISH_SHARE = 0.9
 POLL_SECONDS = 600
 
 INTRO_TEXT = ("{name}님, 가끔 제가 먼저 찾아와서 도움이 될 만한 걸 알려 드려도 될까요? "
@@ -95,7 +98,14 @@ def level_of(conn) -> str:
     return level if level in LEVELS else DEFAULT_LEVEL
 
 
+def kind_label(kind: str) -> str:
+    """What a kind is called. A removed or unknown one (an old row) gets a plain word."""
+    return KIND_LABELS.get(kind, OTHER_KIND_LABEL)
+
+
 def kinds_of(conn) -> list[str]:
+    """The kinds the member takes: all of them until they chose. Names that are no kind (a removed
+    one in a choice saved before) are left out."""
     try:
         kinds = json.loads(kv.get(conn, KV_KINDS) or "null")
     except ValueError:
@@ -112,7 +122,8 @@ def set_prefs(conn, *, level: str | None = None, kinds: list[str] | None = None)
         kv.set(conn, KV_LEVEL, level)
         kv.set(conn, KV_LESS, "0")  # a level the member chose starts again from there
     if kinds is not None:
-        if not isinstance(kinds, list) or any(k not in KINDS for k in kinds):
+        # a removed kind (a page opened before it went) is dropped; anything else unknown is refused
+        if not isinstance(kinds, list) or any(k not in KINDS and k not in REMOVED_KINDS for k in kinds):
             raise ValueError("kinds")
         kv.set(conn, KV_KINDS, json.dumps([k for k in KINDS if k in kinds]))
 
@@ -356,75 +367,6 @@ def _shared_apps(conn, today: date, member: int | None) -> list[dict]:
     return out
 
 
-def _benefits(conn, today: date) -> list[dict]:
-    briefing = benefit_repo.get_briefing(conn, kind="daily")
-    if briefing is None:
-        return []
-    states = benefit_repo.get_item_states(conn)
-    out = []
-    for section in (briefing.get("body") or {}).get("sections") or []:
-        if section.get("id") not in ("urgent", "ongoing", "changed"):
-            continue
-        for e in section.get("entries") or []:
-            if e.get("verdict") != "해당" or e.get("fresh") or e.get("grade") not in (1, None):
-                continue
-            if states.get(e.get("item_id")):
-                continue
-            score = 0.5 + 0.08 * (int(e.get("importance") or 2) - 1)
-            due_s = e.get("due")
-            days = None
-            if due_s:
-                try:
-                    days = (date.fromisoformat(due_s) - today).days
-                except ValueError:
-                    days = None
-            if days is not None and 0 <= days <= 30:
-                score += 0.15
-            facts = f"받을 수 있다고 판정한 혜택 '{e.get('title')}': {e.get('headline') or ''}"
-            if days is not None and days >= 0:
-                facts += f" / 신청 기한 {due_s} (D-{days})"
-            facts += " / 아직 열어 보거나 표시하지 않음"
-            out.append({"kind": "benefit", "topic": f"benefit:{e['item_id']}", "url": f"/items/{e['item_id']}",
-                        "title": (e.get("headline") or e.get("title") or "")[:40],
-                        "body": f"받을 수 있는 혜택인데 아직 안 보셨어요: {e.get('title')}"
-                                + (f" (신청 기한 {due_s})" if days is not None and days >= 0 else ""),
-                        "facts": facts, "score": min(score, 0.9)})
-    out.sort(key=lambda c: -c["score"])
-    return out[:4]
-
-
-def _app_care(conn, today: date, member: int | None) -> list[dict]:
-    out = []
-    for app in app_repo.list_apps(conn, status="active"):
-        if app.get("owner_id") != member:
-            continue
-        records = app_repo.list_records(conn, app["id"])
-        if not records:
-            continue
-        done = project.progress(app, records)
-        if done and done["total"] >= 3 and done["done"] / done["total"] >= FINISH_SHARE:
-            out.append({"kind": "app_care", "topic": f"care:finish:{app['id']}", "say": f"{app['name']} 마무리해 줘",
-                        "title": f"'{app['name']}' 거의 끝났어요",
-                        "body": f"{done['total']}개 중 {done['done']}개를 마쳤어요. 마무리하고 정리해 둘까요?",
-                        "facts": f"'{app['name']}' 앱 {done['total']}개 중 {done['done']}개 완료", "score": 0.65})
-            continue
-        last = max((r.get("updated_at") or r.get("created_at") or "") for r in records)
-        idle = _days_since(last, today)
-        nxt = project.next_due(app, records, today)
-        left = (done["total"] - done["done"]) if done else 0
-        if idle is not None and idle >= IDLE_DAYS and (nxt or left):
-            bits = []
-            if nxt:
-                bits.append(f"다음 일 '{nxt['title']}' {nxt['date']}")
-            if left:
-                bits.append(f"남은 일 {left}개")
-            out.append({"kind": "app_care", "topic": f"care:idle:{app['id']}", "url": f"/apps/{app['id']}",
-                        "title": f"'{app['name']}' {idle}일째 기록이 없어요",
-                        "body": " · ".join(bits) + ". 한번 볼까요?",
-                        "facts": f"'{app['name']}' 앱 마지막 기록 {idle}일 전, " + ", ".join(bits), "score": 0.55})
-    return out
-
-
 def _news(query: str, days: int) -> list[dict]:
     from life.tools.toolkit import sources
 
@@ -460,10 +402,6 @@ def candidates(conn, today: date, kinds: list[str]) -> list[dict]:
     found: list[dict] = []
     if "shared_app" in kinds:
         found += _shared_apps(conn, today, member)
-    if "benefit" in kinds:
-        found += _benefits(conn, today)
-    if "app_care" in kinds:
-        found += _app_care(conn, today, member)
     if "interest_news" in kinds:
         skip_first = _muted(conn, today) | _recent_topics(conn, today)
         found += [c for c in _interest_news(conn, today) if c["topic"] not in skip_first]
@@ -524,7 +462,7 @@ def _feedback_text(conn, today: date) -> str:
         for it in n["items"]:
             said = {"acted": "해 줘를 누름", "liked": "좋아요", "dismissed": "관심 없어요"}.get(it["reaction"] or "",
                                                                                   "반응 없음")
-            lines.append(f"- {n['day']} [{KIND_LABELS.get(it['kind'], it['kind'])}] {it['title']} → {said}")
+            lines.append(f"- {n['day']} [{kind_label(it['kind'])}] {it['title']} → {said}")
     return "\n".join(lines) if lines else "없음"
 
 
@@ -546,12 +484,12 @@ def _model_pick(conn, provider: LLMProvider, today: date, name: str, kinds: list
     said = "\n".join(said_rows)
     muted = sorted(_muted(conn, today) | _recent_topics(conn, today))
     prompt = render_prompt(
-        "nudge", member=name, today=today.isoformat(), kinds=", ".join(KIND_LABELS[k] for k in kinds),
+        "nudge", member=name, today=today.isoformat(), kinds=", ".join(kind_label(k) for k in kinds),
         profile_lines=_profile_lines(profile_repo.get_profile(conn)), apps=_apps_text(conn),
         said="\n".join(f"- {s}" for s in said_rows) or "없음",
         interests="\n".join(f"- {i['topic']} ({i['strength']:.1f}): \"{i['quote']}\"" for i in interests(conn)) or "없음",
         feedback=_feedback_text(conn, today), muted=", ".join(muted) or "없음",
-        candidates="\n".join(f"- c{n}: [{KIND_LABELS[c['kind']]}] {c['facts']}" for n, c in enumerate(found, 1))
+        candidates="\n".join(f"- c{n}: [{kind_label(c['kind'])}] {c['facts']}" for n, c in enumerate(found, 1))
         or "없음")
     data = provider.run("nudge", prompt, schema=load_schema("nudge"), tier="mid").data
     _save_interests(conn, data.get("interests") or [], said)

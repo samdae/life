@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from life.core import config
 from life.tools.appkit.spec import validate_spec
 from life.core.db import conn as db_conn
+from life.core.db import kv
 from life.core import family as family_repo
 from life.tools.appkit import repo as app_repo
 from life.assistant.chat import repo as chat_repo
@@ -175,3 +177,125 @@ def test_the_chat_prompt_hears_what_the_assistant_said(me_conn, pushed):
     nudge.run(me_conn, now_at(10), FakeProvider({"nudge": LLMError("down")}))
     text = nudge.history_text(me_conn, None)
     assert "비서(먼저 보냄" in text and "엄마님이 만든" in text
+
+
+# --- only what the owner should know: 안 본 혜택 and 앱 챙기기 are gone (2026-12-10) -------------------
+
+
+def project_spec(name="이사 준비"):
+    """An app whose records can be done and have a date: what 앱 챙기기 looked at."""
+    def f(key, label, type_, options=()):
+        return {"key": key, "label": label, "type": type_, "options": list(options), "required": key == "title",
+                "unit": ""}
+
+    return validate_spec({
+        "name": name, "icon": "📦", "description": "", "color": "blue",
+        "collections": [{"key": "tasks", "label": "할 일", "single": False, "fields": [
+            f("title", "할 일", "text"), f("due", "언제까지", "date"), f("status", "상태", "choice", ["예정", "완료"])]}],
+        "links": [],
+    })
+
+
+def idle_and_nearly_done_apps(conn):
+    """The member's own apps as 앱 챙기기 used to pick them: one left alone for three weeks with
+    things to do, one with every record done."""
+    long_ago = (datetime.now(timezone.utc) - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    soon = (config.today_local() + timedelta(days=5)).isoformat()
+    idle = app_repo.create_app(conn, project_spec("이사 준비"))
+    for title in ("짐 싸기", "전입신고", "인터넷 옮기기"):
+        app_repo.add_record(conn, idle, {"title": title, "due": soon, "status": "예정"}, "tasks")
+    done = app_repo.create_app(conn, project_spec("여행 준비"))
+    for title in ("항공권", "숙소", "환전"):
+        app_repo.add_record(conn, done, {"title": title, "due": soon, "status": "완료"}, "tasks")
+    conn.execute("UPDATE app_records SET created_at=?, updated_at=?", (long_ago, long_ago))
+    conn.commit()
+    return idle, done
+
+
+def test_benefits_not_looked_at_and_idle_apps_are_not_brought_up(me_conn, pushed, seeded_briefing):
+    """A member with 해당 benefits nobody opened (seeded_briefing) and apps left alone or nearly done
+    gets no suggestion about them: those belong to the briefing."""
+    past_intro(me_conn)
+    idle_and_nearly_done_apps(me_conn)
+    today = config.today_local()
+    assert set(nudge.KINDS) == set(nudge.KIND_LABELS) == {"app_idea", "shared_app", "interest_news"}
+    assert nudge.candidates(me_conn, today, list(nudge.KINDS)) == []
+    assert nudge.candidates(me_conn, today, ["benefit", "app_care"]) == []  # asked for by name: still nothing
+    provider = FakeProvider({"nudge": {"interests": [], "ideas": [], "intro": "민수님, 찾아온 게 있어요.",
+                                       "picks": [{"ref": "c1", "title": "혜택이 있어요", "body": "", "why": "",
+                                                  "score": 1.0}]}})
+    assert nudge.run(me_conn, now_at(10), provider) == {"skipped": "nothing_good", "candidates": 0,
+                                                       "threshold": nudge.threshold(me_conn, today)}
+    prompt = provider.calls[0]["prompt"]
+    assert "받기로 한 종류: 새 앱 아이디어, 가족이 만든 앱, 관심 소식\n" in prompt
+    assert "<후보>\n없음\n</후보>" in prompt
+    for gone in ("정부 혜택", "앱 챙기기", "월세 세액공제를 신청하세요", "거의 끝났어요", "기록이 없어요"):
+        assert gone not in prompt, gone
+    assert pushed == [] and nudge.list_nudges(me_conn)[0]["kind"] == "intro"  # nothing new was sent
+
+
+def test_the_codes_own_words_have_nothing_of_them_either(me_conn, pushed, seeded_briefing):
+    past_intro(me_conn)
+    idle_and_nearly_done_apps(me_conn)
+    done = nudge.run(me_conn, now_at(10), FakeProvider({"nudge": LLMError("down")}))
+    assert done["skipped"] == "nothing_good" and pushed == []
+
+
+def test_a_choice_saved_with_the_removed_kinds_is_harmless(me_conn, pushed):
+    past_intro(me_conn)
+    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["app_idea", "shared_app", "benefit", "app_care", "interest_news"]))
+    assert nudge.kinds_of(me_conn) == ["app_idea", "shared_app", "interest_news"]
+    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["benefit", "shared_app", "app_care"]))
+    assert nudge.kinds_of(me_conn) == ["shared_app"]
+    assert nudge.due(me_conn, now_at(10)) == "bundle"
+    shared_app_by_another()
+    done = nudge.run(me_conn, now_at(10), FakeProvider({"nudge": LLMError("down")}))
+    assert done["sent"] == "bundle" and done["items"] == 1
+
+    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["benefit", "app_care"]))  # only kinds that are gone: nothing to bring
+    assert nudge.kinds_of(me_conn) == []
+    me_conn.execute("UPDATE nudges SET day=?", ((config.today_local() - timedelta(days=3)).isoformat(),))
+    kv.delete(me_conn, nudge.KV_DAY)
+    assert nudge.due(me_conn, now_at(10)) is None
+    assert nudge.run(me_conn, now_at(10)) == {"skipped": "not_due"}
+
+
+def test_saving_a_choice_drops_the_removed_kinds_and_refuses_unknown_ones(me_conn):
+    nudge.set_prefs(me_conn, kinds=["benefit", "interest_news", "app_care"])  # a page opened before they went
+    assert json.loads(kv.get(me_conn, nudge.KV_KINDS)) == ["interest_news"]
+    with pytest.raises(ValueError):
+        nudge.set_prefs(me_conn, kinds=["interest_news", "spam"])
+    assert nudge.kinds_of(me_conn) == ["interest_news"]
+
+
+def old_bundle(conn, days_ago=2):
+    """A message sent before the two kinds went, as its rows still are."""
+    return nudge._save(conn, day=(config.today_local() - timedelta(days=days_ago)).isoformat(), kind="bundle",
+                       intro="민수님, 찾아온 게 있어요.", items=[
+        {"kind": "benefit", "topic": "benefit:7", "title": "월세 세액공제", "body": "받을 수 있는 혜택인데 아직 안 보셨어요.",
+         "url": "/items/7", "score": 0.7},
+        {"kind": "app_care", "topic": "care:finish:3", "title": "'여행 준비' 거의 끝났어요", "body": "마무리할까요?",
+         "say": "여행 준비 마무리해 줘", "score": 0.65}])
+
+
+def test_old_messages_of_the_removed_kinds_still_read(me_conn, pushed):
+    past_intro(me_conn, days_ago=9)
+    nudge_id = old_bundle(me_conn)
+    old = nudge.get_nudge(me_conn, nudge_id)
+    assert [it["kind"] for it in old["items"]] == ["benefit", "app_care"]
+    assert nudge.list_nudges(me_conn)[0]["id"] == nudge_id
+    assert nudge.unseen(me_conn, config.today_local() - timedelta(days=1))["id"] == nudge_id
+    text = nudge.history_text(me_conn, None)
+    assert "월세 세액공제: 받을 수 있는 혜택인데" in text and '(해 줘 = "여행 준비 마무리해 줘")' in text
+    assert nudge.kind_label("benefit") == nudge.kind_label("app_care") == nudge.kind_label("whatever") == "제안"
+    assert nudge.react(me_conn, old["items"][0]["id"], "dismissed")["reaction"] == "dismissed"
+
+    # the next message is made with those rows in the member's history: nothing fails, the labels are plain
+    shared_app_by_another()
+    provider = FakeProvider({"nudge": {"interests": [], "ideas": [], "intro": "", "picks": [
+        {"ref": "c1", "title": "엄마가 앱을 만들었어요", "body": "같이 써 보세요.", "why": "", "score": 0.9}]}})
+    done = nudge.run(me_conn, now_at(10), provider)
+    assert done["sent"] == "bundle" and done["items"] == 1
+    prompt = provider.calls[0]["prompt"]
+    assert "[제안] 월세 세액공제 → 관심 없어요" in prompt and "[제안] '여행 준비' 거의 끝났어요 → 반응 없음" in prompt
+    assert "benefit:7" in prompt  # the topic the member did not want rests, like any other

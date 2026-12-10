@@ -30,8 +30,6 @@ KNOWN = {
         "from the report.",
     "assistant.chat -> apps.stocks":
         "the chat asks for a ticker's trend. Ends when the trend is an action of the stocks app.",
-    "assistant.suggest -> apps.benefits":
-        "the '안 본 혜택' suggestion. Ends when that suggestion is removed.",
 }
 
 # Templates that take a piece from another domain's folder: "from -> to".
