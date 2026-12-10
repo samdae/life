@@ -149,7 +149,7 @@
     /* Cards were drawn again in place. The listeners are on the page itself; a 알림 card drawn
        again says "상태를 확인하는 중이에요." until it is told what is known. */
     update: function (root) {
-      if (root !== page) bind(root);
+      if (root && root !== page) bind(root);
       showPush();
     },
     unmount: function () {

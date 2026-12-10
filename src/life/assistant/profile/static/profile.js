@@ -145,8 +145,8 @@
     /* Parts of the page were drawn again in place. The listener is on the page itself, so only the
        inputs that are new need their setting up. */
     update: function (root) {
-      if (root !== page) bind(root);
-      setUpFields(root);
+      if (root && root !== page) bind(root);
+      if (page) setUpFields(page);
     },
     unmount: function () {
       unbind();

@@ -166,7 +166,7 @@
     /* Cards were drawn again in place. The listeners are on the page itself; a card drawn again
        comes without the link, so it is put back. */
     update: function (root) {
-      if (root !== page) bind(root);
+      if (root && root !== page) bind(root);
       showLink();
     },
     unmount: function () {

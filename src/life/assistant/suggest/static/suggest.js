@@ -50,7 +50,7 @@
     },
     /* The card was drawn again in place: the listener is on the page itself, nothing to bind. */
     update: function (root) {
-      if (root !== page) bind(root);
+      if (root && root !== page) bind(root);
     },
     unmount: function () {
       unbind();
