@@ -1,5 +1,7 @@
 """An app as text for a prompt: its head, its collections and fields, the newest records, and the
-sums that code counts (so totals are right however many records there are)."""
+sums that code counts (so totals are right however many records there are).
+
+docs/impl/22-tools-appkit.md "An app as text"."""
 
 from __future__ import annotations
 

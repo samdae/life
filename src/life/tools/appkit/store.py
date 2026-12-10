@@ -1,10 +1,11 @@
-"""Reading and writing an app's records through its spec. See docs/IMPLEMENTATION.md section 8.15.
+"""Reading and writing an app's records through its spec.
 
 Every write from anywhere (the app's screen through the bridge, the basic screen, the chat, the
 starter records of a build) comes through here, so every value in life's database fits the
 fields of its collection. Values of fields a spec no longer has are kept on update: an undo can
 bring the field back.
-"""
+
+docs/impl/22-tools-appkit.md "Spec and records"."""
 
 from __future__ import annotations
 

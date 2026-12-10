@@ -42,7 +42,7 @@ MAX_KEYWORDS = 8  # words that find benefits related to the app (life.tools.appk
 KEYWORD_CHARS = 12
 
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
-# The app's server code (docs/APP_CONTAINER.md 3.2, 4): functions the screen calls (actions), functions
+# The app's server code (docs/impl/22-tools-appkit.md "Server code"): functions the screen calls (actions), functions
 # run on a schedule (jobs) and the outside accounts the code signs in with. Keys are the code's
 # function names, so actions and jobs share one set of keys.
 MAX_ACTIONS = 8

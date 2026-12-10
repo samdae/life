@@ -1,7 +1,7 @@
 """A built app's addresses: its page (its own screen in a frame, or the basic screen), its records, its server code
 (actions, jobs, accounts) and what is done to the app itself (보관, 지우기, 되살리기, 완전히 지우기, 같이 쓰기, 알림).
 
-docs/impl/22-tools-appkit.md"""
+docs/impl/22-tools-appkit.md "Pages and API"."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _first_collection(spec: dict) -> str:
     return spec["collections"][0]["key"]
 
 
-# ---- an app's server code: actions, jobs, accounts (docs/APP_CONTAINER.md 4) ----
+# ---- an app's server code: actions, jobs, accounts (docs/impl/22-tools-appkit.md "Server code") ----
 
 
 @router.post("/api/apps/{app_id}/call/{func}")

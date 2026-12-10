@@ -1,4 +1,4 @@
-"""An app as a project. See docs/IMPLEMENTATION.md section 8.18.
+"""An app as a project.
 
 What is coming and what is late (the dated records that are not done yet), how far along the
 project is, what it adds up to when it ends, and the words that find benefits related to it.
@@ -6,7 +6,8 @@ Pure code over the spec and the records, no model calls: an app the model design
 way a person would read it. A choice field with a "done" option (완료, 취소, ...) or a bool field
 labelled like one (완료했음, ...) marks a record done; the first date field labelled like a due
 day (마감, 까지, 예정, ...) or else the first date field is when it is due.
-"""
+
+docs/impl/22-tools-appkit.md "An app as a project"."""
 
 from __future__ import annotations
 

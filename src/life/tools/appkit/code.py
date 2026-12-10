@@ -1,11 +1,12 @@
-"""An app's server code and its outside accounts. See docs/APP_CONTAINER.md 3.2 and 4.4.
+"""An app's server code and its outside accounts.
 
 The code is one Python module per app, `<life home>/apps/<id>/app.py` (the one before it in
 `app.prev.py`), with the app's own `files/`, `state/` and `logs/`. Accounts are kept per family
 member: `<life home>/secrets/members/<member>/apps/<app>/<account>.json`. Their values never leave
 this module except to the app's code (life.tools.toolkit.Ctx.account): no page, log, prompt or chat
 shows them.
-"""
+
+docs/impl/22-tools-appkit.md "Server code"."""
 
 from __future__ import annotations
 

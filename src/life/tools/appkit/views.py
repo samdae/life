@@ -1,7 +1,8 @@
-"""The basic screen of an app (its records as plain lists) and its profile link suggestions.
-See IMPLEMENTATION.md 8.15. An app's own screen is life.tools.appkit.screen; the basic screen is what is
+"""The basic screen of an app (its records as plain lists, with a form for each collection) and its
+profile link suggestions. An app's own screen is life.tools.appkit.screen; the basic screen is what is
 shown before an app has one, and always when asked, so records never depend on a written screen.
-"""
+
+docs/impl/22-tools-appkit.md "The basic screen"."""
 
 from __future__ import annotations
 

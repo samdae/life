@@ -1,11 +1,12 @@
-"""The apps' scheduled jobs and their runs. See docs/APP_CONTAINER.md 4.3.
+"""The apps' scheduled jobs and their runs.
 
 A worker thread looks every minute for jobs that are due: an active app with code, a job whose
 `every` has passed since its last run, inside its `when` window (and on a weekday when it says
 so). A job runs for the app's owner (their accounts, their pushes). At most one run per app at a
 time and three in all. Three failures in a row stop the job until a run succeeds again (the owner
 gets one push saying so); the app page can run it by hand.
-"""
+
+docs/impl/22-tools-appkit.md "Server code"."""
 
 from __future__ import annotations
 

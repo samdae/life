@@ -1,5 +1,4 @@
 """An app's own screen: the guard for what the model writes, and the frame document around it.
-See docs/IMPLEMENTATION.md section 8.17.
 
 The model writes the inside of <body> (markup, <style>, <script>). It runs in a frame that the
 browser keeps apart from life (sandbox without same-origin, and a CSP with no network at all), so
@@ -8,7 +7,8 @@ way to records is window.life (frame_bridge.js), answered by the page around the
 
 check_screen is not the wall (the sandbox and the CSP are). It turns away screens that would not
 work in that frame (outside files, storage, alert) with a message the model can fix.
-"""
+
+docs/impl/22-tools-appkit.md "An app's own screen"."""
 
 from __future__ import annotations
 

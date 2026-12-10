@@ -39,9 +39,9 @@ def _number(value: Any, label: str) -> int | float:
     return int(value) if float(value).is_integer() else float(value)
 
 
-def clean(f: dict, value: Any) -> Any:
-    """The value as the field `f` keeps it, or SpecError saying what the field takes."""
-    label, ftype = f["label"], f["type"]
+def clean(field: dict, value: Any) -> Any:
+    """The value as the field keeps it, or SpecError saying what the field takes."""
+    label, ftype = field["label"], field["type"]
     if ftype in ("text", "longtext"):
         if not isinstance(value, str):
             value = str(value)
@@ -70,8 +70,8 @@ def clean(f: dict, value: Any) -> Any:
             raise SpecError(f"'{label}'은(는) 14:30처럼 적어 주세요.")
         return f"{int(m.group(1)):02d}:{m.group(2)}"
     if ftype == "choice":
-        if value not in f["options"]:
-            raise SpecError(f"'{label}'은(는) {', '.join(f['options'])} 중에서 골라 주세요.")
+        if value not in field["options"]:
+            raise SpecError(f"'{label}'은(는) {', '.join(field['options'])} 중에서 골라 주세요.")
         return value
     if ftype == "bool":
         if isinstance(value, bool):
