@@ -18,7 +18,7 @@ from life.core.profile import repo as profile_repo
 from life.core.web import fmt, server
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
-from life.tools.appkit import actions as app_actions  # noqa: F401  (registers the app.* actions)
+from life.tools.appkit import actions as app_actions  # registers the app.* actions
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
@@ -59,10 +59,13 @@ def app_page(app_id: int, request: Request, edit: int | None = None, view: str |
     has_screen = bool(row.get("screen_html"))
     members = family_repo.list_members(me, active_only=False)
     owner_name = next((m["name"] for m in members if m["id"] == row["owner_id"]), "")
+    is_owner = row["owner_id"] == member_of(request)["id"]
+    count = app_repo.count_records(me, app_id)
     common = {"app": row, "spec": spec, "has_screen": has_screen, "app_mode": True,
               "fix_say": f"{row['name']} 앱 고쳐줘: ", "finish_say": f"{row['name']} 마무리해줘",
               "menu_links": registry.app_links(Ctx.of(request, me, policy), row),
-              "is_owner": row["owner_id"] == member_of(request)["id"], "owner_name": owner_name,
+              "is_owner": is_owner, "owner_name": owner_name, "count": count,
+              "purge_text": app_actions.purge_warning(row, count) if is_owner else "",  # the menu's 완전히 지우기
               "family_size": sum(1 for m in members if m["status"] == "active"),
               "member_names": {m["id"]: m["name"] for m in members}}
     if has_screen and row["status"] == "active" and view != "basic" and edit is None:
@@ -85,7 +88,7 @@ def app_page(app_id: int, request: Request, edit: int | None = None, view: str |
         sections.append(section)
     return render(request, "app.html", tab="apps", sections=sections, editing=editing, basic=True,
                   links=app_views.link_suggestions(spec, records, profile_repo.get_profile(me), today=today),
-                  describe=app_spec.describe(spec), count=len(records), **common)
+                  describe=app_spec.describe(spec), **common)
 
 
 @router.get("/apps/{app_id}/frame")

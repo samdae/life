@@ -21,10 +21,16 @@ docs/impl/22-tools-appkit.md
 
 from __future__ import annotations
 
+import logging
+
+from life.core import events
 from life.core.actions import ActionError, Param, action
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
+from life.tools.appkit import runner as app_runner
+
+log = logging.getLogger("life.apps")
 
 NOT_FOUND = "그 앱을 찾을 수 없어요."
 APP_ID = Param("int", "앱 번호: 앱 목록에 [앱 N]으로 적힌 N")
@@ -63,7 +69,7 @@ def _deletable(ctx, app_id: int) -> dict:
 
 
 def _deleted(ctx, app_id: int) -> dict:
-    """A deleted app, for the one who made it (to restore or purge)."""
+    """A deleted app, for the one who made it (to restore it)."""
     return _maker(ctx, _app(ctx, app_id, deleted=True), "앱을 만든 사람만 할 수 있어요.")
 
 
@@ -80,7 +86,7 @@ def _job(ctx, app_id: int, job_key: str) -> tuple[dict, dict]:
 
 
 def _named(row: dict) -> str:
-    return f"'{row['name']}' 앱"
+    return f"‘{row['name']}’ 앱"
 
 
 def _done(row: dict, **more) -> dict:
@@ -92,7 +98,7 @@ def _done(row: dict, **more) -> dict:
 
 @action("app.archive", label="앱 보관하기", params={"app_id": APP_ID},
         describe=lambda ctx, a: f"{_named(_app(ctx, a['app_id']))}을 보관해요. 기록은 그대로 남고 설정에서 되살릴 수 있어요.",
-        help="쓰던 앱을 그만 쓰고 보관함으로 옮길 때. 기록은 그대로 남는다. 정리 글을 남기며 끝내는 '마무리'와는 다르다.")
+        help="쓰던 앱을 그만 쓰고 보관함으로 옮길 때. 기록은 그대로 남는다. 정리 글을 남기며 끝내는 ‘마무리’와는 다르다.")
 def archive(ctx, app_id: int) -> dict:
     row = _app(ctx, app_id)
     app_repo.set_app_status(ctx.me, app_id, "archived")
@@ -137,20 +143,46 @@ def restore(ctx, app_id: int) -> dict:
     return _done(row)
 
 
+def _purgeable(ctx, app_id: int) -> dict:
+    """An app in any state (in use, archived or deleted), for the one who made it."""
+    return _maker(ctx, _app(ctx, app_id, deleted=None), "앱을 만든 사람만 할 수 있어요.")
+
+
+def purge_warning(row: dict, records: int) -> str:
+    """What goes when the app is removed for good, as the member reads it: on the chat's card and on the
+    sheet of the app's menu."""
+    spec = row["spec"]
+    code = ", 앱 코드와 저장한 계정" if spec.get("jobs") or spec.get("actions") or spec.get("accounts") else ""
+    return f"{_named(row)}과 기록 {records}건{code}을 모두 없애요. 채팅에서도 더는 찾을 수 없고 되돌릴 수 없어요."
+
+
 def _describe_purge(ctx, a: dict) -> str:
-    row = _deleted(ctx, a["app_id"])
-    return (f"{_named(row)}과 기록 {app_repo.count_records(ctx.me, row['id'])}건을 모두 없애요. "
-            "채팅에서도 더는 찾을 수 없고 되돌릴 수 없어요.")
+    row = _purgeable(ctx, a["app_id"])
+    return purge_warning(row, app_repo.count_records(ctx.me, row["id"]))
 
 
 @action("app.purge", label="앱 완전히 지우기", confirm="type_name", params={"app_id": APP_ID},
-        describe=_describe_purge, confirm_name=lambda ctx, a: _deleted(ctx, a["app_id"])["name"],
-        help="지운 앱과 그 기록을 완전히 없앨 때. 되돌릴 수 없어서 사용자가 앱 이름을 그대로 적어야 한다. "
-             "앱을 만든 사람만 할 수 있다.")
+        describe=_describe_purge, confirm_name=lambda ctx, a: _purgeable(ctx, a["app_id"])["name"],
+        help="앱을 기록, 코드, 저장한 계정까지 완전히 없앨 때. 쓰는 중인 앱, 보관한 앱, 지운 앱 모두 된다. 되돌릴 수 "
+             "없어서 사용자가 앱 이름을 그대로 적어야 하고, 앱을 만든 사람만 할 수 있다. 기록을 남기려면 app.archive나 "
+             "app.delete를 쓴다.")
 def purge(ctx, app_id: int) -> dict:
-    """Remove a deleted app and all its records for good. The one who made it types its name."""
-    row = _deleted(ctx, app_id)
-    return _done(row, removed=app_repo.purge_app(ctx.me, app_id))
+    """Remove an app for good, whatever its state: the app, its records and the runs of its code (the
+    database), then its folder and every member's values for its accounts (files). Nothing of another
+    app is touched. The one who made it types its name. Refused while its code is running, and no run
+    of it starts meanwhile."""
+    row = _purgeable(ctx, app_id)
+    try:
+        with app_runner.closed(app_id):
+            removed = app_repo.purge_app(ctx.me, app_id)
+            clean = app_code.remove_all(app_id)
+    except app_runner.Running:
+        raise ActionError(409, "이 앱의 자동 작업이나 기능이 지금 실행되고 있어요. 끝난 뒤에 다시 해 주세요.") from None
+    if not clean:
+        log.warning("app %s is purged, but some of its files are held open: they go when its id is used again",
+                    app_id)
+    events.publish("app.purged", member_id=ctx.member_id, app_id=app_id, name=row["name"])
+    return _done(row, removed=removed)
 
 
 # --- 같이 쓰기, 날짜 알림, 되돌리기 ---------------------------------------------------------------------
@@ -199,7 +231,7 @@ def undo(ctx, app_id: int) -> dict:
 
 def _describe_job_run(ctx, a: dict) -> str:
     row, job = _job(ctx, a["app_id"], a["job_key"])
-    return f"{_named(row)}의 자동 작업 '{job['label']}'을(를) 지금 한 번 실행해요."
+    return f"{_named(row)}의 자동 작업 ‘{job['label']}’을(를) 지금 한 번 실행해요."
 
 
 @action("app.job_run", label="자동 작업 지금 실행",
@@ -228,7 +260,7 @@ def _account_screen(ctx, a: dict) -> str:
 
 
 def _describe_account(ctx, a: dict) -> str:
-    return f"{_named(_app(ctx, a['app_id']))}의 계정은 앱 메뉴의 '자동 작업 · 계정'에서 직접 넣거나 지워 주세요."
+    return f"{_named(_app(ctx, a['app_id']))}의 계정은 앱 메뉴의 ‘자동 작업 · 계정’에서 직접 넣거나 지워 주세요."
 
 
 @action("app.account_set", label="앱 계정 넣기", secret=True, where=_account_screen,

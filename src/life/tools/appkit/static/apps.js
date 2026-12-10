@@ -245,6 +245,51 @@
     openCodeSheet(encodeURIComponent(panel.dataset.appId), button.dataset.appName)
       .catch(function (e) { Life.toast(e.message || "불러오지 못했어요."); });
   });
+  /* ---- 완전히 지우기 (the one who made the app): its name is typed, then the app, its records, its code
+     and the saved accounts go for good. The words of the sheet wait in the menu's <template>. ---- */
+  function openPurgeSheet(panel) {
+    var template = panel.querySelector("template[data-purge-sheet]");
+    var name = template.dataset.appName;
+    var form = template.content.firstElementChild.cloneNode(true);
+    var input = form.querySelector("[data-delete-name]");
+    var errorBox = form.querySelector("[data-error]");
+    var sheet = LifeUI.sheet({
+      title: "완전히 지우기", body: form, initialFocus: input,
+      actions: [{ label: "취소" },
+                { label: "완전히 지우기", kind: "btn-danger", onClick: function () { purge(); return false; } }],
+    });
+    var confirm = sheet.foot.querySelector(".btn-danger");
+    confirm.disabled = true;
+    input.addEventListener("input", function () { confirm.disabled = input.value.trim() !== name; });
+    form.addEventListener("submit", function (event) { event.preventDefault(); purge(); });
+
+    function purge() {
+      if (confirm.disabled || input.value.trim() !== name) return;
+      Life.showError(errorBox, "");
+      Life.busy(confirm, async function () {
+        try {
+          await Life.api("POST", "/api/apps/" + encodeURIComponent(panel.dataset.appId) + "/purge",
+                         { name: input.value.trim() });
+        } catch (e) {
+          Life.showError(errorBox, e.message);
+          return;
+        }
+        sheet.close(true);
+        await sheet.closed;
+        Life.toast("‘" + name + "’ 앱을 완전히 지웠어요.");
+        Life.go("/apps");
+      }, "지우는 중…");
+    }
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-purge-open]");
+    if (!button) return;
+    var panel = button.closest("[data-app-panel]");
+    panel.open = false;
+    openPurgeSheet(panel);
+  });
+
   /* a new app with accounts to fill: the sheet opens by itself (/apps/<id>#accounts) */
   var codeButton = document.querySelector("[data-app-code]");
   if (codeButton && location.hash === "#accounts") {

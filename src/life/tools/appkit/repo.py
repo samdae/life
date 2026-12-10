@@ -34,8 +34,13 @@ def _seen_by(conn) -> tuple[str, tuple]:
 
 
 def create_app(conn, spec: dict, screen: str | None = None, *, shared: bool = False) -> int:
-    """A new app owned by the connection's member, shared with the family or theirs alone."""
+    """A new app owned by the connection's member, shared with the family or theirs alone.
+
+    An id comes again once the app that had it is removed for good (purge_app), so whatever was left
+    under the new id goes first: runs of code here, the folder and account values in
+    life.tools.appkit.code.remove_all. A new app starts with nothing of another."""
     from life.core.db.conn import OWNER_ID
+    from life.tools.appkit.code import remove_all  # files only; imported here to keep the repo light
 
     now = now_iso()
     cur = conn.execute(
@@ -43,8 +48,11 @@ def create_app(conn, spec: dict, screen: str | None = None, *, shared: bool = Fa
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (spec["name"], spec.get("icon") or "", _dumps(spec), screen, now, now,
          member_of(conn) or OWNER_ID, 1 if shared else 0))
+    app_id = cur.lastrowid
+    conn.execute("DELETE FROM job_runs WHERE app_id=?", (app_id,))
     conn.commit()
-    return cur.lastrowid
+    remove_all(app_id)
+    return app_id
 
 
 def set_app_shared(conn, app_id: int, shared: bool) -> None:
@@ -120,8 +128,11 @@ def restore_deleted_app(conn, app_id: int) -> None:
 
 
 def purge_app(conn, app_id: int) -> int:
-    """Remove an app and all its records for good. Returns how many records went with it."""
+    """Remove an app for good from the database: the app, all its records and the runs of its code, at
+    once. Returns how many records went with it. What the app keeps in files (its code, its accounts)
+    goes with life.tools.appkit.code.remove_all; the action app.purge does both."""
     n = conn.execute("DELETE FROM app_records WHERE app_id=?", (app_id,)).rowcount
+    conn.execute("DELETE FROM job_runs WHERE app_id=?", (app_id,))
     conn.execute("DELETE FROM apps WHERE id=?", (app_id,))
     conn.commit()
     return n
@@ -200,11 +211,15 @@ def count_records(conn, app_id: int) -> int:
 # --- app code runs (docs/impl/22-tools-appkit.md "Server code") ----------------------------------------
 
 
-def start_job_run(conn, app_id: int, job_key: str, member_id: int, *, manual: bool = False) -> int:
-    cur = conn.execute("INSERT INTO job_runs (app_id, job_key, member_id, manual, started_at) VALUES (?, ?, ?, ?, ?)",
-                       (app_id, job_key, member_id, 1 if manual else 0, now_iso()))
+def start_job_run(conn, app_id: int, job_key: str, member_id: int, *, manual: bool = False) -> int | None:
+    """Note that a run starts. None, keeping nothing, when the app is no longer there (it was removed for
+    good after the caller read it): no run is left behind for an app that does not exist."""
+    cur = conn.execute(
+        """INSERT INTO job_runs (app_id, job_key, member_id, manual, started_at)
+           SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM apps WHERE id=?)""",
+        (app_id, job_key, member_id, 1 if manual else 0, now_iso(), app_id))
     conn.commit()
-    return cur.lastrowid
+    return cur.lastrowid if cur.rowcount == 1 else None
 
 
 def finish_job_run(conn, run_id: int, *, ok: bool, error: str | None, log_tail: str, result: Any) -> None:

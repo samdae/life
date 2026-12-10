@@ -28,6 +28,19 @@
       <a class="menu-item" href="/chat?say={{ finish_say|urlencode }}">마무리하기 (정리하고 보관)</a>
       <button type="button" class="menu-item menu-danger" data-app-status="archived">보관하기</button>
       {% endif %}
+      {% if is_owner %}
+      {# 완전히 지우기: only the one who made the app, in any state. The sheet's contents wait in the template. #}
+      <button type="button" class="menu-item menu-danger" data-purge-open>완전히 지우기</button>
+      <template data-purge-sheet data-app-name="{{ app.name }}">
+        <form data-purge-form novalidate>
+          <p>{{ purge_text }}</p>
+          <p>앱 이름 &lsquo;{{ app.name }}&rsquo;을 그대로 적어 주세요.</p>
+          <label class="sr-only" for="purge-name-{{ app.id }}">앱 이름</label>
+          <input id="purge-name-{{ app.id }}" type="text" autocomplete="off" maxlength="40" data-delete-name>
+          <p class="error" role="alert" data-error hidden></p>
+        </form>
+      </template>
+      {% endif %}
       {% if family_size > 1 or app.shared %}
       <p class="menu-note">{% if app.shared %}가족과 같이 쓰는 앱{% if not is_owner %} · {{ owner_name }}이(가) 만들었어요{% endif %}{% else %}나만 보는 앱{% endif %}</p>
       {% endif %}

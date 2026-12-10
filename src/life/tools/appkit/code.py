@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -26,10 +28,12 @@ def apps_root() -> Path:
     return path
 
 
-def app_dir(app_id: int) -> Path:
+def app_dir(app_id: int, *, make: bool = True) -> Path:
+    """The app's folder; made, with its files/, state/ and logs/, unless make is False."""
     path = apps_root() / str(int(app_id))
-    for sub in ("files", "state", "logs"):
-        (path / sub).mkdir(parents=True, exist_ok=True)
+    if make:
+        for sub in ("files", "state", "logs"):
+            (path / sub).mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -38,7 +42,7 @@ def code_path(app_id: int) -> Path:
 
 
 def read_code(app_id: int) -> str | None:
-    path = apps_root() / str(int(app_id)) / "app.py"
+    path = app_dir(app_id, make=False) / "app.py"
     return path.read_text(encoding="utf-8") if path.exists() else None
 
 
@@ -122,3 +126,40 @@ def accounts_view(member_id: int, app: dict) -> list[dict]:
     return [{"key": a["key"], "label": a["label"], "fields": a["fields"],
              "filled": account_filled(member_id, app["id"], a["key"])}
             for a in app["spec"].get("accounts") or []]
+
+
+# --- an app that is removed for good -----------------------------------------------------------------
+
+
+def _remove_tree(path: Path) -> bool:
+    """Remove a folder and all in it (a read-only file is made writable and tried once more). True when
+    nothing of it is left."""
+
+    def again(remove, target, _error) -> None:
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            remove(target)
+        except OSError:
+            pass
+
+    if path.is_dir():
+        shutil.rmtree(path, onexc=again)
+    return not path.exists()
+
+
+def account_dirs(app_id: int) -> list[Path]:
+    """Where the family members' values for the app's accounts are (one folder per member who has any)."""
+    members = config.secrets_dir() / "members"
+    if not members.is_dir():
+        return []
+    return [path for member in sorted(members.iterdir())
+            if (path := member / "apps" / str(int(app_id))).is_dir()]
+
+
+def remove_all(app_id: int) -> bool:
+    """Remove what an app keeps outside the database, for good: its folder (the code and the one before
+    it, files, state, logs) and every member's values for its accounts. Nothing of another app is
+    touched. True when nothing is left: a file some program holds open stays, and goes when the next
+    app with this id is made (life.tools.appkit.repo.create_app)."""
+    gone = [_remove_tree(path) for path in (app_dir(app_id, make=False), *account_dirs(app_id))]
+    return all(gone)
