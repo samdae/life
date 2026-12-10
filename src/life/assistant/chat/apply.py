@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from life.assistant.builder import session as engine_session
 from life.assistant.chat import cards, waiting
 from life.assistant.chat import repo as chat_repo
 from life.core.profile import fields
@@ -107,6 +108,7 @@ def _apply_build(me_conn, plan: dict, *, seed: bool, shared: bool | None) -> tup
     if app_id is not None:  # the app's source: the code, and copies of its spec and screen (git keeps each)
         app_code.save(app_id, code=plan.get("code") or None, spec=spec, screen=screen,
                       message="고침" if plan.get("app_id") is not None else "만듦")
+        engine_session.remember(app_id, plan)  # made by Claude Code: a later change resumes its session
     if app_id is not None and seed:
         seeded = app_store.add_seed(me_conn, app_id, plan.get("seed") or [])
     return app_id, seeded

@@ -233,12 +233,15 @@ def remind(ctx, app_id: int, on: bool) -> dict:
 
 
 @action("app.undo", label="바로 전으로 되돌리기", params={"app_id": APP_ID},
-        describe=lambda ctx, a: f"{_named(_active(ctx, a['app_id']))}을 바로 전 설계와 화면으로 되돌려요.",
-        help="방금 고친 앱을 고치기 전의 설계와 화면으로 되돌릴 때. 한 단계만 되고, 다시 하면 고친 쪽으로 돌아온다.")
+        describe=lambda ctx, a: f"{_named(_active(ctx, a['app_id']))}을 바로 전 설계와 화면, 코드로 되돌려요.",
+        help="방금 고친 앱(스스로 고친 것도)을 고치기 전의 설계와 화면, 코드로 되돌릴 때. 한 단계만 되고, 다시 하면 고친 쪽으로 돌아온다.")
 def undo(ctx, app_id: int) -> dict:
     row = _active(ctx, app_id)
+    code_before = app_code.file_at(app_id, "HEAD~1", "app.py")  # the source's version before (git)
     if not app_repo.undo_app_spec(ctx.me, app_id):
         raise ActionError(409, "되돌릴 이전 설계가 없어요.")
+    now = app_repo.get_app(ctx.me, app_id)
+    app_code.save(app_id, code=code_before, spec=now["spec"], screen=now.get("screen_html"), message="되돌림")
     return _done(row)
 
 

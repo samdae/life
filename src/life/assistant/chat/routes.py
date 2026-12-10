@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from life.assistant.briefing import hub
 from life.assistant.builder import plan as build_plan
-from life.assistant.builder import stages
+from life.assistant.builder import engine, heal, stages
 from life.assistant.chat import apply, ask, attach, page, waiting, worker
 from life.assistant.chat import turn as chat_turn
 from life.assistant.chat import repo as chat_repo
@@ -290,5 +290,7 @@ def chat_check(turn_id: int, payload: Any = Body(default=None), me=Depends(me_db
 
 
 registry.on_startup(worker.requeue_stale)
+registry.add_worker(heal.start, "app-heal")  # a stopped job: Claude Code tries to fix the app
+registry.add_worker(engine.warm, "app-engine")  # its image, built in the background when wanted
 registry.add_worker(ask.start_worker)
 registry.add_worker(worker.start_worker)

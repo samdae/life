@@ -3,6 +3,7 @@ collected documents (asks, in the member's own file)."""
 
 from __future__ import annotations
 
+from life.assistant.builder import stages
 from life.core.config import now_iso
 from life.core.db.util import ago as _ago, dumps as _dumps, member_of, row as _row  # noqa: F401
 
@@ -125,7 +126,13 @@ def finish_chat_turn(conn, turn_id: int, *, reply: dict | None = None,
 
 
 def set_chat_progress(conn, turn_id: int, progress: str | None) -> None:
-    conn.execute("UPDATE chat_turns SET progress=?, progress_at=? WHERE id=?", (progress, now_iso(), turn_id))
+    """Where a waiting turn is. `progress_at` (where the bar starts creeping) moves only when the stage
+    does, not when only the words after it change (builder stages.DETAIL)."""
+    row = conn.execute("SELECT progress FROM chat_turns WHERE id=?", (turn_id,)).fetchone()
+    if progress and row is not None and row[0] and stages.stage_of(row[0]) == stages.stage_of(progress):
+        conn.execute("UPDATE chat_turns SET progress=? WHERE id=?", (progress, turn_id))
+    else:
+        conn.execute("UPDATE chat_turns SET progress=?, progress_at=? WHERE id=?", (progress, now_iso(), turn_id))
     conn.commit()
 
 

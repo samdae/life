@@ -480,7 +480,7 @@ def test_share_remind_and_undo_from_the_chat(ctx, her_ctx, me_conn, app_id):
 
     assert refused(ctx, "app.undo", {"app_id": app_id}) == (409, "되돌릴 이전 설계가 없어요.")
     app_repo.update_app_spec(me_conn, app_id, wedding("결혼 준비 2"))
-    assert "‘결혼 준비 2’ 앱을 바로 전 설계와 화면으로" in actions.describe(ctx, "app.undo", {"app_id": app_id})["text"]
+    assert "‘결혼 준비 2’ 앱을 바로 전 설계와 화면, 코드로" in actions.describe(ctx, "app.undo", {"app_id": app_id})["text"]
     assert chat(ctx, "app.undo", {"app_id": app_id}) == {"app_id": app_id, "name": "결혼 준비 2"}
     assert app_repo.get_app(me_conn, app_id)["name"] == "결혼 준비"
 

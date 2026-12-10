@@ -23,9 +23,28 @@ PROGRESS_CODE = "앱 서버 코드를 짜고 시험으로 돌려 보는 중이�
 PROGRESS_CODE_FIX = "시험 실행에서 고칠 곳이 있어 코드를 다시 짜는 중이에요."
 # The build progress bar: (progress text, step, start %, end %, seconds to go ~63% of the way). A
 # stage creeps toward its end and never reaches it; the fix starts near where a screen usually is.
-BUILD_STEPS = ("설계", "코드·시험", "화면 짜기")
+# Claude Code (engine.py, session.py): what it is doing now follows the stage after DETAIL
+PROGRESS_AGENT_PLAN = "요청을 살펴보고 계획을 세우는 중이에요."
+PROGRESS_AGENT_BUILD = "앱을 만드는 중이에요. 몇 분 걸릴 수 있어요."
+PROGRESS_AGENT_FIX = "시험에서 고칠 곳이 있어 고치는 중이에요."
+PROGRESS_AGENT_CHECK = "만든 앱을 시험으로 돌려 보는 중이에요."
+DETAIL = " · "  # "<stage> · <what it is doing>": the stage alone moves the bar
+
+BUILD_STEPS = ("설계", "만들기", "시험")
 BUILD_STAGES = ((PROGRESS_PLAN, 0, 3, 20, 50), (PROGRESS_CODE, 1, 20, 45, 120), (PROGRESS_CODE_FIX, 1, 35, 50, 120),
-                (PROGRESS_SCREEN, 2, 50, 90, 150), (PROGRESS_FIX, 2, 80, 97, 120))
+                (PROGRESS_SCREEN, 1, 50, 90, 150), (PROGRESS_FIX, 1, 80, 97, 120),
+                (PROGRESS_AGENT_PLAN, 0, 3, 25, 120), (PROGRESS_AGENT_BUILD, 1, 25, 80, 360),
+                (PROGRESS_AGENT_FIX, 1, 50, 85, 240), (PROGRESS_AGENT_CHECK, 2, 85, 97, 60))
+
+
+def stage_of(progress: str | None) -> str:
+    """The stage part of a progress text (what moves the bar)."""
+    return (progress or "").split(DETAIL, 1)[0]
+
+
+def with_detail(progress: Progress, stage: str) -> Callable[[str, str], None]:
+    """What the engine calls for each tool Claude Code uses: the stage with a few words after it."""
+    return lambda _kind, text: progress(f"{stage}{DETAIL}{text}" if text else stage)
 
 
 def quiet(text: str) -> None:
@@ -50,7 +69,7 @@ def build_stage(turn: dict, now: datetime | None = None) -> dict | None:
     progress_at and created_at."""
     if turn.get("status") not in ("queued", "running"):
         return None
-    stage = next((st for st in BUILD_STAGES if st[0] == turn.get("progress")), None)
+    stage = next((st for st in BUILD_STAGES if st[0] == stage_of(turn.get("progress"))), None)
     if stage is None:
         return None
     _text, step, low, high, pace = stage

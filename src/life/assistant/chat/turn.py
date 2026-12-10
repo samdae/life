@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 
 from life.assistant.builder import make, plan
+from life.assistant.builder import session as engine_session
 from life.assistant.chat import attach, cards, clean, lookup, material, waiting
 from life.assistant.chat import repo as chat_repo
 from life.core import config, registry
@@ -64,9 +65,14 @@ def build_from_plan(me_conn, turn: dict, provider: LLMProvider) -> dict:
     if not card:
         return empty_reply(NO_PLAN)
     history = material.history(material.earlier_turns(me_conn, turn["id"]))
-    made = make.from_plan(me_conn, card, history, provider, progress=_progress(me_conn, turn["id"]))
+    if card.get("engine") == engine_session.ENGINE:  # a 기획서 of Claude Code: its session goes on
+        made = engine_session.from_plan(me_conn, card, progress=_progress(me_conn, turn["id"]))
+    else:
+        made = make.from_plan(me_conn, card, history, provider, progress=_progress(me_conn, turn["id"]))
     out = empty_reply(made["reply"])
     out["build"] = made["build"]
+    out["build_questions"] = made.get("questions")
+    out["build_error"] = made.get("error")
     return out
 
 
@@ -161,10 +167,15 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider) -> dict:
         else:
             # A new app: a few rounds of questions, then a 기획서; "이대로 만들어 줘" skips the
             # questions, and a request after a 기획서 changes the plan without asking again.
-            ask_first, round_no = plan.may_ask(app, [t.get("reply") for t in earlier], turn["message"])
+            replies = [t.get("reply") for t in earlier]
+            ask_first, round_no = plan.may_ask(app, replies, turn["message"])
             try:
-                done = make.for_request(me_conn, req["request"].strip(), app, history, ask_first, provider,
-                                        round_no=round_no, progress=_progress(me_conn, turn["id"]))
+                if engine_session.wanted(app, replies, turn["message"]):  # Claude Code, in a container (builder/session.py)
+                    done = engine_session.for_request(me_conn, req["request"].strip(), app, history, turn["message"],
+                                                      replies, progress=_progress(me_conn, turn["id"]))
+                else:
+                    done = make.for_request(me_conn, req["request"].strip(), app, history, ask_first, provider,
+                                            round_no=round_no, progress=_progress(me_conn, turn["id"]))
                 build, build_questions, build_error = done["build"], done["questions"], done["error"]
                 build_plan = done["plan"]
                 build_reply = done["reply"]

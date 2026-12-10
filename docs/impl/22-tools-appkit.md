@@ -468,7 +468,8 @@ def stop_worker(timeout=5.0) -> None
   since the last start, not `stopped`. `run_job` notes the run in `job_runs` (`log_tail`: the last 40 log
   lines and the traceback). A job whose last three finished runs all failed is `stopped`: the worker
   leaves it alone, and the scheduled run that made it so pushes the owner once ("<app>: '<job>'을
-  멈췄어요"). A 지금 실행 that succeeds starts it again.
+  멈췄어요") and publishes the event `app.job_stopped` (`app_id`, `job`, `error`; the builder tries to fix
+  the app: chapter 42 section 11). A 지금 실행 that succeeds starts it again.
 - **Accounts** (what the code signs in with at an outside site) are a member's own: a shared app's
   code runs with the values of the member it runs for. They are typed into life's own form (the 자동 작업
   · 계정 sheet), kept under `secrets`, and never leave `code.py` except to the app's code
@@ -634,8 +635,9 @@ which state is checked inside.
   app's page as `url` (열어 보기); `app.job_run` says nothing more when the run went well, and for a
   run that failed "돌려 봤지만 끝까지 가지 못했어요. <the error, 200 characters>" with
   `/apps/{app_id}#accounts` (the sheet shows the run and its lines). The others say "했어요.".
-- `app.undo` swaps the spec and the screen with the pair before; doing it again comes back. It does not
-  swap the app's code (`code.undo_code` exists; nothing calls it yet).
+- `app.undo` swaps the spec and the screen with the pair before and takes the code of the source's
+  version before (`code.file_at(app_id, "HEAD~1", "app.py")`), saved as a new version "되돌림"; doing it
+  again comes back.
 - `app.job_run` runs for the member who asks (their accounts, their pushes).
 - The core publishes the event `action` after each one; `app.purge` also publishes `app.purged`.
 
@@ -775,7 +777,6 @@ other domains: `tests/web` (the shell's).
 
 - APP_CONTAINER.md 3.2: the app store and copying an app (`apps.listed`, `origin_id`, `origin_version`,
   `/apps/store`), the storage page (`/apps/storage`); 4.2: `ctx.browser` is there since 2026-12-10 (chapter 21 3.9).
-- 되돌리기 (`app.undo`) does not swap the app's code with `app.prev.py`.
 - The frame bridge has no page-to-frame message, so an open screen does not follow records that change
   elsewhere until it reads again.
 - References by app id that other domains keep (chat cards, push links, the home's icon order) are

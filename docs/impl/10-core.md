@@ -78,6 +78,11 @@ class Settings:
     gant_url: str = "http://127.0.0.1:8035"   # GANT v4's viewer on this PC, for 주식칼럼 (chapter 35)
     last30days_script: str | None = None   # else ~/.codex/skills/last30days/scripts/last30days.py (chapter 35)
     stock_trend_seconds: int = 240         # how long the last30days run of one trend may take
+    app_runtime: str = "auto"               # where app code runs: auto | container | process (chapter 22)
+    app_memory: str = "1g"                 # an app container's caps (docker --memory, --cpus)
+    app_cpus: str = "1"
+    app_builder: str = "auto"               # who makes apps: auto (Claude Code when it can) | claude | classic (chapter 42)
+    app_builder_model: str = "opus"         # Claude Code's model for it
 
 def settings() -> Settings
 ```

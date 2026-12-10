@@ -11,6 +11,9 @@ another process shows too. Use an event when another domain must *do* something 
 Known kinds (add a line here when a domain starts publishing one):
 - "action"            an action ran (life.core.actions.run): key
 - "profile.changed"   a member's profile values changed: keys
+- "app.job_stopped"   an app's job failed three times in a row and stopped (the app kit's jobs.run_job):
+                      app_id, job, error; member_id is the owner it ran for. The builder tries to fix it
+                      (life.assistant.builder.heal)
 - "app.purged"        an app was removed for good (the app kit's app.purge): app_id, name. Its id is
                       never given to another app, so what is kept under that id can go at any time
 """

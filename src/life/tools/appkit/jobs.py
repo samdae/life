@@ -15,7 +15,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from life.core import config
+from life.core import config, events
 from life.tools.appkit import code as app_code
 from life.tools.appkit import runner
 from life.tools.appkit import spec as app_spec
@@ -87,6 +87,8 @@ def run_job(app: dict, job_key: str, member_id: int, *, manual: bool = False) ->
         family.close()
     if not result.get("ok") and not manual and stopped(runs):
         _tell_stopped(app, job_key, member_id, result.get("error") or "")
+        events.publish("app.job_stopped", member_id=member_id, app_id=app["id"], job=job_key,
+                       error=result.get("error") or "")
     return result
 
 

@@ -184,9 +184,9 @@ def test_a_message_can_skip_the_wait_and_a_waiting_one_says_so(client, me_conn):
     page = client.get("/chat").text
     assert page.count("앞 답이 끝나면 이어서 답할게요.") == 1  # the 'after' one only
     assert page.count("data-turn-stop") == 3
-    assert 'data-build-progress="">' in page and "1. 설계" in page and "2. 코드·시험" in page and "3. 화면 짜기" in page
+    assert 'data-build-progress="">' in page and "1. 설계" in page and "2. 만들기" in page and "3. 시험" in page
     stage = client.get(f"/api/chat/{first}").json()["stage"]
-    assert stage["step"] == 0 and stage["steps"] == ["설계", "코드·시험", "화면 짜기"]
+    assert stage["step"] == 0 and stage["steps"] == ["설계", "만들기", "시험"]
     assert client.get(f"/api/chat/{now}").json()["stage"] is None
 
 

@@ -153,7 +153,7 @@ def test_build_stage_creeps_through_the_steps():
     turn = {"status": "running", "progress": stages.PROGRESS_SCREEN, "progress_at": "2026-12-09T11:57:30Z",
             "created_at": "2026-12-09T11:56:40Z"}
     st = stages.build_stage(turn, now)
-    assert st["step"] == 2 and st["steps"] == ["설계", "코드·시험", "화면 짜기"] and st["elapsed_text"] == "3분 20초째"
+    assert st["step"] == 1 and st["steps"] == ["설계", "만들기", "시험"] and st["elapsed_text"] == "3분 20초째"
     assert 75 < st["percent"] < 76  # 50 + 40 * (1 - e^-1)
     plan_st = stages.build_stage({**turn, "progress": stages.PROGRESS_PLAN, "progress_at": "2026-12-09T12:00:00Z"}, now)
     assert plan_st["step"] == 0 and plan_st["percent"] == 3

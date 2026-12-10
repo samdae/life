@@ -94,7 +94,9 @@ it on that member's connection, so the prompt sees that member's profile, questi
 they can see (their own and the shared ones). `turn.reply_to` makes the reply:
 
 - A turn with `plan_turn` is 만들기 on a 기획서 card: `build_from_plan` hands the stored plan to the
-  builder (`make.from_plan`) and keeps `{build, reply}`. No chat call.
+  builder (`make.from_plan`, or `session.from_plan` when the card's `engine` is "claude-code": chapter 42
+  section 10) and keeps `{build, reply}` (and `build_questions` / `build_error` when Claude Code asked or
+  failed). No chat call.
 - Otherwise one `chat` call, `tier="normal"`, with the turn's photos as `images`. Placeholders of
   `prompts/chat.md`:
 
@@ -131,7 +133,9 @@ What the code keeps of the answer, in this order:
 3. `build`: `{app_id, request}`. An unknown `app_id` is `build_error` "고칠 앱을 찾지 못했어요.". Else
    `plan.may_ask(app, earlier replies, message)` says whether this request may be answered with
    questions and which round it is, and `make.for_request(..., progress=...)` runs the build calls
-   (chapter 42). Its `build`, `questions`, `plan` and `error` are kept as `build`, `build_questions`,
+   (chapter 42), or `session.for_request(..., message, replies, progress=...)` when Claude Code takes
+   it (`session.wanted`: it can run, or a card of its session waits for this message; chapter 42
+   section 10). Its `build`, `questions`, `plan` and `error` are kept as `build`, `build_questions`,
    `build_plan` and `build_error`; its reply is appended to the chat's. `progress` is a function that
    puts the builder's text on the turn (`set_chat_progress`): the builder knows nothing of the chat.
    An exception leaves the turn standing with `build_error` "설계도를 만들지 못했어요. …".
@@ -407,7 +411,8 @@ also deletes old uploads once an hour. `stop_worker` stops them and the turns in
   finish calls let `LLMCancelled` through, and `finish_chat_turn` never writes over a stop.
 - **지금 보내기.** `skip_wait` answers a turn at once, alongside the member's unfinished one and
   without its answer.
-- **Progress.** A long step puts a text on the turn (`set_chat_progress`). For a build the texts are
+- **Progress.** A long step puts a text on the turn (`set_chat_progress`; `progress_at` moves only when
+  the stage does, not when only Claude Code's words after `stages.DETAIL` change). For a build the texts are
   the builder's (`stages.PROGRESS_*`) and `stages.build_stage(turn)` turns the text and the time since
   into the bar's step and percent (chapter 42); `GET /api/chat/{id}` carries it as `stage`.
 - **Push.** When a turn with a `build`, a `build_plan` or a `build_error` is stored, `_push_build`

@@ -175,6 +175,10 @@ class Settings:
     app_runtime: str = "auto"
     app_memory: str = "1g"  # an app container's memory cap (docker --memory)
     app_cpus: str = "1"  # its CPU cap (docker --cpus)
+    # Who makes and changes apps (assistant/builder): 'auto' = Claude Code in a container when it can
+    # (a sign-in, the Docker engine, the image), else the classic builder; 'claude'; 'classic'.
+    app_builder: str = "auto"
+    app_builder_model: str = "opus"  # Claude Code's model for it (an alias or a model id)
 
 
 # Field name -> annotation string ('int', 'float', 'str' or 'str | None').

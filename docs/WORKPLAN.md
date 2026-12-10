@@ -108,14 +108,14 @@
       toolkit와 같은 API(`ctx.http`, `ctx.records`, …)라 기존 app.py가 그대로 돈다.
 - [x] C3. life 쪽 앱 API `/internal/apps/…`: 실행마다 토큰(앱·회원·실행 범위, 짧은 수명), 터널로 들어온 요청 — 06105e0
       (Cf-Connecting-Ip 등)은 거절, 비밀 값은 그 앱 계정만. 시험.
-- [ ] C4. 이미지: `docker/app-base.Dockerfile`(python + requests·bs4·playwright+chromium + sdk), 앱에 requirements.txt가
+- [x] C4. 이미지: `docker/app-base.Dockerfile`(python + requests·bs4·playwright+chromium + sdk), 앱에 requirements.txt가 — edd5dd4
       있으면 `life-app-<id>:<해시>` FROM base. 실행 규칙은 life가 정함: 호스트 마운트는 그 앱의 src(읽기)·files·state만,
       포트 공개·privileged·docker 소켓 없음, 메모리·CPU 상한, `--rm`.
 - [x] C5. runner에 컨테이너 백엔드: 지금의 run 요청 JSON을 그대로 컨테이너 안 `python -m life_app.run`에 넘김. — 06105e0
       `apps.runtime` 설정(auto: docker 엔진이 살아 있으면 container). 시험 실행도 컨테이너로.
 - [x] C6. 앱 소스 자리 옮기기: `<life home>/apps/<id>/app.py` → `<life home>/apps/<id>/src/app.py`(+spec.json 사본, — 06105e0
       screen.html 사본, tests/), 앱마다 git 저장소(life가 커밋). 옛 자리는 읽어서 옮김(마이그레이션, 시험).
-- [ ] C7. Docker 엔진 켜기·확인(사용자 PC의 Docker Desktop), 실제 앱 하나를 컨테이너로 돌려 확인(scratch 홈).
+- [x] C7. Docker 엔진 켜기·확인(사용자 PC의 Docker Desktop), 실제 앱 하나를 컨테이너로 돌려 확인(scratch 홈). — edd5dd4
 - [x] C8. 문서: 21·22 챕터, APP_CONTAINER.md, 00 챕터 층 규칙(sdk 층 추가: 앱 코드는 sdk만 import). — 06105e0
 
 ## D. 앱 만들기 엔진: Claude Code (컨테이너 안, Agent SDK)
@@ -210,6 +210,30 @@ C7 확인(12-11, scratch 홈, Docker Desktop 27.5): 이 프로세스 안의 life
 
 ## 부록 2. 스파이크 결과 (D1에서 채움)
 
+12-11 확인한 것(로그인 없이, 실제 Docker Desktop):
+- `life-dev` 이미지(app-base + git·ripgrep + `claude-agent-sdk` 0.2.190, CLI는 SDK에 들어 있음)가 uid 1000으로 돈다.
+  `drive.py`가 SDK로 Claude Code를 띄우고 세션 id를 받는다.
+- `setting_sources=["user","project"]`면 마운트한 `~/.claude/skills/life-app`이 스킬 목록에 올라온다(init 메시지의 skills).
+- 세션 기록이 마운트한 `~/.claude/projects`, `sessions`에 남는다 → 다음 컨테이너가 같은 cwd(`/work/app`)로 resume할 수 있는 자리.
+- 로그인이 없으면 마지막 줄 `end`의 error가 "Not logged in · Please run /login"로 깔끔하게 끝난다.
+- SDK 메시지 필드: ResultMessage(session_id, total_cost_usd, num_turns, is_error, result), PermissionResultDeny(message,
+  interrupt), SystemMessage(subtype "init", data.session_id·skills).
+
+설계에서 바꾼 것:
+- 제품 레포를 `/work/life`로 마운트하지 않는다. 대신 life가 턴마다 `~/.claude`에 CLAUDE.md와 `skills/life-app/`
+  (SKILL.md + 옛 빌더 프롬프트에서 뽑은 spec.md·screen.md + toolkit.md)을 써 둔다. 규칙의 출처는 하나로 남고, 컨테이너는
+  life 코드를 못 본다.
+- 앱 파일은 초안 폴더(`<life home>/dev/drafts/<이름>`) → `/work/app`. "이대로 만들기"를 누르면 그때 앱 폴더(src/)로 커밋.
+- 계획 카드 JSON 블록은 `{spec, features, shared}`. spec은 앱 설계도 규칙 그대로(life가 검사).
+- 컨테이너 안 시험 도구: `python -m life_app.trial <함수>`(기록은 메모리, 알림은 모으기, AI·계정 없음).
+
+못 한 것(사용자 확인 필요): 진짜 로그인으로 한 번 돌리기. Claude 키를 컨테이너에 넘기는 실행을 자동 검사가 막았다
+(비밀 값 규칙). 사용자가 허락하거나 `claude setup-token`으로 `secrets/claude-code.token`을 만들어 주면: 질문 가로채기,
+계획 가로채기, 컨테이너를 바꾼 resume, CLAUDE.md 읽기를 실제로 확인하고 D6(경매 앱)을 돈다.
+
 ## 부록 3. 진행 기록
 
 - 12-10 밤: 문서 작성. A0 완료 상태(81521db).
+- 12-11: C 끝(edd5dd4). D: 엔진·채팅 연결·스킬·문서·옛 빌더로 떨어지기(`app_builder = auto`: 로그인·Docker·이미지가 있으면
+  Claude Code, 없으면 옛 빌더). E: 멈춘 작업 스스로 고치기, 되돌리기가 코드까지(git), 옛 앱은 고칠 때 src/로(C에서 이미).
+  남은 것: D1의 진짜 로그인 확인과 D6 실전(사용자 허락 필요, 부록 2).

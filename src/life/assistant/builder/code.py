@@ -53,6 +53,24 @@ def problem_text(tests: list[dict], results: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def test_runs(member: int, spec: dict, code: str, seed: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Every job and action of the spec run once as a test (records in memory from the seed, no pushes,
+    no accounts): (run_summary per run, the runs as the runner gave them)."""
+    target = {"name": spec["name"], "spec": spec}
+    tests, results = [], []
+    for job in spec.get("jobs") or []:
+        r = runner.run(target, job["key"], member_id=member, test=True, code=code, seed=seed)
+        results.append(r)
+        tests.append(run_summary(job["key"], "자동 작업", job["label"], r))
+        cancel.check()
+    for action in spec.get("actions") or []:
+        r = runner.run(target, action["key"], member_id=member, args={}, test=True, code=code, seed=seed)
+        results.append(r)
+        tests.append(run_summary(action["key"], "기능", action["label"], r))
+        cancel.check()
+    return tests, results
+
+
 def write(me_conn, request: str, spec: dict, code_brief: str, seed: list[dict], app: dict | None, history: str,
           provider: LLMProvider, *, progress: stages.Progress = stages.quiet) -> dict:
     """The app's code: written (build_code), test-run (every job and action, records in memory from
@@ -77,17 +95,7 @@ def write(me_conn, request: str, spec: dict, code_brief: str, seed: list[dict], 
                       "notifications": [], "records": {}, "result": None, "logs": [], "seconds": 0}]
             progress(stages.PROGRESS_CODE_FIX)
             continue
-        target = {"name": spec["name"], "spec": spec}
-        tests, results = [], []
-        for job in spec.get("jobs") or []:
-            r = runner.run(target, job["key"], member_id=member, test=True, code=code, seed=seed)
-            results.append(r)
-            tests.append(run_summary(job["key"], "자동 작업", job["label"], r))
-        for action in spec.get("actions") or []:
-            r = runner.run(target, action["key"], member_id=member, args={}, test=True, code=code, seed=seed)
-            results.append(r)
-            tests.append(run_summary(action["key"], "기능", action["label"], r))
-        cancel.check()
+        tests, results = test_runs(member, spec, code, seed)
         if all(t["ok"] for t in tests):
             return {"code": code, "tests": tests, "error": None, "tries": attempt}
         problem = problem_text(tests, results)

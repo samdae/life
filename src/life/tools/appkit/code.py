@@ -115,6 +115,15 @@ def history(app_id: int, limit: int = 20) -> list[dict]:
     return [dict(zip(("hash", "when", "message"), line.split("\t", 2))) for line in out.stdout.splitlines() if line]
 
 
+def file_at(app_id: int, ref: str, name: str) -> str | None:
+    """One file of the app's source as a version had it (`ref`: a hash, or HEAD~1), or None."""
+    src = src_dir(app_id, make=False)
+    if not (src / ".git").exists():
+        return None
+    out = _git(src, "show", f"{ref}:{name}")
+    return out.stdout if out is not None and out.returncode == 0 and out.stdout.strip() else None
+
+
 def save(app_id: int, *, code: str | None = None, spec: dict | None = None, screen: str | None = None,
          message: str = "고침") -> str | None:
     """Write the app's source (what is given) and commit it. The code before stays as app.prev.py."""
