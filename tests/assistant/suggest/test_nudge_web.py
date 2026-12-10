@@ -5,7 +5,7 @@ from __future__ import annotations
 from life.core import config
 from life.assistant.suggest import nudge
 
-from .conftest import XLIFE
+from tests.support.web import XLIFE
 
 
 def bundle(conn, *items):

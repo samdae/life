@@ -7,7 +7,7 @@ from life.assistant.chat import repo as chat_repo
 from life.assistant.chat import chat
 
 from ..test_apps_code import CODE, watch_spec
-from .conftest import XLIFE
+from tests.support.web import XLIFE
 
 
 def test_jobs_accounts_and_calls(client, me_conn):

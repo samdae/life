@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 from life.core import config
-from life.apps.benefits.collect import parse
+from life.core import doctext
 
 log = logging.getLogger("life.pipeline")
 
@@ -124,21 +124,21 @@ def docx_to_text(data: bytes) -> str:
 def document_text(fmt: str, data: bytes) -> str:
     try:
         if fmt == "pdf":
-            text = parse.pdf_to_text(data)
+            text = doctext.pdf_to_text(data)
         elif fmt == "hwp":
-            text = parse.hwp_to_text(data)
+            text = doctext.hwp_to_text(data)
         elif fmt == "hwpx":
-            text = parse.hwpx_to_text(data)
+            text = doctext.hwpx_to_text(data)
         elif fmt == "docx":
             text = docx_to_text(data)
         else:
-            text = parse._decode_text(data)
-    except parse.UnreadableDocument as exc:
+            text = doctext._decode_text(data)
+    except doctext.UnreadableDocument as exc:
         raise AttachmentError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - a broken file is the member's to fix, not a server error
         log.info("attachment: %s could not be read: %s", fmt, exc)
         raise AttachmentError("문서를 읽지 못했어요. 파일이 깨졌거나 암호가 걸려 있을 수 있어요.") from exc
-    chars = parse._meaningful_chars(text)
+    chars = doctext._meaningful_chars(text)
     if fmt == "pdf" and chars < MIN_TEXT_CHARS:  # pages of pictures: a scan
         raise AttachmentError("이 문서에서 글자를 읽지 못했어요. 스캔한 문서라면 사진으로 찍어 올려 주세요.")
     if chars == 0:

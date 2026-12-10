@@ -159,9 +159,35 @@ def _named_provider(name: str) -> LLMProvider:
     raise LLMError(f"알 수 없는 LLM 제공자입니다: {name!r} (codex, claude 또는 fake)")
 
 
+_LIFE_DIR = _LLM_DIR.parents[1]  # src/life
+_prompt_index: dict[str, Path] | None = None
+
+
+def prompt_files() -> dict[str, Path]:
+    """Every prompt (.md) and schema (.json) by file name. Each domain keeps its own in its prompts/
+    folder; a name used twice is an error, as they are found by name."""
+    global _prompt_index
+    if _prompt_index is None:
+        index: dict[str, Path] = {}
+        for path in sorted(_LIFE_DIR.rglob("prompts/*")):
+            if path.suffix not in (".md", ".json") or not path.is_file():
+                continue
+            if path.name in index:
+                raise LLMError(f"프롬프트 이름이 겹칩니다: {index[path.name]} 와 {path}")
+            index[path.name] = path
+        _prompt_index = index
+    return _prompt_index
+
+
+def _prompt_file(name: str, suffix: str) -> Path:
+    try:
+        return prompt_files()[f"{name}{suffix}"]
+    except KeyError:
+        raise FileNotFoundError(f"no prompt file named {name}{suffix} in any prompts/ folder") from None
+
+
 def load_schema(name: str) -> dict:
-    path = _LLM_DIR / "schemas" / f"{name}.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(_prompt_file(name, ".json").read_text(encoding="utf-8"))
 
 
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
@@ -171,7 +197,7 @@ def render_prompt(name: str, **values: str) -> str:
     for key, value in values.items():
         if not isinstance(value, str):
             raise ValueError(f"prompt value {key!r} must be a str, got {type(value).__name__}")
-    template = (_LLM_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8")
+    template = _prompt_file(name, ".md").read_text(encoding="utf-8")
 
     def sub(match: re.Match[str]) -> str:
         key = match.group(1)

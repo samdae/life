@@ -98,7 +98,7 @@ def test_the_frame_follows_the_theme_chosen_in_settings():
 
 def test_the_kit_in_the_frame_is_the_one_life_loads():
     doc = compose(spec(), GOOD, today="2026-12-08")
-    static = Path(__file__).parents[1] / "src/life/tools/ui/static"
+    static = Path(__file__).parents[3] / "src/life/tools/ui/static"
     assert (static / "life-ui.css").read_text(encoding="utf-8") in doc
     assert (static / "life-ui.js").read_text(encoding="utf-8") in doc
     assert "ui: window.LifeUI" in doc  # the bridge hands it to the screen as life.ui
@@ -113,7 +113,7 @@ def test_the_bridge_holds_its_calls_until_the_page_says_hello():
     assert "held.push(message)" in bridge and "clearInterval(helloTimer)" in bridge
     # calls, errors and toasts all wait; only hello goes out before the answer
     assert bridge.count("host.postMessage(") == 3  # send() when ready, hello(), and the flush
-    page = (Path(__file__).parents[1] / "src/life/tools/appkit/static/appframe.js").read_text(encoding="utf-8")
+    page = (Path(__file__).parents[3] / "src/life/tools/appkit/static/appframe.js").read_text(encoding="utf-8")
     assert 'if (m.op === "hello")' in page and 'postMessage({ life: 1, op: "hello" }, "*")' in page
 
 

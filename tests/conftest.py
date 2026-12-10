@@ -10,6 +10,9 @@ import socket
 
 import pytest
 
+# Fixtures shared by more than one domain's tests (pages and API, the pipeline, the collector).
+pytest_plugins = ["tests.support.web", "tests.support.pipeline", "tests.support.collect"]
+
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 

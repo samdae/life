@@ -15,7 +15,7 @@ from life.core.db import conn as db_conn
 from life.tools.appkit import repo as app_repo
 from life.assistant.chat import repo as chat_repo
 
-from .conftest import XLIFE
+from tests.support.web import XLIFE
 
 SCREEN = '<main id="a"></main><script>life.list("tasks").then(r => { a.textContent = r.length; });</script>'
 

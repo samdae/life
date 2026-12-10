@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider -q --import-mode=importlib"
 markers = ["gate: a daily-run test that keeps the 30% rule on"]

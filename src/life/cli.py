@@ -16,7 +16,8 @@ from life.core.llm import usage
 
 log = logging.getLogger("life.cli")
 
-_OPTIONAL_COMMAND_MODULES = ("life.apps.benefits.collect.cli", "life.apps.benefits.pipeline.cli", "life.cli_web")
+_OPTIONAL_COMMAND_MODULES = ("life.apps.benefits.collect.cli", "life.apps.benefits.pipeline.cli",
+                             "life.assistant.chat.cli", "life.cli_web")
 
 
 def cmd_init(args: argparse.Namespace) -> int:

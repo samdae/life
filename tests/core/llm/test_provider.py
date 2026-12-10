@@ -156,8 +156,9 @@ def test_every_prompt_renders_with_its_placeholders():
     import re
     from pathlib import Path
 
-    prompts = Path(provider.__file__).parent / "prompts"
-    for path in prompts.glob("*.md"):
+    prompts = [path for name, path in provider.prompt_files().items() if name.endswith(".md")]
+    assert len(prompts) >= 16
+    for path in prompts:
         keys = set(re.findall(r"\{\{(\w+)\}\}", path.read_text(encoding="utf-8")))
         out = render_prompt(path.stem, **{k: f"<{k}>" for k in keys})
         assert "{{" not in out

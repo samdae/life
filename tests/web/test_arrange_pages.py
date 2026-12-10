@@ -9,7 +9,7 @@ from life.core.config import today_local
 from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
 
-from .conftest import XLIFE, make_entry
+from tests.support.web import XLIFE, make_entry
 
 
 def tags(**over):

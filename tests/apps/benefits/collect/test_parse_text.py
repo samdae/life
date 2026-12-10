@@ -2,14 +2,14 @@ import unicodedata
 
 import pytest
 
-from life.apps.benefits.collect.parse import (
+from life.apps.benefits.collect.parse import split_sections
+from life.core.doctext import (
     UnreadableDocument,
     _hwp_paragraphs,
     html_to_text,
     hwp_to_text,
     hwpx_to_text,
     pdf_to_text,
-    split_sections,
 )
 
 

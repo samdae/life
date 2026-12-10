@@ -14,7 +14,7 @@ from life.assistant.chat import repo as chat_repo
 from life.apps.benefits.repo import member as benefit_repo
 from life.core.profile import repo as profile_repo
 
-from .conftest import XLIFE
+from tests.support.web import XLIFE
 
 
 def f(key, label, type_, *, options=(), required=False):
