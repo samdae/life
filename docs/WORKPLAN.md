@@ -161,8 +161,8 @@
 
 ## F. 마무리
 
-- [ ] F1. 전체 시험 통과, React 빌드 확인, 폰 크기 화면 확인(scratch 홈)
-- [ ] F2. 커밋 정리, IMPLEMENTATION.md 목차, 메모리 갱신
+- [x] F1. 전체 시험 통과, React 빌드 확인, 폰 크기 화면 확인(scratch 홈) — ec13db3
+- [x] F2. 커밋 정리, IMPLEMENTATION.md 목차, 메모리 갱신 — ec13db3
 - [ ] F3. 배포할지 사용자에게 묻기(3항목 + 이 작업 전부). 배포 순서는 00 챕터 10절. Docker 엔진이 실서버 PC에서
       켜져 있어야 컨테이너 앱이 돈다(꺼져 있으면 process로 떨어짐).
 
