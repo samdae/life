@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import Response
 
-from life.apps.stocks import gant, trend
+from life.apps.stocks import gant, report, trend
 from life.apps.stocks.app import APP
 from life.core import registry
 from life.core.web.server import as_dict, bad_request, error_page, family_db, json_error, member_of, render
@@ -168,4 +168,5 @@ def stocks_trend_delete(trend_id: int, request: Request, family=Depends(family_d
     return {"ok": True}
 
 
+APP.report = report.build
 registry.add_worker(trend.start_worker)

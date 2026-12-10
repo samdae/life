@@ -20,6 +20,7 @@ from life.core.web.server import (as_dict, bad_request, error_page, json_error, 
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
+from life.tools.appkit import report as app_report
 from life.tools.appkit import runner as app_runner
 from life.tools.appkit import screen as app_screen
 from life.tools.appkit import spec as app_spec
@@ -384,3 +385,4 @@ def _settings(ctx, request) -> dict:
 registry.add_settings_section("archived", 100, "_settings_archived.html", _settings)
 registry.add_settings_section("deleted", 110, "_settings_deleted.html")
 registry.add_worker(app_jobs.start_worker)
+registry.add_report_provider(app_report.build_all)

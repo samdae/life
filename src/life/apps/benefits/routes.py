@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from life.apps.benefits import views
+from life.apps.benefits import report, views
 from life.apps.benefits.app import APP
 from life.apps.benefits.pipeline import arrange, classify, daily
 from life.apps.benefits.repo import member as benefit_repo
@@ -325,6 +325,7 @@ def _settings_kinds(ctx, request) -> dict:
     return {"hidden_kinds": [(k, labels.get(k, k)) for k in classify.hidden_kinds(ctx.me)]}
 
 
+APP.report = report.build
 registry.add_app_links(_related_links)
 registry.add_settings_section("runs", 70, "_settings_runs.html", _settings_runs)
 registry.add_settings_section("kinds", 90, "_settings_kinds.html", _settings_kinds)
