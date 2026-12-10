@@ -7,4 +7,4 @@
 {% include section.template %}
 {% endfor %}
 {% endblock %}
-{% block scripts %}<script src="{{ static_url('settings.js') }}" defer></script>{% endblock %}
+{% block scripts %}{% for name in scripts %}<script src="{{ static_url(name) }}" defer></script>{% endfor %}{% endblock %}

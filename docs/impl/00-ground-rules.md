@@ -69,7 +69,7 @@ How a domain offers things without being imported. Registered at import of its `
 | what it knows for a question | `APP.answer_context = fn(ctx, question, subject)` | `registry.answer_contexts(...)` (물어보기) |
 | a background worker | `registry.add_worker(start)` | boot, once (not when `LIFE_DISABLE_WORKER=1`) |
 | a start-up repair | `registry.on_startup(fn)` | boot, before the workers |
-| a card of 설정 | `registry.add_settings_section(key, order, template, context)` | the 설정 page; `context(ctx, request)` returns the names its partial uses, `None` hides it |
+| a card of 설정 | `registry.add_settings_section(key, order, template, context, script)` | the 설정 page; `context(ctx, request)` returns the names its partial uses, `None` hides it; `script` is its JS file, a part of `Life.page("settings")` |
 | lines in a built app's menu | `registry.add_app_links(fn(ctx, app_row))` | the app kit's app bar |
 
 `Ctx` (`life.core.context`): who is asking. `Ctx.of(request, me, policy=None)` in a route,

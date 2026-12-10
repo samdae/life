@@ -27,7 +27,8 @@ def settings_page(request: Request, me=Depends(me_db)):
                 continue
             context.update(names)
             sections.append(section)
-    return render(request, "settings.html", tab="settings", sections=sections, **context)
+    scripts = list(dict.fromkeys(s.script for s in sections if s.script))
+    return render(request, "settings.html", tab="settings", sections=sections, scripts=scripts, **context)
 
 
 @router.post("/api/prefs/theme")
@@ -59,9 +60,10 @@ def _model_usage_view() -> list[dict]:
             for row in usage.summary()]
 
 
-registry.add_settings_section("theme", 40, "_settings_theme.html")
+registry.add_settings_section("theme", 40, "_settings_theme.html", script="settings.js")
 registry.add_settings_section("push", 60, "_settings_push.html",
-                              lambda ctx, request: {"subscriptions": len(push.list_subscriptions(ctx.me))})
+                              lambda ctx, request: {"subscriptions": len(push.list_subscriptions(ctx.me))},
+                              script="settings.js")
 registry.add_settings_section("usage", 80, "_settings_usage.html", lambda ctx, request: {
     "model_usage": _model_usage_view() if member_of(request)["is_admin"] else None})
 registry.add_settings_section("about", 130, "_settings_about.html")

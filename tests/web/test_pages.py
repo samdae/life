@@ -613,3 +613,10 @@ def test_start_up_puts_back_questions_left_running(life_home, me_conn):
     with TestClient(boot.create_app()):
         pass
     assert chat_repo.get_ask(me_conn, ask_id)["status"] == "queued"
+
+
+def test_settings_loads_the_script_of_every_section_once(client):
+    page = client.get("/settings").text
+    for name in ("settings.js", "family.js", "suggest.js", "home-prefs.js", "apps-settings.js"):
+        assert page.count(f'<script src="/static/{name}?v=') == 1, name
+    assert 'data-page="settings"' in page

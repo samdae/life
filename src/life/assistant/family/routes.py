@@ -187,5 +187,6 @@ def family_password(request: Request, payload: Any = Body(default=None), family=
 
 registry.add_settings_section("family", 20, "_settings_family.html",
                               lambda ctx, request: {"family": _family_view(ctx.me, member_of(request)),
-                                                    "least_percent": round(fields.BENEFIT_MIN_SHARE * 100)})
-registry.add_settings_section("account", 120, "_settings_account.html")
+                                                    "least_percent": round(fields.BENEFIT_MIN_SHARE * 100)},
+                              script="family.js")
+registry.add_settings_section("account", 120, "_settings_account.html", script="family.js")

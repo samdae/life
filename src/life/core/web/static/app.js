@@ -9,19 +9,22 @@
      The shell calls mount(root) when <main id="main" data-page="questions"> is shown (root is that
      element) and unmount() before the page leaves. A page script therefore keeps nothing from one
      showing to the next: it finds its elements in mount, and unmount stops its timers and streams.
+     A page may have several parts: each script that names the page is mounted (설정 is drawn from
+     the sections of many domains, each with its own script).
      Today a page is shown by a full load, so mount runs once; the page-swapping shell
      (docs/impl/12-core-web.md) calls the same two functions without a load. */
   var pages = {};
-  var shown = null;
   function mountPage() {
     var main = document.getElementById("main");
     var name = main ? main.getAttribute("data-page") : null;
-    if (!name || shown === name || !pages[name]) return;
-    shown = name;
-    if (pages[name].mount) pages[name].mount(main);
+    (pages[name] || []).forEach(function (part) {
+      if (part.on) return;
+      part.on = true;
+      if (part.def.mount) part.def.mount(main);
+    });
   }
   Life.page = function (name, def) {
-    pages[name] = def || {};
+    (pages[name] = pages[name] || []).push({ def: def || {}, on: false });
     if (document.readyState !== "loading") mountPage();
   };
   document.addEventListener("DOMContentLoaded", mountPage);

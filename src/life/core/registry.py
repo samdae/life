@@ -134,14 +134,15 @@ class SettingsSection:
     order: int                                   # where it stands on the page (10, 20, ...)
     template: str                                # the partial that draws it (found by name)
     context: Callable[[Any, Any], Any] | None = None   # (ctx, request) -> names for it; None hides it
+    script: str | None = None                    # its JS file (found by name), a part of Life.page("settings")
 
 
 _settings: dict[str, SettingsSection] = {}
 
 
 def add_settings_section(key: str, order: int, template: str,
-                         context: Callable[[Any, Any], Any] | None = None) -> None:
-    _settings[key] = SettingsSection(key, order, template, context)
+                         context: Callable[[Any, Any], Any] | None = None, script: str | None = None) -> None:
+    _settings[key] = SettingsSection(key, order, template, context, script)
 
 
 def settings_sections() -> list[SettingsSection]:
