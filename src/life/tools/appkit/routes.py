@@ -9,14 +9,16 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from life.core import config, registry
+from life.core import actions, config, registry
 from life.core import family as family_repo
+from life.core.actions import ActionError
 from life.core.context import Ctx
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
 from life.core.web import fmt, server
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
+from life.tools.appkit import actions as app_actions  # noqa: F401  (registers the app.* actions)
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
@@ -137,14 +139,7 @@ def app_jobs_list(app_id: int, me=Depends(me_db)):
 @router.post("/api/apps/{app_id}/jobs/{job_key}/run")
 def app_job_run(request: Request, app_id: int, job_key: str, me=Depends(me_db)):
     """지금 실행 (also restarts a job that stopped after three failures, when it succeeds)."""
-    row = _active_app(me, app_id)
-    if row is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    if not any(j["key"] == job_key for j in row["spec"].get("jobs") or []):
-        return bad_request("이 앱에 그런 자동 작업은 없어요.")
-    result = app_jobs.run_job(row, job_key, member_of(request)["id"], manual=True)
-    return {"ok": bool(result.get("ok")), "error": result.get("error"), "result": result.get("result"),
-            "logs": (result.get("logs") or [])[-20:]}
+    return actions.run(Ctx.of(request, me), "app.job_run", {"app_id": app_id, "job_key": job_key})
 
 
 @router.get("/api/apps/{app_id}/accounts")
@@ -159,25 +154,14 @@ def app_accounts(request: Request, app_id: int, me=Depends(me_db)):
 def app_account_set(request: Request, app_id: int, key: str, payload: Any = Body(default=None),
                     me=Depends(me_db)):
     """The member's own values for one account of the app (kept under secrets; never shown again)."""
-    row = app_repo.get_app(me, app_id)
-    if row is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    account = next((a for a in row["spec"].get("accounts") or [] if a["key"] == key), None)
-    if account is None:
-        return bad_request("이 앱에 그런 계정은 없어요.")
-    try:
-        app_code.write_account(member_of(request)["id"], app_id, account, (as_dict(payload) or {}).get("values"))
-    except ValueError as exc:
-        return bad_request(str(exc))
+    actions.run(Ctx.of(request, me), "app.account_set",
+                {"app_id": app_id, "key": key, "values": values_of(payload)})
     return {"ok": True}
 
 
 @router.post("/api/apps/{app_id}/accounts/{key}/delete")
 def app_account_delete(request: Request, app_id: int, key: str, me=Depends(me_db)):
-    row = app_repo.get_app(me, app_id)
-    if row is None or not any(a["key"] == key for a in row["spec"].get("accounts") or []):
-        return json_error(404, "그 계정을 찾을 수 없어요.")
-    app_code.delete_account(member_of(request)["id"], app_id, key)
+    actions.run(Ctx.of(request, me), "app.account_delete", {"app_id": app_id, "key": key})
     return {"ok": True}
 
 
@@ -263,98 +247,63 @@ def record_delete(app_id: int, record_id: int, me=Depends(me_db)):
     return {"ok": True}
 
 
+# ---- the app as a whole: each address is one action (life.tools.appkit.actions), which checks who may ----
+
+
+def _field(payload: Any, name: str) -> Any:
+    return (as_dict(payload) or {}).get(name)
+
+
 @router.post("/api/apps/{app_id}/status")
-def app_status(app_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
-    data = as_dict(payload)
-    status = data.get("status") if data else None
+def app_status(app_id: int, request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
+    status = _field(payload, "status")
     if status not in ("active", "archived"):
         return bad_request()
-    if app_repo.get_app(me, app_id) is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    app_repo.set_app_status(me, app_id, status)
+    actions.run(Ctx.of(request, me), "app.archive" if status == "archived" else "app.activate", {"app_id": app_id})
     return {"ok": True}
 
 
 @router.post("/api/apps/{app_id}/delete")
 def app_delete(app_id: int, request: Request, me=Depends(me_db)):
-    """Delete an archived app: it leaves every list and page, its records stay for the chat's
-    lookups, and settings can restore or purge it. Only the one who made it."""
-    row = app_repo.get_app(me, app_id)
-    if row is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    if row["owner_id"] != member_of(request)["id"]:
-        return json_error(403, "앱을 만든 사람만 지울 수 있어요.")
-    if row["status"] != "archived":
-        return json_error(409, "보관한 앱만 지울 수 있어요. 먼저 보관해 주세요.")
-    return {"ok": True, "kept": app_repo.delete_app(me, app_id)}
-
-
-def _deleted_app_of_owner(me, request: Request, app_id: int):
-    row = app_repo.get_app(me, app_id, deleted=True)
-    if row is None:
-        return None, json_error(404, "그 앱을 찾을 수 없어요.")
-    if row["owner_id"] != member_of(request)["id"]:
-        return None, json_error(403, "앱을 만든 사람만 할 수 있어요.")
-    return row, None
+    done = actions.run(Ctx.of(request, me), "app.delete", {"app_id": app_id})
+    return {"ok": True, "kept": done["kept"]}
 
 
 @router.post("/api/apps/{app_id}/restore")
 def app_restore(app_id: int, request: Request, me=Depends(me_db)):
-    """Bring a deleted app back to the archive."""
-    row, error = _deleted_app_of_owner(me, request, app_id)
-    if error is not None:
-        return error
-    app_repo.restore_deleted_app(me, app_id)
+    actions.run(Ctx.of(request, me), "app.restore", {"app_id": app_id})
     return {"ok": True}
 
 
 @router.post("/api/apps/{app_id}/purge")
 def app_purge(app_id: int, request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
-    """Remove a deleted app and all its records for good. The owner types its name."""
-    row, error = _deleted_app_of_owner(me, request, app_id)
-    if error is not None:
-        return error
-    data = as_dict(payload)
-    name = data.get("name") if data else None
-    if not isinstance(name, str) or name.strip() != row["name"]:
-        return bad_request("앱 이름을 그대로 적어 주세요.")
-    return {"ok": True, "removed": app_repo.purge_app(me, app_id)}
+    """Body {"name": ...}: the app's name as its maker typed it."""
+    try:
+        done = actions.run(Ctx.of(request, me), "app.purge", {"app_id": app_id}, typed=_field(payload, "name"))
+    except ActionError as exc:
+        if exc.status == 400:  # the name typed is not the app's: said in this address's own words
+            raise ActionError(400, "앱 이름을 그대로 적어 주세요.") from None
+        raise
+    return {"ok": True, "removed": done["removed"]}
 
 
 @router.post("/api/apps/{app_id}/share")
 def app_share(app_id: int, request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
-    """같이 쓰기 / 나만: whether the whole family sees the app. Only the one who made it."""
-    data = as_dict(payload)
-    shared = data.get("shared") if data else None
-    if not isinstance(shared, bool):
-        return bad_request()
-    row = app_repo.get_app(me, app_id)
-    if row is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    if row["owner_id"] != member_of(request)["id"]:
-        return json_error(403, "앱을 만든 사람만 바꿀 수 있어요.")
-    app_repo.set_app_shared(me, app_id, shared)
+    shared = _field(payload, "shared")
+    actions.run(Ctx.of(request, me), "app.share", {"app_id": app_id, "shared": shared})
     return {"ok": True, "shared": shared}
 
 
 @router.post("/api/apps/{app_id}/remind")
-def app_remind(app_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
-    data = as_dict(payload)
-    on = data.get("on") if data else None
-    if not isinstance(on, bool):
-        return bad_request()
-    if _active_app(me, app_id) is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    app_repo.set_app_remind(me, app_id, on)
+def app_remind(app_id: int, request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
+    on = _field(payload, "on")
+    actions.run(Ctx.of(request, me), "app.remind", {"app_id": app_id, "on": on})
     return {"ok": True, "remind": on}
 
 
 @router.post("/api/apps/{app_id}/undo")
-def app_undo(app_id: int, me=Depends(me_db)):
-    if _active_app(me, app_id) is None:
-        return json_error(404, "그 앱을 찾을 수 없어요.")
-    if not app_repo.undo_app_spec(me, app_id):
-        return json_error(409, "되돌릴 이전 설계가 없어요.")
+def app_undo(app_id: int, request: Request, me=Depends(me_db)):
+    actions.run(Ctx.of(request, me), "app.undo", {"app_id": app_id})
     return {"ok": True}
 
 

@@ -110,7 +110,7 @@ def delete_app(conn, app_id: int) -> int:
     now = now_iso()
     conn.execute("UPDATE apps SET status='archived', deleted_at=?, updated_at=? WHERE id=?", (now, now, app_id))
     conn.commit()
-    return conn.execute("SELECT COUNT(*) FROM app_records WHERE app_id=?", (app_id,)).fetchone()[0]
+    return count_records(conn, app_id)
 
 
 def restore_deleted_app(conn, app_id: int) -> None:
@@ -192,7 +192,12 @@ def list_records(conn, app_id: int, collection: str | None = None) -> list[dict]
                             (app_id, collection)).fetchall()
     return [_record(r) for r in rows]
 
-# --- app code runs (docs/APP_CONTAINER.md 4.3) ---------------------------------------------------------
+
+def count_records(conn, app_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM app_records WHERE app_id=?", (app_id,)).fetchone()[0]
+
+
+# --- app code runs (docs/impl/22-tools-appkit.md "Server code") ----------------------------------------
 
 
 def start_job_run(conn, app_id: int, job_key: str, member_id: int, *, manual: bool = False) -> int:
