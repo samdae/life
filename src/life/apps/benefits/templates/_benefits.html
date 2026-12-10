@@ -1,0 +1,84 @@
+{# 정부 혜택's pieces: verdict and due badges, a briefing entry as a row and as a card, the pending banner. #}
+{% from "_macros.html" import badge %}
+
+{% macro verdict_badge(verdict) -%}
+{%- if verdict == '해당' -%}{{ badge('해당', 'ok') }}
+{%- elif verdict == '불확실' -%}{{ badge('불확실', 'warn') }}
+{%- elif verdict == '정보부족' -%}{{ badge('정보 부족', 'warn') }}
+{%- elif verdict == '비해당' -%}{{ badge('해당 안 됨', 'gray') }}
+{%- elif verdict -%}{{ badge(verdict, 'gray') }}{%- endif -%}
+{%- endmacro %}
+
+{% macro due_badge(due) -%}
+{%- if due %}<span class="due {{ due|dday_class }}">{{ due|kdate }} 까지 <strong>{{ due|dday }}</strong></span>{% endif -%}
+{%- endmacro %}
+
+{# A briefing entry as one short row (the master's briefing): the whole card is in the app. #}
+{% macro entry_row(e) -%}
+{%- set bits = [] -%}
+{%- if e.headline and e.title and e.headline != e.title %}{% set _ = bits.append(e.title) %}{% endif -%}
+{%- if e.due %}{% set _ = bits.append((e.due|kdate) ~ '까지 ' ~ (e.due|dday)) %}{% endif -%}
+<li class="drow"><a href="/items/{{ e.item_id }}">
+  <span class="drow-text"><span class="drow-main">{{ e.headline or e.title }}</span>{% if bits %}<span class="drow-sub">{{ bits|join(' · ') }}</span>{% endif %}</span>
+  <span class="drow-end">{% if e.others %}{{ badge(e.others[0].label, 'ok') }}{% elif e.fresh %}{{ badge('새로', 'blue') }}{% elif e.changed %}{{ badge('바뀜', 'blue') }}{% else %}{{ verdict_badge(e.verdict) }}{% endif %}</span></a></li>
+{%- endmacro %}
+
+{#- Judging runs only in the dawn daily run (12-09): a run by hand held the one model call slot
+    for half an hour and the chat waited behind it. -#}
+{% macro pending_banner(count, member=none) -%}
+{% if count and count > 0 %}
+<div class="banner" data-pending-banner>
+  <p>아직 판정하지 않은 항목이 {{ count }}건 있어요. 평일 새벽 매일 실행 때 판정해요.</p>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro chips(list) -%}
+{%- if list %}<span class="tags">{% for c in list %}<span class="tag">{{ c }}</span>{% endfor %}</span>{% endif -%}
+{%- endmacro %}
+
+{# The first state button: what the item is decides the word (신청함, 했어요, 확인함), how it is
+   used decides the state (arrange.use_action). #}
+{% macro use_button(u) -%}
+{%- set a = use_action(u) -%}
+<button type="button" class="btn btn-primary" data-set-state="{{ a.state }}"{% if a.again %} data-again-days="{{ AGAIN_DAYS }}"{% endif %}{% if a.note %} data-done-note="{{ a.note }}"{% endif %}>{{ a.label }}</button>
+{%- endmacro %}
+
+{% macro entry_card(e, actions=true, level=3) %}
+<article class="card{% if e.grade == 1 %} card-top{% endif %}" data-entry data-item-id="{{ e.item_id }}">
+  {% if e.headline and e.title and e.headline != e.title %}<p class="eyebrow">{{ e.title }}</p>{% endif %}
+  <h{{ level }} class="card-title">{% if e.item_id %}<a href="/items/{{ e.item_id }}">{{ e.headline or e.title }}</a>{% else %}{{ e.headline or e.title }}{% endif %}</h{{ level }}>
+  {{ chips(e.chips) }}
+  {% if e.why %}<p class="card-why">{{ e.why }}</p>{% endif %}
+  {% if e.tags and e.tags.pattern in ('repeat', 'ongoing') and e.tags.how %}<p class="card-use"><strong>쓸 때</strong> {{ e.tags.how }}</p>{% endif %}
+  {% if e.change_summary %}<p class="card-change"><strong>바뀐 내용</strong> {{ e.change_summary }}</p>{% endif %}
+  {% if e.todo %}
+  <ul class="todo">
+    {% for t in e.todo %}
+    <li>{{ t.text }}{% if t.due %} <span class="due {{ t.due|dday_class }}">{{ t.due|kdate }} {{ t.due|dday }}</span>{% endif %}
+      {% if t.unverified %}{{ badge('원문 확인 필요', 'danger') }}{% endif %}
+      {% if t.documents %}<span class="todo-docs">준비물: {{ t.documents|join(', ') }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <div class="meta">
+    {{ due_badge(e.due) }}
+    {% if e.fresh %}{{ badge('새로', 'blue') }}{% elif e.changed %}{{ badge('바뀜', 'blue') }}{% endif %}
+    {% if e.verdict == '불확실' %}{{ badge('불확실', 'warn') }}{% endif %}
+    {% if e.confirmed is defined and e.confirmed == false %}{{ badge('미확정', 'blue') }}{% endif %}
+    {% if e.unverified %}{{ badge('원문 확인 필요', 'danger') }}{% endif %}
+    {% if e.basis_note %}{{ badge('전년도 자료', 'purple') }}{% endif %}
+    {% if e.stale %}{{ badge('재판정 대기', 'gray') }}{% endif %}
+    {% if e.tags and e.tags.pattern in USE_BADGES %}{{ badge(USE_BADGES[e.tags.pattern], 'green') }}{% endif %}
+    {% for o in e.others or [] %}{{ badge(o.label, 'ok') }}{% endfor %}
+  </div>
+  {% if actions and e.item_id %}
+  <div class="actions" data-actions>
+    {{ use_button(e.tags) }}
+    <button type="button" class="btn" data-set-state="ignored">관심 없음</button>
+    <button type="button" class="btn" data-set-state="later">나중에</button>
+  </div>
+  <p class="error" role="alert" data-error hidden></p>
+  {% endif %}
+</article>
+{% endmacro %}

@@ -1,0 +1,14 @@
+{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
+<section class="card" id="theme" aria-labelledby="h-theme" data-theme-panel>
+  <h2 id="h-theme">화면 테마</h2>
+  <p class="card-why">밝게, 어둡게, 또는 휴대폰 설정을 따라가요. 내가 만든 앱 화면도 같이 바뀌어요.</p>
+  <fieldset>
+    <legend class="sr-only">화면 테마</legend>
+    <div class="segmented">
+      <label><input type="radio" name="theme" value="system"{% if theme == 'system' %} checked{% endif %}><span>시스템</span></label>
+      <label><input type="radio" name="theme" value="light"{% if theme == 'light' %} checked{% endif %}><span>밝게</span></label>
+      <label><input type="radio" name="theme" value="dark"{% if theme == 'dark' %} checked{% endif %}><span>어둡게</span></label>
+    </div>
+  </fieldset>
+  <p class="error" role="alert" data-error hidden></p>
+</section>

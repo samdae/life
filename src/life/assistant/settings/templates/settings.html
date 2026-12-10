@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}설정 · life{% endblock %}
+{% block content %}
+<header class="page-head"><h1>설정</h1></header>
+{#- Each section is a partial of the domain that owns it (registry.add_settings_section). #}
+{% for section in sections %}
+{% include section.template %}
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('settings.js') }}" defer></script>{% endblock %}

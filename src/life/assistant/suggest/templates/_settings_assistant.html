@@ -1,0 +1,25 @@
+{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
+{% if assistant %}
+<section class="card" id="assistant" aria-labelledby="h-assistant" data-nudge-panel>
+  <h2 id="h-assistant">비서</h2>
+  <p class="card-why">비서가 먼저 채팅으로 도움이 될 만한 걸 가져와요. 하루에 한 번 넘지 않고, 밤 9시부터 아침 8시까지는 보내지 않아요. 답이 없거나 &lsquo;덜 자주&rsquo;를 누르면 알아서 줄여요.</p>
+  <fieldset>
+    <legend class="label">얼마나 자주</legend>
+    <div class="segmented">
+      {% for value, label in assistant.levels %}
+      <label><input type="radio" name="nudge_level" value="{{ value }}"{% if assistant.level == value %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <p class="hint">가끔은 일주일에 2번, 보통은 4번, 자주는 매일까지예요. 지금은 일주일에 {{ assistant.cap }}번까지 보내요.</p>
+  <fieldset>
+    <legend class="label">무엇을 가져올까요</legend>
+    <div class="chips">
+      {% for value, label in assistant.kind_choices %}
+      <label class="pick"><input type="checkbox" name="nudge_kind" value="{{ value }}"{% if value in assistant.kinds %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <p class="error" role="alert" data-error hidden></p>
+</section>
+{% endif %}

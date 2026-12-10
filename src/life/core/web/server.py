@@ -185,6 +185,12 @@ def as_dict(payload: Any) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def values_of(payload: Any) -> dict | None:
+    """The `values` object of a JSON body ({"values": {...}}), or None."""
+    data = as_dict(payload)
+    return as_dict(data.get("values")) if data else None
+
+
 def theme_of(request: Request) -> str:
     """The logged-in member's 화면 테마 from 설정; "system" when unset, before login (the login and
     invitation pages follow the phone) or when there is no data home yet."""
@@ -208,6 +214,7 @@ def theme_of(request: Request) -> str:
 def render(request: Request, name: str, *, status: int = 200, tab: str | None = None,
            **context: Any) -> Response:
     context["tab"] = tab
+    context.setdefault("page_name", name.rsplit("/", 1)[-1].removesuffix(".html"))  # Life.page(name) in the page's JS
     context.setdefault("theme", theme_of(request))
     context.setdefault("member", getattr(request.state, "member", None))
     return templates.TemplateResponse(request, name, context, status_code=status)

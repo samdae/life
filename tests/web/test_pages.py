@@ -17,7 +17,11 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.assistant.chat import repo as chat_repo
 from life.apps.benefits.repo import runs as runs_repo
 from life.core.profile import fields
-from life.web import app as app_module
+from life import boot
+from life.apps.benefits import views as benefit_views
+from life.apps.benefits.repo import member as benefit_member_repo
+from life.apps.benefits.repo import runs as benefit_runs_repo
+from life.core.web import server
 from life.core.web import fmt
 
 ALL_PAGES = ["/", "/briefing", "/benefits", "/questions", "/profile", "/ask", "/filtered", "/settings",
@@ -131,11 +135,11 @@ def test_briefing_hides_handled_items(client, me_conn, seeded_briefing):
 
 
 def test_pending_banner_follows_the_wrapper(client, me_conn, seeded_briefing, monkeypatch, enough_profile):
-    monkeypatch.setattr(app_module, "_pending_count", lambda p, m: 3)
+    monkeypatch.setattr(benefit_views, "pending_count", lambda p, m: 3)
     html = client.get("/briefing").text
     assert "아직 판정하지 않은 항목이 3건 있어요. 평일 새벽 매일 실행 때 판정해요." in html
     assert "지금 판정" not in html and "data-run-steps" not in html  # judging runs only at dawn
-    monkeypatch.setattr(app_module, "_pending_count", lambda p, m: 0)
+    monkeypatch.setattr(benefit_views, "pending_count", lambda p, m: 0)
     assert "아직 판정하지 않은" not in client.get("/briefing").text
     assert "먼저 내 정보를 채워 주세요" not in client.get("/briefing").text
     assert "넘게 채우면 혜택을 찾기 시작해요" not in client.get("/briefing").text
@@ -143,24 +147,11 @@ def test_pending_banner_follows_the_wrapper(client, me_conn, seeded_briefing, mo
 
 def test_under_30_percent_no_benefit_search_is_offered(client, me_conn, seeded_briefing, monkeypatch):
     profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
-    monkeypatch.setattr(app_module, "_pending_count", lambda p, m: 3)
+    monkeypatch.setattr(benefit_views, "pending_count", lambda p, m: 3)
     for path in ("/briefing", "/benefits", "/apps"):
         html = client.get(path).text
         assert "30% 넘게 채우면 혜택을 찾기 시작해요" in html, path
         assert "아직 판정하지 않은" not in html, path
-
-
-def test_pages_render_when_pipeline_import_fails(client, me_conn, seeded_briefing, monkeypatch):
-    profile_repo.set_profile_values(me_conn, {"birth_year": 1990})
-
-    def broken(name):
-        raise app_module.PipelineUnavailable(name)
-
-    monkeypatch.setattr(app_module, "_pipeline_module", broken)
-    for path in ("/", "/briefing", "/benefits", "/questions", "/apps", "/settings"):
-        r = client.get(path)
-        assert r.status_code == 200
-        assert "아직 판정하지 않은" not in r.text
 
 
 def test_briefing_falls_back_to_latest(client, me_conn, seeded):
@@ -306,7 +297,7 @@ def test_questions_page_inputs_match_field_types(client, me_conn, seeded):
 
 
 def test_questions_page_shows_pending_banner(client, me_conn, monkeypatch, enough_profile):
-    monkeypatch.setattr(app_module, "_pending_count", lambda p, m: 2)
+    monkeypatch.setattr(benefit_views, "pending_count", lambda p, m: 2)
     assert "아직 판정하지 않은 항목이 2건 있어요" in client.get("/questions").text
 
 
@@ -496,26 +487,28 @@ def test_pages_link_static_files_by_a_hash_of_their_content(client):
     links = re.findall(r'"(/static/[^"]+)"', html)
     assert links and all(re.search(r"\?v=[0-9a-f]{10}$", link) for link in links), links
     style = next(link for link in links if link.startswith("/static/style.css?"))
-    digest = hashlib.sha256((app_module.STATIC_DIR / "style.css").read_bytes()).hexdigest()[:10]
+    digest = hashlib.sha256(server.static_path("style.css").read_bytes()).hexdigest()[:10]
     assert style == f"/static/style.css?v={digest}"
     assert client.get(style).headers["content-type"].startswith("text/css")
 
 
 def test_a_changed_static_file_gets_a_new_address(tmp_path, monkeypatch):
-    monkeypatch.setattr(app_module, "STATIC_DIR", tmp_path)
-    monkeypatch.setattr(app_module, "_STATIC_VERSIONS", {})
+    monkeypatch.setattr(server, "STATIC_DIRS", [tmp_path])
+    monkeypatch.setattr(server, "_STATIC_VERSIONS", {})
     target = tmp_path / "x.css"
     target.write_text("a {}", encoding="utf-8")
-    first = app_module.static_url("x.css")
+    first = server.static_url("x.css")
     target.write_text("b {}", encoding="utf-8")
     os.utime(target, ns=(target.stat().st_atime_ns, target.stat().st_mtime_ns + 1_000_000))
-    second = app_module.static_url("x.css")
+    second = server.static_url("x.css")
     assert first != second and second.startswith("/static/x.css?v=")
-    assert app_module.static_url("missing.js") == "/static/missing.js"
+    assert server.static_url("missing.js") == "/static/missing.js"
 
 
 def test_templates_never_name_a_static_file_directly():
-    for template in app_module.TEMPLATE_DIR.glob("*.html"):
+    templates = [t for folder in server.TEMPLATE_DIRS for t in folder.glob("*.html")]
+    assert len(templates) > 40
+    for template in templates:
         assert '"/static/' not in template.read_text(encoding="utf-8"), template.name
 
 
@@ -600,16 +593,16 @@ def test_unhandled_error_gets_a_readable_answer_and_the_headers(client, monkeypa
     def boom(*args, **kwargs):
         raise RuntimeError("db is gone")
 
-    monkeypatch.setattr(app_module.benefit_repo, "list_matches", boom)
+    monkeypatch.setattr(benefit_member_repo, "list_matches", boom)
     page = client.get("/filtered")
     assert page.status_code == 500 and "서버에서 오류가 났어요" in page.text
     assert "db is gone" not in page.text
-    assert page.headers["content-security-policy"] == app_module.CSP
+    assert page.headers["content-security-policy"] == server.CSP
     assert page.headers["x-content-type-options"] == "nosniff"
-    monkeypatch.setattr(app_module.runs_repo, "list_runs", boom)
+    monkeypatch.setattr(benefit_runs_repo, "list_runs", boom)
     api = client.get("/api/run/status")
     assert api.status_code == 500 and api.json() == {"error": "서버에서 오류가 났어요."}
-    assert api.headers["content-security-policy"] == app_module.CSP
+    assert api.headers["content-security-policy"] == server.CSP
 
 
 def test_start_up_puts_back_questions_left_running(life_home, me_conn):
@@ -618,6 +611,6 @@ def test_start_up_puts_back_questions_left_running(life_home, me_conn):
     ask_id = chat_repo.create_ask(me_conn, "서버가 꺼지기 전에 묻던 질문")
     chat_repo.claim_next_ask(me_conn)
     assert chat_repo.get_ask(me_conn, ask_id)["status"] == "running"
-    with TestClient(app_module.create_app()):
+    with TestClient(boot.create_app()):
         pass
     assert chat_repo.get_ask(me_conn, ask_id)["status"] == "queued"

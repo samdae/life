@@ -1,0 +1,6 @@
+{# Shared by every domain: the badge. A domain's own macros are in its own file
+   (_benefits.html, _profile.html, _briefing.html). #}
+
+{% macro badge(text, kind) -%}
+<span class="badge badge-{{ kind }}">{{ text }}</span>
+{%- endmacro %}

@@ -46,7 +46,7 @@ def test_short_password_is_fine_while_local_only(me_conn):
 def _short_password_client(life_home, me_conn):
     from fastapi.testclient import TestClient
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     auth.set_password(me_conn, "1234")
     return TestClient(create_app())

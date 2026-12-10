@@ -1,0 +1,21 @@
+{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
+{% from "_macros.html" import badge %}
+<section class="card" id="runs" aria-labelledby="h-runs">
+  <h2 id="h-runs">최근 실행</h2>
+  <p class="card-why">평일 새벽 3시에 새 자료를 모아 읽고, 5시에 혜택을 판정해요(PC가 꺼져 있었으면 켤 때). 판정은 이때만 해서 낮에는 채팅이 기다리지 않아요. 아침 알림은 8시에 가요. {% if running %}지금 실행 중이에요.{% endif %}</p>
+  {% if runs %}
+  <ul class="plain runs">
+    {% for r in runs %}
+    <li>
+      <span>{{ r.job_label }}</span>
+      {% if r.status == 'ok' %}{{ badge(r.status_label, 'ok') }}{% elif r.status == 'running' %}{{ badge(r.status_label, 'blue') }}{% elif r.status == 'partial' %}{{ badge(r.status_label, 'warn') }}{% else %}{{ badge(r.status_label, 'danger') }}{% endif %}
+      <span class="meta-text">{{ r.started_at|kdatetime }}</span>
+      {% if r.error %}<p class="error-text prewrap">{{ r.error }}</p>{% endif %}
+      {% if r.stats %}<details><summary>자세히</summary><pre class="stats">{{ r.stats_text }}</pre></details>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="card-why">아직 실행 기록이 없어요.</p>
+  {% endif %}
+</section>

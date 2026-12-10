@@ -1,0 +1,73 @@
+{# The profile's pieces: the 30% notice and one input per field (life.core.profile.view.field_view). #}
+
+{# The 30% rule (DESIGN 4 "가족"): benefits are searched for a member once their own part of the
+   profile is filled that far. #}
+{% macro profile_gate(profile_empty, share) -%}
+{% if profile_empty or (share and not share.enough) %}
+<div class="notice">
+  {% if profile_empty %}
+  <p><strong>먼저 내 정보를 채워 주세요.</strong> 혜택 판정과 브리핑이 여기에 기대요. 내 정보를 {{ share.least_percent if share else 30 }}% 넘게 채우면 받을 수 있는 혜택을 찾기 시작해요.</p>
+  {% else %}
+  <p><strong>내 정보를 {{ share.least_percent }}% 넘게 채우면 혜택을 찾기 시작해요.</strong> 지금 {{ share.percent }}%예요. {{ share.needed }}개만 더 채우면 돼요.</p>
+  {% endif %}
+  <a class="btn btn-primary" href="/profile">내 정보 채우기</a>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# One input for a profile field. `f` comes from app._field_view. `prefix` keeps ids unique. #}
+{% macro household_badge(f) -%}
+{%- if f.household %} <span class="badge badge-blue" title="가족이 함께 쓰는 칸이에요">우리 집</span>{% endif -%}
+{%- endmacro %}
+
+{% macro field_input(f, prefix='f', allow_unknown=true) %}
+{% set fid = prefix ~ '-' ~ f.key %}
+<div class="field" data-field data-key="{{ f.key }}" data-type="{{ f.type }}" data-initial="{{ f.initial_json }}">
+  {% if f.type == 'bool' %}
+  <fieldset class="choice-row">
+    <legend>{{ f.label }}{{ household_badge(f) }}</legend>
+    {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}
+    <div class="segmented">
+      <label><input type="radio" name="{{ fid }}" value="true" {% if f.bool_choice == 'true' %}checked{% endif %}><span>예</span></label>
+      <label><input type="radio" name="{{ fid }}" value="false" {% if f.bool_choice == 'false' %}checked{% endif %}><span>아니오</span></label>
+      {% if allow_unknown %}<label><input type="radio" name="{{ fid }}" value="" {% if f.bool_choice == '' %}checked{% endif %}><span>모름</span></label>{% endif %}
+    </div>
+  </fieldset>
+  {% elif f.type == 'multichoice' %}
+  <fieldset class="choice-row">
+    <legend>{{ f.label }}{{ household_badge(f) }}</legend>
+    {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}
+    <div class="checks">
+      {% for opt in f.options %}
+      <label class="check"><input type="checkbox" name="{{ fid }}" value="{{ opt }}" {% if f.value and opt in f.value %}checked{% endif %}><span>{{ opt }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% else %}
+  <label for="{{ fid }}" class="label">{{ f.label }}{% if f.unit %} <span class="unit">({{ f.unit }})</span>{% endif %}{{ household_badge(f) }}</label>
+  {% if f.help %}<p class="hint" id="{{ fid }}-hint">{{ f.help }}</p>{% endif %}
+  {% if f.type == 'choice' %}
+  <select id="{{ fid }}" name="{{ fid }}">
+    <option value="">{% if allow_unknown %}모름{% else %}선택하세요{% endif %}</option>
+    {% for opt in f.options %}<option value="{{ opt }}" {% if f.value == opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}
+  </select>
+  {% elif f.type == 'text' %}
+  <textarea id="{{ fid }}" name="{{ fid }}" rows="3">{{ f.display }}</textarea>
+  {% elif f.type == 'date' %}
+  <input id="{{ fid }}" name="{{ fid }}" type="date" value="{{ f.display }}">
+  {% elif f.type == 'month' %}
+  <input id="{{ fid }}" name="{{ fid }}" type="month" value="{{ f.display }}">
+  {% elif f.type in ('int', 'year') %}
+  <input id="{{ fid }}" name="{{ fid }}" type="number" inputmode="numeric" step="1" value="{{ f.display }}">
+  {% elif f.type == 'money' %}
+  <input id="{{ fid }}" name="{{ fid }}" type="text" inputmode="numeric" autocomplete="off" placeholder="숫자만 입력" value="{{ f.display }}">
+  {% else %}
+  <input id="{{ fid }}" name="{{ fid }}" type="text" inputmode="numeric" autocomplete="off" placeholder="쉼표로 구분 (예: 2015, 2019)" value="{{ f.display }}">
+  {% if f.children_toggle %}
+  <label class="check check-inline"><input type="checkbox" data-none-toggle {% if f.none_checked %}checked{% endif %}><span>자녀 없음</span></label>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+  <p class="error" role="alert" data-error-for="{{ f.key }}" hidden></p>
+</div>
+{% endmacro %}

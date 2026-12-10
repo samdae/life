@@ -1,0 +1,44 @@
+{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
+{% from "_macros.html" import badge %}
+<section class="card" id="family" aria-labelledby="h-family" data-family-panel>
+  <h2 id="h-family">가족</h2>
+  <p class="card-why">가족이 각자 로그인해서 써요. 프로필·채팅·혜택·알림은 사람마다 따로고, 사는 곳·집·가구 소득 같은 집 정보와 &lsquo;같이 쓰기&rsquo;로 둔 앱은 함께 봐요. 프로필을 {{ least_percent }}% 넘게 채운 사람부터 혜택을 찾아 드려요.</p>
+  <ul class="rows">
+    {% for m in family.members %}
+    <li class="drow"><div class="drow-body member-row">
+      <span class="member-text">
+        <span class="list-main">{{ m.name }}{% if m.is_me %} <span class="meta-text">(나)</span>{% endif %}{% if m.is_admin %} {{ badge('관리자', 'blue') }}{% endif %}</span>
+        <span class="list-sub">프로필 {{ m.percent }}% · {% if m.enough %}혜택 찾는 중{% else %}아직 혜택을 찾지 않아요{% endif %}</span>
+      </span>
+      {% if family.me.is_admin and not m.is_me and not m.is_admin %}<button type="button" class="btn btn-sm" data-member-remove="{{ m.id }}" data-name="{{ m.name }}">빼기</button>{% endif %}
+    </div></li>
+    {% endfor %}
+  </ul>
+  {% if family.me.is_admin %}
+  <form class="invite-form" data-invite-form>
+    <label class="label" for="invite-name">새 가족 초대</label>
+    <div class="invite-line">
+      <input id="invite-name" name="name" type="text" maxlength="20" required placeholder="이름이나 별명">
+      <button type="submit" class="btn btn-primary">링크 만들기</button>
+    </div>
+  </form>
+  <div class="invite-result" data-invite-result hidden>
+    <p class="note">이 링크를 보내 주세요. {{ family.invite_days }}일 동안 한 번만 쓸 수 있고, 이 화면을 벗어나면 다시 볼 수 없어요. 밖에서 열려면 Cloudflare Access에 그 사람의 이메일도 넣어야 해요.</p>
+    <div class="invite-line">
+      <input type="text" readonly data-invite-url aria-label="초대 링크">
+      <button type="button" class="btn" data-invite-copy>복사</button>
+    </div>
+  </div>
+  {% if family.invites %}
+  <ul class="rows">
+    {% for i in family.invites %}
+    <li class="drow"><div class="drow-body member-row">
+      <span class="member-text"><span class="list-main">{{ i.name }} 초대</span><span class="list-sub">{{ i.expires_at|kdatetime }}까지 · 아직 안 씀</span></span>
+      <button type="button" class="btn btn-sm" data-invite-cancel="{{ i.id }}">취소</button>
+    </div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+  <p class="error" role="alert" data-error hidden></p>
+</section>

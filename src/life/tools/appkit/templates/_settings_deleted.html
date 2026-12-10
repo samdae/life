@@ -1,0 +1,28 @@
+{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
+{% if deleted_apps %}
+<section class="card" id="deleted" aria-labelledby="h-deleted">
+  <h2 id="h-deleted">지운 앱</h2>
+  <p class="card-why">지운 앱은 목록에서만 사라지고 기록은 남아 있어요. 채팅에서 물어보면 이 기록까지 찾아 답해요.</p>
+  <ul class="rows">
+    {% for a in deleted_apps %}
+    <li class="list-row" data-app-panel data-app-id="{{ a.id }}"><div class="list-body">
+      <span class="list-main">{{ a.icon }} {{ a.name }}</span>
+      <span class="list-sub">{{ a.deleted_at|kdatetime }}에 지움 · 기록 {{ a.count }}건{% if not a.is_owner %} · 만든 사람만 되살리거나 완전히 지울 수 있어요{% endif %}</span>
+      {% if a.is_owner %}
+      <div class="actions"><button type="button" class="btn btn-sm" data-app-restore>보관함으로 되살리기</button></div>
+      <details class="fold danger-zone">
+        <summary>완전히 지우기</summary>
+        <form data-app-purge data-app-id="{{ a.id }}" data-app-name="{{ a.name }}">
+          <p>이 앱과 기록 {{ a.count }}건을 모두 없애요. 채팅에서도 더는 찾을 수 없고 되돌릴 수 없어요. 앱 이름 &lsquo;{{ a.name }}&rsquo;을 그대로 적어 주세요.</p>
+          <label class="sr-only" for="purge-name-{{ a.id }}">앱 이름</label>
+          <input id="purge-name-{{ a.id }}" type="text" autocomplete="off" maxlength="40" data-delete-name>
+          <button type="submit" class="btn btn-danger" disabled>완전히 지우기</button>
+        </form>
+      </details>
+      {% endif %}
+      <p class="error" role="alert" data-error hidden></p>
+    </div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

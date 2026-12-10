@@ -53,7 +53,7 @@ def test_another_member_cannot_open_my_files(client, me_conn, password_set):
     auth.set_password(me_conn, WIFE_PASSWORD, wife)
     from fastapi.testclient import TestClient
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     with TestClient(create_app()) as other:
         assert other.post("/login", data={"member": str(wife), "password": WIFE_PASSWORD},

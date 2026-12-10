@@ -30,7 +30,7 @@ def raw_client(life_home):
     """A client without a session and without a password set."""
     from fastapi.testclient import TestClient
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     with TestClient(create_app()) as client:
         yield client
@@ -41,7 +41,7 @@ def anon_client(password_set):
     """A client without a session; the password exists."""
     from fastapi.testclient import TestClient
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     with TestClient(create_app()) as client:
         yield client

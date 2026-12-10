@@ -13,7 +13,7 @@ from life.core.db import conn as db_conn
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     port = args.port if args.port is not None else config.settings().port
     config.logs_dir()

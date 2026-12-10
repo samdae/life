@@ -14,7 +14,9 @@ from life.core.profile import repo as profile_repo
 from life.assistant.chat import repo as chat_repo
 from life.core import push
 from life.apps.benefits.repo import runs as runs_repo
-from life.web import app as app_module
+from life.apps.benefits import routes as benefit_routes
+from life.apps.benefits import views as benefit_views
+from life.assistant.chat import routes as chat_routes
 from life.core import push
 
 XLIFE = {"X-Life": "1"}
@@ -178,7 +180,7 @@ def test_ask_create_uses_wrapper(client, seeded, monkeypatch):
         calls.append((question, item_id, member_id))
         return 7
 
-    monkeypatch.setattr(app_module, "_submit_question", fake)
+    monkeypatch.setattr(chat_routes, "_submit_question", fake)
     r = client.post("/api/ask", json={"question": "  월세 공제가 뭔가요?  "}, headers=XLIFE)
     assert r.status_code == 200 and r.json() == {"id": 7}
     r = client.post("/api/ask", json={"question": "이 항목은?", "item_id": seeded["item_id"]},
@@ -188,7 +190,7 @@ def test_ask_create_uses_wrapper(client, seeded, monkeypatch):
 
 
 def test_ask_validation(client, monkeypatch):
-    monkeypatch.setattr(app_module, "_submit_question", lambda q, i, m: 1)
+    monkeypatch.setattr(chat_routes, "_submit_question", lambda q, i, m: 1)
     assert client.post("/api/ask", json={"question": "   "}, headers=XLIFE).status_code == 400
     assert client.post("/api/ask", json={}, headers=XLIFE).status_code == 400
     assert client.post("/api/ask", json={"question": "x" * 2001}, headers=XLIFE).status_code == 400
@@ -200,21 +202,12 @@ def test_ask_validation(client, monkeypatch):
 
 def test_ask_unavailable_pipeline_answers_503(client, monkeypatch):
     def broken(question, item_id, member_id):
-        raise app_module.PipelineUnavailable("ask")
+        raise RuntimeError("ask")
 
-    monkeypatch.setattr(app_module, "_submit_question", broken)
+    monkeypatch.setattr(chat_routes, "_submit_question", broken)
     r = client.post("/api/ask", json={"question": "질문"}, headers=XLIFE)
     assert r.status_code == 503
     assert "질문 기능" in r.json()["error"]
-
-
-def test_ask_unavailable_when_pipeline_import_fails(client, monkeypatch):
-    def broken(name):
-        raise app_module.PipelineUnavailable(name)
-
-    monkeypatch.setattr(app_module, "_pipeline_module", broken)
-    r = client.post("/api/ask", json={"question": "질문"}, headers=XLIFE)
-    assert r.status_code == 503
 
 
 def test_ask_get_returns_row(client, me_conn):
@@ -287,7 +280,7 @@ def test_push_test_uses_fake_sender(client, me_conn, monkeypatch):
 
 
 def _join_run_thread():
-    thread = app_module._run_thread
+    thread = benefit_routes._run_thread
     if thread is not None:
         thread.join(5)
 
@@ -300,7 +293,7 @@ def test_run_starts_background_thread(client, monkeypatch):
         seen.append(steps)
         done.set()
 
-    monkeypatch.setattr(app_module, "_run_daily", fake)
+    monkeypatch.setattr(benefit_routes, "_run_daily", fake)
     r = client.post("/api/run", json={"steps": ["point", "match", "brief"]}, headers=XLIFE)
     assert r.status_code == 200 and r.json() == {"started": True}
     assert done.wait(5)
@@ -314,7 +307,7 @@ def test_run_starts_background_thread(client, monkeypatch):
 
 def test_run_not_started_while_daily_run_is_running(client, me_conn, monkeypatch):
     called = []
-    monkeypatch.setattr(app_module, "_run_daily", lambda steps: called.append(steps))
+    monkeypatch.setattr(benefit_routes, "_run_daily", lambda steps: called.append(steps))
     runs_repo.start_run(me_conn, "daily")
     r = client.post("/api/run", json={}, headers=XLIFE)
     assert r.json() == {"started": False}
@@ -323,27 +316,17 @@ def test_run_not_started_while_daily_run_is_running(client, me_conn, monkeypatch
 
 
 def test_run_validates_steps(client, monkeypatch):
-    monkeypatch.setattr(app_module, "_run_daily", lambda steps: None)
+    monkeypatch.setattr(benefit_routes, "_run_daily", lambda steps: None)
     for steps in (["collect", "bogus"], [], "match", [1]):
         r = client.post("/api/run", json={"steps": steps}, headers=XLIFE)
         assert r.status_code == 400, steps
-
-
-def test_run_answers_503_when_pipeline_is_missing(client, monkeypatch):
-    def broken(name):
-        raise app_module.PipelineUnavailable(name)
-
-    monkeypatch.setattr(app_module, "_pipeline_module", broken)
-    r = client.post("/api/run", json={}, headers=XLIFE)
-    assert r.status_code == 503
-    assert "실행 기능" in r.json()["error"]
 
 
 def test_run_thread_survives_a_failing_run(client, monkeypatch):
     def boom(steps):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(app_module, "_run_daily", boom)
+    monkeypatch.setattr(benefit_routes, "_run_daily", boom)
     assert client.post("/api/run", json={}, headers=XLIFE).json() == {"started": True}
     _join_run_thread()
     assert client.get("/healthz").status_code == 200
@@ -360,15 +343,14 @@ def test_run_status(client, me_conn):
     assert body["running"] is False and body["runs"][0]["stats"] == {"a": 1}
 
 
-def test_pending_count_wrapper_is_safe_without_pipeline(policy_conn, me_conn, monkeypatch):
-    def broken(name):
-        raise app_module.PipelineUnavailable(name)
+def test_pending_count_is_safe_when_the_judging_fails(policy_conn, me_conn, monkeypatch):
+    def broken(policy, me):
+        raise RuntimeError("no judging")
 
-    monkeypatch.setattr(app_module, "_pipeline_module", broken)
-    assert app_module._pending_count(policy_conn, me_conn) == 0
-    fake_match = SimpleNamespace(pending_count=lambda p, m: 4)
-    monkeypatch.setattr(app_module, "_pipeline_module", lambda name: fake_match)
-    assert app_module._pending_count(policy_conn, me_conn) == 4
+    monkeypatch.setattr(benefit_views.match_mod, "pending_count", broken)
+    assert benefit_views.pending_count(policy_conn, me_conn) == 0
+    monkeypatch.setattr(benefit_views.match_mod, "pending_count", lambda p, m: 4)
+    assert benefit_views.pending_count(policy_conn, me_conn) == 4
 
 
 def test_unknown_api_route_is_json_404(client):

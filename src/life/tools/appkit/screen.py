@@ -16,6 +16,9 @@ import json
 import re
 from pathlib import Path
 
+from starlette.responses import Response
+
+from life.core import config
 from life.tools.appkit.spec import SpecError, color_pair
 
 MAX_SCREEN_CHARS = 150_000
@@ -24,7 +27,7 @@ _BRIDGE_JS = (_DIR / "frame_bridge.js").read_text(encoding="utf-8")
 _BASE_CSS = (_DIR / "frame_base.css").read_text(encoding="utf-8")
 # life's component kit, the same files life's own pages load; inlined, as the frame's CSP allows
 # nothing else. The bridge hands life-ui.js to the screen as life.ui.
-_KIT_DIR = _DIR.parents[1] / "web" / "static"
+_KIT_DIR = _DIR.parent / "ui" / "static"
 _KIT_CSS = (_KIT_DIR / "life-ui.css").read_text(encoding="utf-8")
 _KIT_JS = (_KIT_DIR / "life-ui.js").read_text(encoding="utf-8")
 THEMES = ("light", "dark")  # forced by 설정 → 화면 테마; anything else follows the phone
@@ -99,3 +102,14 @@ def compose(spec: dict, screen: str, *, today: str, preview: bool = False, theme
             f"<script>{_KIT_JS}</script>"
             f"<script>window.__LIFE_BOOT__={_script_json(boot)};\n{_BRIDGE_JS}</script>"
             f"</head><body>\n{screen}\n</body></html>")
+
+
+def frame_response(spec: dict, screen: str, *, preview: bool, theme: str | None = None) -> Response:
+    """The frame document as an answer, with the frame's own headers."""
+    html = compose(spec, screen, today=config.today_local().isoformat(), preview=preview, theme=theme)
+    # no-transform: Cloudflare otherwise adds its bot-detection script to HTML pages. In the
+    # sandboxed frame that script fails (it reads a hidden iframe's document, which the sandbox
+    # makes cross-origin) and the frame reports its error as the screen's own.
+    return Response(html, media_type="text/html; charset=utf-8", headers={
+        "Content-Security-Policy": FRAME_CSP, "Cache-Control": "no-store, no-transform",
+        "X-DNS-Prefetch-Control": "off"})

@@ -33,7 +33,7 @@ def wife(life_home, me_conn, password_set):
 def _client():
     from fastapi.testclient import TestClient
 
-    from life.web.app import create_app
+    from life.boot import create_app
 
     return TestClient(create_app())
 
