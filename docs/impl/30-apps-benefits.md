@@ -1,6 +1,6 @@
 # 30. App: 정부 혜택
 
-Code: `life/apps/benefits/` (app, views, routes, actions, runner, report, repo, templates, static)
+Code: `life/apps/benefits/` (app, views, routes, actions, runner, report, repo, ui)
 
 The app as a whole: what it is, its tables and the functions that read and write them, its pages and
 API, its actions, what it registers. How the data gets in is in two more chapters:
@@ -33,7 +33,8 @@ A member's marks, answers and verdicts are in that member's own file; the items 
 |---|---|---|
 | `app.py` | who the app is | `APP` |
 | `routes.py` | the HTTP side: pages and API, and what the app registers | `router` |
-| `views.py` | what the pages show, worked out from the tables | below ("Views") |
+| `views.py` | what the pages show, worked out from the tables, and each page's data (`*_page`) | below ("Views") |
+| `ui/` | the pages (React), the app's frame and its cards of 설정 | below ("The pages: `ui/`") |
 | `actions.py` | what a member does, once for the screen and the chat | `set_state`, `hide_kind`, `answer_question`, `dismiss_question`, `run_now`, `CLEAR` |
 | `runner.py` | the daily run started by hand (one background thread) | `start`, `thread`, `run_daily` |
 | `report.py` | what the app tells the assistant (`life.core.report`): the briefing's rows, numbers, dates, the morning push's part, the open questions, the lines for the chat | `build`, `NO_BRIEFING`, `NOTHING_TO_CHECK`, `CONTEXT_HEAD`, `CONTEXT_USING`, `CONTEXT_ROWS` |
@@ -296,7 +297,10 @@ def has_running_run(conn, job: str, *, max_age_hours: int = 6) -> bool
 What a page shows, worked out when the page is opened. Nothing here writes.
 
 ```python
-def sys_page(request, name: str, me, sys_tab: str | None, **context) -> Response
+def frame_data(me, sys_tab: str | None, back: str | None = None) -> dict   # the app's frame
+def frame(page: str, request, me) -> dict | None                 # APP.frame
+def benefits_page(policy, me) -> dict   # and item_page, wallet_page, questions_page, filtered_page,
+                                        # app_benefits_page: each page's data
 def latest_briefing(me) -> tuple[dict | None, str | None]      # (briefing, note)
 def briefing_view(policy, me, briefing: dict) -> dict
 def wallet_cards(policy, me) -> list[dict]
@@ -321,14 +325,20 @@ a yearly step comes back after this many days), `FILTERED_PER_CATEGORY` (80), `U
 `USE_BADGES`, `MARK_LABELS` (`{done: "신청함", using: "쓰는 중"}`), `WALLET_FLAGGED` ("먼저 볼 것").
 `match_mod` is the judging module (`pipeline.match`) under the name `tests/web` replaces.
 
-- **`sys_page`** draws a page of the app under `sysapp.html`: app mode (`app_mode`, no tab bar), the
-  app's head (a round back button to `/apps`, "홈으로", or to `/benefits`, "혜택 목록으로", from an
-  item page through `sys_back`; "🏛️ 정부 혜택"), three number tiles (not on an item page):
-  `sys_counts.benefits` 확인할 혜택 → `/benefits` (the latest briefing's `notify_count`),
-  `sys_counts.using` 쓰고 있는 혜택 → `/wallet` (item states `using`), `sys_questions` 기다리는 질문 →
-  `/questions` (open questions); then a glass sheet holding the tabs (`sys_tab`: `home` 혜택,
-  `wallet` 내 혜택, `questions` 질문 with the open count, `ask` 물어보기, `filtered` 걸러낸 것) and the
-  page (`{% block page %}`). It also passes `share` (`profile_view.share_of(me)`, the 30% rule).
+- **`frame_data(me, sys_tab, back=None)`** is what the app's frame (`ui/sysapp.frame.tsx`) draws
+  around each of its pages, in app mode (`SHELL`: `app_mode`, no tab bar): the app's head (a round
+  back button to `/apps`, "홈으로", or to `back`, "혜택 목록으로", from an item page; "🏛️ 정부
+  혜택"), three number tiles (not on an item page): `counts.benefits` 확인할 혜택 → `/benefits` (the
+  latest briefing's `notify_count`), `counts.using` 쓰고 있는 혜택 → `/wallet` (item states `using`),
+  `questions` 기다리는 질문 → `/questions` (open questions); then a glass sheet holding the tabs
+  (`tab`: `home` 혜택, `wallet` 내 혜택, `questions` 질문 with the open count, `ask` 물어보기,
+  `filtered` 걸러낸 것) and the page. `frame(page, request, me)` (`APP.frame`) gives it for the
+  assistant's pages that stand under its tabs (`HOSTED`: 물어보기).
+- **Each page's data**: `benefits_page`, `item_page`, `wallet_page`, `questions_page`,
+  `filtered_page`, `app_benefits_page` give what the page draws and no more (an item's `body` once,
+  a list's items as `head(item)`: id, title, status, summary), with `frame` and, where codes are
+  shown, `consts()` (`USE_BADGES`, `USE_LABELS`, `DOMAIN_LABELS`, `AGAIN_DAYS`); `share`
+  (`profile_view.share_of(me)`, the 30% rule) where the profile gate is drawn.
 - **`latest_briefing`**: today's daily briefing, else the latest with the note "오늘 혜택 브리핑은 아직
   없어서 <date> 것을 보여드려요.".
 - **`briefing_view`** turns a daily briefing into what the pages draw. Entries the member has handled
@@ -373,22 +383,22 @@ a yearly step comes back after this many days), `FILTERED_PER_CATEGORY` (80), `U
 
 ## Pages
 
-Every page needs a session. All but the last go through `sys_page`.
+Every page needs a session. All but the last stand in the app's frame (`frame_data`).
 
-| address | template | what it shows |
+| address | page (`ui/`) | what it shows |
 |---|---|---|
-| `/benefits` | `benefits.html` | the app's home: the benefits briefing (today's, else the latest with a note) |
-| `/items/{id}` | `item.html` | one item; 404 "그 항목을 찾을 수 없어요." |
-| `/wallet` | `wallet.html` | 내 혜택: the benefits in use |
-| `/questions` | `questions.html` | the open questions |
-| `/filtered` | `filtered.html` | 걸러낸 것: what was judged 비해당, and what the briefing leaves out |
-| `/apps/{id}/benefits` | `app_benefits.html` | the benefits related to an app the member made; 404 "그 앱을 찾을 수 없어요." |
+| `/benefits` | `benefits` | the app's home: the benefits briefing (today's, else the latest with a note) |
+| `/items/{id}` | `item` | one item; 404 "그 항목을 찾을 수 없어요." |
+| `/wallet` | `wallet` | 내 혜택: the benefits in use |
+| `/questions` | `questions` | the open questions |
+| `/filtered` | `filtered` | 걸러낸 것: what was judged 비해당, and what the briefing leaves out |
+| `/apps/{id}/benefits` | `app_benefits` | the benefits related to an app the member made; 404 "그 앱을 찾을 수 없어요." |
 
 The tab 물어보기 (`/ask`) is the chat's page (chapter 41); it is drawn inside this app's frame
-(`ask.html` extends `sysapp.html`).
+(`registry.frame("ask")` names `sysapp`).
 
-- **The home (`/benefits`)**: the profile gate (`_profile.profile_gate`: "먼저 내 정보를 채워 주세요"
-  below 30%), the pending banner, the note, a short "내 혜택" card (the first 5 benefits in use with
+- **The home (`/benefits`)**: the profile gate (`ProfileGate` of `core/profile/ui/gate.tsx`: "먼저 내
+  정보를 채워 주세요" below 30%), the pending banner, the note, a short "내 혜택" card (the first 5 benefits in use with
   their badges, flagged ones first, linking to `/wallet`), the open-questions notice, a summary line
   "기한 가까움 N · 새로 N · 바뀜 N" (zero parts left out), then the `groups` of `briefing_view`: a
   tier is an `h2` with its count and hint, each category an `h3 class="cat-head"` with its count,
@@ -397,7 +407,7 @@ The tab 물어보기 (`/ask`) is the chat's page (chapter 41); it is drawn insid
   hundreds of services in one place on the first day. A folded tier (`reference`) is closed as a
   whole (`<details>` "참고 N건") with its categories inside. Under the groups: how many handled
   entries were hidden, and how many were left out with a link to `/filtered#left-out`.
-- **An entry card** (`_benefits.entry_card`): the headline (the title above it when they differ),
+- **An entry card** (`EntryCard`): the headline (the title above it when they differ),
   the chips (`classify.chips_of`), why, for a `repeat` or `ongoing` use a line "쓸 때 <how>", the
   change summary, the steps with their dates and things to prepare, the due date, badges (`새로` /
   `바뀜` from `fresh` / `changed`, `불확실`, `미확정` when not confirmed, `원문 확인 필요` when
@@ -406,7 +416,7 @@ The tab 물어보기 (`/ask`) is the chat's page (chapter 41); it is drawn insid
   buttons: the first is `arrange.use_action(tags)` (its label; `data-set-state` its state;
   `data-again-days` 330 when `again`; `data-done-note` its note, which the card shows after the
   click), then 관심 없음 and 나중에.
-- **The pending banner** (`_benefits.pending_banner`): "아직 판정하지 않은 항목이 N건 있어요. 평일
+- **The pending banner** (`PendingBanner`): "아직 판정하지 않은 항목이 N건 있어요. 평일
   새벽 매일 실행 때 판정해요." on the home and on the questions page (answering a question is what
   usually makes verdicts stale). It has no button: judging runs only in the dawn run, because a run
   by hand held the one model call slot for up to 40 calls and the chat waited behind it
@@ -434,7 +444,7 @@ The tab 물어보기 (`/ask`) is the chat's page (chapter 41); it is drawn insid
   period (the last day and its D-day, or the stated period, or "정해지지 않음" with a link to set
   it) and 끝났어요 (`done`).
 - **질문 (`/questions`)**: one card per open question with the input of its profile field
-  (`_profile.field_input`), or a text box (2000 characters); 저장 and 건너뛰기. Above them the
+  (`FieldInput` of `core/profile/ui/fields.tsx`), or a text box (2000 characters); 저장 and 건너뛰기. Above them the
   pending banner; with no card, the profile gate and "지금 답할 질문이 없어요".
 - **걸러낸 것 (`/filtered`)**: one closed `<details class="group">` per category ("농림축산어업 27"),
   rows with the title, why and when it was judged, "오래된 N건은 줄였어요" when cut; then "브리핑에서
@@ -442,8 +452,8 @@ The tab 물어보기 (`/ask`) is the chat's page (chapter 41); it is drawn insid
   title, the headline and "신청기한: <due_text>".
 - **관련 혜택 (`/apps/{id}/benefits`)**: the app as a link above "관련 혜택", the words searched with,
   then a card per benefit (title linking to `/items/{id}`, 해당 / 불확실, 쓰는 중 / 했어요 when
-  marked, the headline or the summary), or "아직 없어요" with a hint and 프로필 보기. It extends
-  `base.html`, not the app's frame: it belongs to the member's app.
+  marked, the headline or the summary), or "아직 없어요" with a hint and 프로필 보기. It has no frame
+  of this app: it belongs to the member's app.
 
 Document and model text is never put into a page unescaped.
 
@@ -548,24 +558,23 @@ At import of `routes.py` (the only file `boot.py` names):
   - `APP.report = report.build` (below);
   - `APP.answer_context = ask.context`, `APP.subjects = ask.subjects` (물어보기, below);
   - `APP.frame = views.frame`: the assistant's page `ask` is drawn inside this app's frame
-    (`sysapp.html`, under its 물어보기 tab; `views.HOSTED`).
+    (`sysapp`, under its 물어보기 tab; `views.HOSTED`).
 - **The actions**: importing `actions.py` registers the five.
 - **Lines in a built app's menu**: `registry.add_app_links(views.app_links)` gives every app the
   member made a line `{label: "관련 혜택", url: "/apps/<id>/benefits", count}` (`count`: the number of
   `related_benefits`).
-- **Two cards of 설정** (`registry.add_settings_section(key, order, template, context, script)`):
-  - `runs`, order 70, `_settings_runs.html`, `views.settings_runs` → `{runs, running}`: 최근 실행
+- **Two cards of 설정** (`registry.add_settings_section(key, order, context)`; drawn by
+  `ui/settings.section.tsx`):
+  - `runs`, order 70, `views.settings_runs` → `{runs, running}`: 최근 실행
     (`id="runs"`): "평일 새벽 3시에 새 자료를 모아 읽고, 5시에 혜택을 판정해요(PC가 꺼져 있었으면 켤
     때). 판정은 이때만 해서 낮에는 채팅이 기다리지 않아요. 아침 알림은 8시에 가요." (plus "지금 실행
     중이에요." while one is going), then the last 10 runs: the job (`JOB_LABELS`), a status badge
     (`RUN_STATUS_LABELS`: 실행 중, 완료, 일부만 완료, 오류), when it started, the error, and the stats
     as JSON under 자세히. It has no button (the "지금 실행" button was removed on 2026-12-08).
-  - `kinds`, order 90, `_settings_kinds.html`, `views.settings_kinds` → `{hidden_kinds: [(kind,
-    label)]}`, with the script `benefits.js`: 참고로만 보는 종류: a "<label> 다시 보기" button per
+  - `kinds`, order 90, `views.settings_kinds` → `{hidden_kinds: [(kind, label)]}`: 참고로만 보는
+    종류: a "<label> 다시 보기" button per
     hidden kind (`data-kind-hide`, `data-hidden="0"`), or "없어요. 항목 화면에서 '이런 종류는 참고로만'을
     누르면 여기에 생겨요.".
-- **Template globals** (`server.template_globals`): `DOMAIN_LABELS`, `USE_LABELS`, `USE_BADGES`,
-  `AGAIN_DAYS` and `use_action` (`arrange.use_action`), which the macros of `_benefits.html` need.
 
 The assistant imports nothing of this app (`tests/test_layers.py`): what it shows, pushes, asks and
 answers of 정부 혜택 comes through these registrations.
@@ -646,91 +655,61 @@ sends the app's own (`send_briefing_push`: title "오늘 브리핑", the line "�
 `url` `/briefing`, `tag` `briefing`) when the morning push has already gone (chapter 32, the `push`
 step). The words were in `life/core/push.py` before the refactor; the core now only sends.
 
-## Templates and scripts
+## The pages: `ui/`
 
-`templates/`: `sysapp.html` (the app's frame; extends `base.html`; pages fill `{% block page %}`),
-`benefits.html`, `item.html`, `wallet.html`, `questions.html`, `filtered.html` (all extend
-`sysapp.html`), `app_benefits.html` (extends `base.html`), the 설정 partials `_settings_runs.html` and
-`_settings_kinds.html`, and `_benefits.html`, the app's macros:
+Every page is a React page (ground rules, section 7; chapter 12), drawn from the data of `views.*_page`:
 
-| macro | draws |
+| file | draws |
 |---|---|
-| `verdict_badge(verdict)` | 해당 / 불확실 / 정보 부족 / 해당 안 됨 |
-| `due_badge(due)` | "<date> 까지 D-n" |
-| `entry_row(e)` | a briefing entry as one short row linking to the item (the master's briefing) |
-| `entry_card(e, actions=true, level=3)` | a briefing entry as a card with its buttons |
-| `pending_banner(count, member=none)` | the pending banner |
-| `chips(list)` | the grade chips |
-| `use_button(u)` | the first state button of a card (`use_action`) |
+| `sysapp.frame.tsx` | the app's frame (`defineFrame("sysapp")`): the head, the three tiles, the tabs, the page in its glass sheet |
+| `benefits.page.tsx` | `/benefits` (page `benefits`) |
+| `item.page.tsx` | `/items/{id}` (page `item`) |
+| `wallet.page.tsx` | `/wallet` (page `wallet`) |
+| `questions.page.tsx` | `/questions` (page `questions`) |
+| `filtered.page.tsx` | `/filtered` (page `filtered`) |
+| `app_benefits.page.tsx` | `/apps/{id}/benefits` (page `app_benefits`) |
+| `settings.section.tsx` | 설정 > 최근 실행 (`runs`) and 참고로만 보는 종류 (`kinds`) |
+| `parts.tsx` | what several pages share: `VerdictBadge` (해당 / 불확실 / 정보 부족 / 해당 안 됨), `DueBadge` ("<date> 까지 D-n"), `PendingBanner`, `Chips` (the grade chips), `Todo` (the steps), `EntryCard` (a briefing entry as a card with its buttons), `UseButton` (the first state button, `use_action`), `InUseBadges`, and marking an item: `useMark`, `useMarking`, `Handled`, `liveUnlessMarked` |
 
-No template outside this app reads these: the home and the briefing draw the app from its report
-(chapter 40), and the chat's `ask.html` extends whatever `APP.frame` names (`sysapp.html`, whose
-body is `{% block page %}`).
+No page outside this app imports these: the home and the briefing draw the app from its report
+(chapter 40), and the chat's 물어보기 stands in this app's frame by name (`registry.frame`).
 
-`static/questions.js` is the page script of `/questions`
-(`<main data-page="questions">`), written to the page rules (ground rules, section 7):
+- **Marking an item** (`useMarking(itemId, entry)`): the state buttons (`data-set-state` = `done`,
+  `using`, `ignored`, `later` or `clear`, inside an element with `data-item-id`: the cards and the
+  item page's panel) post `/api/items/<id>/state` with `{state, snooze_days?, again_days?, until?}`.
+  A card of a list (`entry`: `[data-entry]`, on `/benefits` and `/wallet`) then shows what was done
+  in place of itself (`Handled`: the note, 되돌리기 (`data-set-state="clear"`) and an error line, with
+  `data-handled`); 되돌리기 clears the mark and asks for the page again. Anywhere else the page is
+  asked for again (`refresh()`) once the button is free.
+- **`live` is a function** (`liveUnlessMarked`) on `/benefits` and `/wallet`: not live while a card
+  shows what was done. The server's list no longer has that card, so a refresh under the member's
+  hand would take the note and its 되돌리기 away.
+- **"이런 종류는 참고로만"** and 다시 보기 (`data-kind-hide`, `data-hidden` `1` or `0`, on the item
+  page and in 설정): `POST /api/kinds/<kind>` `{hidden}`, then the page again.
+- **질문**: 건너뛰기 posts `/api/questions/<id>/dismiss`, then the page again. 저장 reads the card's
+  input (`readField` of `core/profile/ui/fields.tsx`, the profile's input), refuses an empty one ("값을
+  입력해 주세요. 모르면 건너뛰기를 누르세요."), posts `/api/questions/<id>/answer` with `{value}` (the
+  button reads "저장 중…"), toasts "저장했어요." and asks for the page again half a second later (not
+  when the page has left by then). An error is shown in the card's error line.
+- **The item page's 물어보기 box** (`form[data-ask-form]`): posts `/api/ask` `{question, item_id}`
+  and goes to `/ask`, where the answer arrives.
 
-```js
-Life.page("questions", {
-  mount: function (root) { /* one click listener on root */ },
-  unmount: function () { /* stop the wait for the refresh, take the listener off */ },
-  update: function () {},  /* refreshed in place: nothing to do */
-});
-```
-
-It keeps nothing between showings: the one listener is on the page itself and the card, its input
-and its error box are looked up when a click comes. So `update` is empty and the page is refreshed
-in place (by `Life.refresh()`, and by itself when the member's data changes): a card that stays is
-the same node, with what was typed into it. It has no `live: false` (it polls nothing) and no
-listener on `window` or `document`.
-
-건너뛰기 posts `/api/questions/<id>/dismiss`. 저장 reads the card's input with `LifeFields.read`
-(`fields.js`, the profile's), refuses an empty one ("값을 입력해 주세요. 모르면 건너뛰기를 누르세요."),
-posts `/api/questions/<id>/answer` with `{value}` (the button reads "저장 중…") and toasts
-"저장했어요.". Both show the page again with `Life.refresh()` once `Life.busy` is over, never inside
-its work (busy puts the button's own label back when the work returns): 건너뛰기 at once, 저장 half
-a second after the toast. `unmount` stops that wait, and a page that left while the request was on
-its way is not refreshed. An error is shown in the card's `[data-error]`.
-
-**Rows carry `data-key`**, so that a refresh in place follows a row when its list changes:
+**Rows carry `data-key`** (and the same React `key`), so that a refresh in place follows a row when
+its list changes:
 
 | element | `data-key` |
 |---|---|
-| a question card (`questions.html`) | `question-<question id>` |
-| whatever is drawn for one item: `entry_card`, `entry_row`, a card of 내 혜택, a row of 걸러낸 것 (both lists), a card of 관련 혜택 | `benefit-<item id>` |
+| a question card | `question-<question id>` |
+| whatever is drawn for one item: `EntryCard`, a card of 내 혜택, a row of 걸러낸 것 (both lists), a card of 관련 혜택 | `benefit-<item id>` |
 | a row of the 내 혜택 strip on `/benefits` | `wallet-<item id>` |
 | a tier on `/benefits` | `tier-<tier id>` |
 | a category group of 내 혜택 | `wallet-group-<category>` |
 | a run in 설정 > 최근 실행 | `run-<run id>` |
 | a "다시 보기" button in 설정 > 참고로만 보는 종류 | `kind-<kind>` |
 
-The category heads and "더 보기" folds of `/benefits` and the groups of 걸러낸 것 have none: the
-shell's page tests match their markup letter for letter. The lists of the item page (conditions,
-steps, amendments, quotes, sources, versions) have none either: nothing is kept per row, and they
-change only with a new version of the item. Inside a question card the profile's input already has
-a `data-key` of its own, the field's key (`_profile.html`).
-
-`static/benefits.js` is the script of the cards' buttons: one part each for the pages `benefits`,
-`wallet`, `item` and `settings` (`[...].forEach(function (name) { Life.page(name, part()); })`), with
-its listeners (`click`, `submit`) on the page's root and an empty `update`. Before the refactor these
-buttons were in the shell's `app.js`.
-
-- **The state buttons** (`[data-set-state]` inside an element with `data-item-id`: the cards and the
-  item page's panel; `data-set-state` is `done`, `using`, `ignored`, `later` or `clear`, with
-  `data-again-days`, `data-done-note`, `data-note`, `data-until-from` (the id of the date input)):
-  `POST /api/items/<id>/state` with `{state, snooze_days?, again_days?, until?}`. A card of the
-  briefing (`[data-entry]`) then shows what was done in place of itself: the note, 되돌리기
-  (`data-set-state="clear"`) and an error box, with `data-handled` on the card; its former children
-  are kept (a `WeakMap`), and 되돌리기 puts them back before the page is refreshed. Anywhere else the
-  page is refreshed (`Life.refresh()`) once the button is no longer busy.
-- **`live` is a getter**: the part is not live while a card with `data-handled` is on screen. The
-  server's list no longer has that card, so a refresh under the member's hand would take the note
-  and its 되돌리기 away.
-- **"이런 종류는 참고로만"** and 다시 보기 (`[data-kind-hide]`, `data-hidden` `1` or `0`): `POST
-  /api/kinds/<kind>` `{hidden}`, then the page again.
-- **The item page's 물어보기 box** (`form[data-ask-form]`): posts `/api/ask` `{question, item_id}` and
-  opens `/ask` (`Life.go`), where the answer arrives. (Before the refactor the form had no script on
-  this page and did nothing.)
+The lists of the item page (conditions, steps, amendments, quotes, sources, versions) have none:
+nothing is kept per row, and they change only with a new version of the item. Inside a question card
+the profile's input has a `data-key` of its own, the field's key.
 
 ## Prompts
 
@@ -759,6 +738,9 @@ schema each). They are the pipeline's: chapter 32.
 - `test_pushes.py`: the lines of the push and the app's own push.
 - `test_page_keys.py`: the `data-key` of question cards, of what is drawn for an item on `/benefits`,
   `/wallet` and `/filtered`, and of the rows of the two 설정 cards.
+- `test_pages_pressed.py`: the pages pressed in Chromium: a marked card says what was done and the
+  page holds still (not live), 되돌리기 brings the card back, the first button's words, the item
+  page's panel, a question about the item goes to 물어보기, a question answered or skipped.
 - `collect/` and `pipeline/`: chapters 31 and 32.
 
 The pages and the API as a whole are checked by the shell's `tests/web` (`test_pages.py`,

@@ -4,17 +4,16 @@ Code: `life/assistant/briefing/` · Tests: `tests/assistant/briefing/`
 
 What the assistant tells first, without being asked: the home, the 브리핑 tab, the morning push and
 the weekly look. All of it is drawn from the **reports** of the apps (`life.core.report`, chapter 00
-section 5): the briefing knows no app. `tests/test_layers.py` holds that (no import of an app, no
-template of an app).
+section 5): the briefing knows no app. `tests/test_layers.py` holds that (no import of an app, in
+Python or in the pages).
 
 ```
 routes.py     /, /briefing, /apps and the three small APIs; registers the 설정 section and the worker
 hub.py        gathers the reports for the two pages (gather), the page functions
 actions.py    prefs.home, coming.seen, prefs.app_order
 remind.py     the morning push and the weekly push, and their worker
-templates/    home.html, briefing.html, _report.html (every app drawn alike), _briefing.html (coming_row),
-              _settings_home.html (설정 > 첫 화면)
-static/       home.js (the app grid), coming.js (다가오는 일 ✓), home-prefs.js (설정 > 첫 화면)
+ui/           home.page.tsx (the home and its app grid), briefing.page.tsx, report.tsx (every app
+              drawn alike), coming.tsx (다가오는 일 and its ✓), home.section.tsx (설정 > 첫 화면)
 ```
 
 ## 1. What an app hands over
@@ -81,35 +80,32 @@ chapter 43).
 | | |
 |---|---|
 | `GET /` | the home, or the briefing when `home_screen` is `briefing`; `/?say=…` answers 303 to `/chat?say=…` |
-| `GET /apps` | the home (`home.html`, page `home`) |
-| `GET /briefing` | the briefing (`briefing.html`, page `briefing`); the morning push opens it |
+| `GET /apps` | the home (page `home`, `hub.home_page`) |
+| `GET /briefing` | the briefing (page `briefing`, `hub.briefing_page`); the morning push opens it |
 | `POST /api/prefs/home` `{value}` | action `prefs.home` → `{ok, value}` |
 | `POST /api/coming/seen` `{key, date, undo?}` | action `coming.seen` → `{ok}` |
 | `POST /api/prefs/app-order` `{order}` | action `prefs.app_order` → `{ok}` |
 
 - **Home**: the day, the title ("할 일 N개" and each headline number, or "오늘은 챙길 게 없어요"), the
   내 정보 notice while the profile is empty, the banners, `#today` (the first rows of 다가오는 일,
-  "브리핑 열기"), the widgets (`report_widget` for every headline number, the ring or 새 앱 만들기), the
+  "브리핑 열기"), the widgets (`ReportWidget` for every headline number, the ring or 새 앱 만들기), the
   grid `nav.app-grid[data-app-grid]` (icons `[data-app-key]`, then 지난 앱 and 새 앱 만들기), `#past`.
 - **Briefing**: the pills, the banners, `#today` (all rows, or "가까운 날짜에 할 일이 없어요."), a
-  `report_section` per built-in app (`id` = the app's key), then `#apps` 내 앱 with a `report_card`
-  per made app.
-- `_report.html` is the only place that turns a report into markup: `notice_row`, `report_body`,
-  `report_section`, `report_card`, `report_widget`, `banners_of`. A new app gets its part of both
-  pages by returning a `Report`: no template of its own.
-- 다가오는 일 rows (`_briefing.html` `coming_row`, `li.drow.coming-row[data-coming][data-date]`): the
-  link, then ✓ `[data-coming-seen]`. `coming.js` (a part of the pages `home` and `briefing`) posts
-  `/api/coming/seen`, folds the row away and offers 되돌리기 in a toast (`{undo: true}`; the row is
-  put back when its list is still on screen, else the page is refreshed).
-- `home-prefs.js` (a part of `settings`): the choice of the first screen, saved at once
-  (`/api/prefs/home`). Like every part of 설정 it listens on the page's root and has `update`, so the
-  page is redrawn in place.
-- `home.js` (`Life.page("home")`): a 450 ms hold on an icon makes the grid `.is-editing` (the icons
-  wiggle, `.grid-edit-bar` shows 완료); a drag moves the icon and the others slide out of its way;
-  drop, 완료, a tap outside or Esc save the order (`Life.act("prefs.app_order")`). Arrow keys move the
-  focused icon. It listens on the grid and removes its window and document listeners in `unmount`;
-  `update` starts over only when the grid is a new element. While `.is-editing` the live refresh
-  waits (chapter 12).
+  `ReportSection` per built-in app (`id` = the app's key), then `#apps` 내 앱 with a `ReportCard` per
+  made app.
+- `ui/report.tsx` is the only place that turns a report into markup: `NoticeRow`, `ReportBody`,
+  `ReportSection`, `ReportCard`, `ReportWidget`, `Banners`, `NudgeNotice`. A new app gets its part of
+  both pages by returning a `Report`: no page part of its own.
+- 다가오는 일 rows (`ui/coming.tsx` `ComingList`, `li.drow.coming-row[data-coming][data-date]`): the
+  link, then ✓ `[data-coming-seen]`, which posts `/api/coming/seen`, folds the row away and offers
+  되돌리기 in a toast (`{undo: true}`; the row comes back, and the page is asked for again).
+- 설정 > 첫 화면 (`ui/home.section.tsx`, registered as `home`, order 30): the choice of the first
+  screen, saved at once (`/api/prefs/home`) with a toast.
+- The app grid (`ui/home.page.tsx` `AppGrid`): a 450 ms hold on an icon makes the grid `.is-editing`
+  (the icons wiggle, `.grid-edit-bar` shows 완료); a drag moves the icon and the others slide out of
+  its way; drop, 완료, a tap outside or Esc save the order (`act("prefs.app_order")`). Arrow keys move
+  the focused icon. Its listeners on `window` and `document` are taken off when the mode ends or the
+  page goes. While `.is-editing` the live refresh waits (chapter 12).
 
 ## 4. Actions (`actions.py`)
 

@@ -16,8 +16,7 @@ and what can be done on them.
 | `actions.py` | The five things a member can do here (section 5) | `invite`, `cancel_invite`, `remove_member`, `rename_me`, `change_password` |
 | `views.py` | What 설정 > 가족 shows; no HTTP | `family_view(me_conn, member)`, `member_profile(me_conn, member_id)` |
 | `templates/join.html` | The page behind an invitation link | |
-| `templates/_settings_family.html`, `_settings_account.html` | The two cards of 설정 | |
-| `static/family.js` | Their script, a part of `Life.page("settings")` | |
+| `ui/family.section.tsx` | The two cards of 설정 (`defineSection("settings", "family" / "account")`) | |
 
 No other domain calls into this one. The family's tables are in `me.db` (`members`, `invites`,
 chapter 10); a member's connection has that file attached, so the actions reach them through
@@ -40,9 +39,8 @@ Public without a session. Not an action: whoever opens the link is not a member 
 
 ## 3. 설정 > 가족 and 계정
 
-`registry.add_settings_section("family", 20, "_settings_family.html", _settings, script="family.js")`
-and `("account", 120, "_settings_account.html", script="family.js")`. Both draw from the names the
-first one gives: `family = views.family_view(ctx.me, member)` and `least_percent`.
+`registry.add_settings_section("family", 20, _settings)` and `("account", 120)`, both drawn by
+`ui/family.section.tsx`. Both draw from what the first one gives: `family = views.family_view(ctx.me, member)` and `least_percent`.
 
 `family_view`: `members` (`{id, name, is_admin, is_me, percent, enough, last_login_at, has_password}`;
 `percent` and `enough` from each member's own profile, `fields.completeness`: the 30% rule), `me`,
@@ -51,30 +49,26 @@ from their own file.
 
 - 가족 (`#family`, `data-family-panel`): what is each person's and what is shared; a row per member
   (name, (나), a 관리자 badge, "프로필 P% · 혜택 찾는 중" or "아직 혜택을 찾지 않아요"). For the admin: a
-  빼기 button on the others (`Life.confirm`, danger), 새 가족 초대 (a name, 링크 만들기: the link in a
+  빼기 button on the others (`confirm`, danger), 새 가족 초대 (a name, 링크 만들기: the link in a
   read-only input with 복사, and the note that it works `invite_days` days, once, is not shown again
   and needs the person's email in Cloudflare Access to open from outside), and the open invitations
   with 취소.
 - 계정 (`#account`, `data-account-panel`): "<name>(으)로 로그인했어요.", 내 이름 with 이름 바꾸기, a
-  closed 비밀번호 바꾸기 (`current`, `password`, `password2`; the two new ones are compared in
-  `family.js`; the hint names `scripts\life.ps1 set-password --member <id>` for a forgotten one) and
+  closed 비밀번호 바꾸기 (`current`, `password`, `password2`; the two new ones are compared on the
+  page; the hint names `scripts\life.ps1 set-password --member <id>` for a forgotten one) and
   로그아웃.
 - The rows that come and go carry a key for the shell's redraw in place: `data-key="member-<id>"`,
   `data-key="invite-<id>"`.
 
-`static/family.js` registers `Life.page("settings", { mount(root), update(root), unmount() })`. Its
-two listeners (`submit`, `click`) sit on the page's root and find a card's elements when something in
-it is pressed, so a card the shell drew again in place needs no binding again; `unmount` takes them
-off. It posts to the API below.
+What the cards do: they post to the API below.
 
-- 취소, 빼기 and 이름 바꾸기 ask for the page again (`Life.refresh()`) when the request went through:
-  after `Life.busy` is over, never inside its work.
+- 취소, 빼기 and 이름 바꾸기 ask for the page again (`refresh()`) when the request went through, once
+  the button is free.
 - 링크 만들기 and 비밀번호 바꾸기 ask for no redraw (a toast; the forms are emptied).
-- **The link just made** is the one thing the script keeps while the page is shown, because no later
-  answer of the server holds it. While it is up the box has the class `is-editing`, so the shell does
-  not draw the page again by itself (the new invitation shows in the list at the next redraw, as
-  before); and `update` puts the link back into a card that was drawn again. It is dropped when the
-  page is left.
+- **The link just made** is the one thing the card keeps (its own state) while the page is shown,
+  because no later answer of the server holds it. While it is up the box has the class `is-editing`,
+  so the shell does not bring new data by itself (the new invitation shows in the list at the next
+  redraw); a redraw in place keeps it. It is dropped when the page is left.
 
 ## 4. API
 

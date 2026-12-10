@@ -11,7 +11,7 @@ config.py     paths under LIFE_HOME, settings, the clock
 db/           conn.py (connections, schemas, migrations), kv.py, util.py, schema_*.sql
 family.py     members, invites, the marks members see of each other
 profile/      fields.py (the dictionary), eval.py (conditions), repo.py (storage), text.py, view.py,
-              templates/_profile.html, static/fields.js
+              ui/fields.tsx (one field's input), ui/gate.tsx (the 내 정보 notice)
 auth.py       passwords and sessions
 push.py       web push: devices, keys, sending
 evidence.py   is this quote in that text
@@ -347,11 +347,14 @@ a model proposes. A value is kept only when its field exists and is not derived,
 field, it differs from what is stored, and its `quote` is in what the member wrote (or, with
 `photos`, may be from a document they sent: `from_photo`). `NOTE_KEYS` are the free-text fields.
 
-`view.py` (for templates): `field_view(f, value)` (everything `_profile.html`'s `field_input`
+`view.py` (for the pages' data): `field_view(f, value)` (everything an input of `ui/fields.tsx`
 needs), `profile_groups(profile)`, `share_of(me_conn)` and `share_text(share)` (the 30% line).
-`templates/_profile.html` has the macros `field_input` and `profile_gate` (the "내 정보를 채워
-주세요" notice), `static/fields.js` the behaviour of the inputs; the profile page, the judging
-questions of 정부 혜택 and the briefing use them.
+`ui/fields.tsx` draws one field: `FieldInput({f, raw, onChange, error, prefix, allowUnknown,
+initial})` (text, money, numbers, dates, a choice, several, yes/no, lists of years; 모름 where
+`allowUnknown`), with `rawOf(f)` (what is on screen at first), `readField(type, raw)` (the value as
+the server takes it; empty is `null`, unknown) and `shownRaw`. `ui/gate.tsx` `ProfileGate({empty,
+share})` is the "먼저 내 정보를 채워 주세요" notice. The profile page, the judging questions of 정부
+혜택, the home and the briefing use them.
 
 `eval.py`:
 

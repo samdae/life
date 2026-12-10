@@ -20,8 +20,7 @@ it to the member.
 | `worker.py` | One thread (`life-browse`) that takes the oldest queued task | `run`, `process_next(provider=None, browser=None)`, `start_worker`, `stop_worker`, `TITLES` |
 | `repo.py` | The `browse_tasks` table | `create`, `get`, `list_for`, `set_values`, `stop`, `delete`, `status_of`, `recover`, `claim`, `TaskGone`, `WAITING` |
 | `prompts/browse.md`, `browse.json` | The step prompt and its answer | |
-| `templates/browse.html`, `browse_task.html` | The list with the box, one task | |
-| `static/browse.js` | Both pages: `Life.page("browse")`, `Life.page("browse_task")` | |
+| `ui/browse.page.tsx`, `ui/browse_task.page.tsx` | The pages (React, `browse` and `browse_task`): the list with the box, one task | |
 
 The browser (`life.tools.toolkit.browser`, chapter 21 section 3.9) is a tool: the same class is
 `ctx.browser` for app server code.
@@ -88,7 +87,8 @@ data: the prompt says so, and the rules that matter are kept in code whatever th
 | `POST /api/browse/{id}/delete` | `browse.delete` → `{ok}` |
 
 The pages are live (chapter 12 section 6): the worker's writes to me.db redraw them in place, so the
-progress and the steps follow without polling. `browse.js` puts its listeners on the page root.
+progress and the steps follow without polling (React draws the difference; the box keeps what is
+typed).
 The chat can open the list (`OWN_PAGES` key `browse`, chapter 41).
 
 When a task ends the member gets a push (`TITLES[kind]`, the answer's first 300 characters, url

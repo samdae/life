@@ -29,12 +29,13 @@ the name.
 | `apply.py` | Applying what was ticked; dropping a proposed app | `apply_turn(me_conn, turn_id, *, field_keys, question_ids, record_indexes, build, seed=True, finish=False, shared=None, actions=None) -> dict`, `ticked(data)` (the body of an apply request as `apply_turn`'s arguments, or None), `discard_build(me_conn, turn_id) -> dict`, `ChatStateError` |
 | `worker.py` | The threads that answer turns; 멈추기; the push when a build is done | `process_next(provider=None) -> bool`, `start_worker(poll_seconds=1.0, workers=CHAT_WORKERS)`, `stop_worker(timeout=5.0)`, `stop_turn(me_conn, turn_id) -> bool`, `requeue_stale()`, `CHAT_WORKERS` 2 |
 | `waiting.py` | What the apps wait to hear from the member, as far as a turn goes | `of_reports(reports) -> list[dict]`, `open_questions(ctx)`, `answer(ctx, question_id, text, questions=None) -> bool` |
-| `page.py` | What `chat.html` is drawn from | `view(me, open_questions=0) -> dict`, `nudges_among(me, turns)`, `CHAT_TURNS_SHOWN` 20 |
+| `page.py` | What the chat page (`ui/chat.page.tsx`) is drawn from | `view(me, open_questions=0) -> dict`, `nudges_among(me, turns)`, `CHAT_TURNS_SHOWN` 20 |
 | `attach.py` | Files sent with a message | section 6 |
 | `lookup.py` | Searching every record of every app | section 7 |
 | `ask.py` | 물어보기: a question answered from the collected sources | section 8 |
 | `repo.py` | The tables `chat_turns` and `asks` | section 2 |
 | `routes.py` | Pages and API; registers the workers | section 10 |
+| `ui/` | The pages: `chat.page.tsx`, `turn.tsx`, `cards.tsx`, `nudges.tsx`, `context.ts`, `ask.page.tsx` | section 11 |
 | `cli.py` | `life ask "질문" [--item ID]` | `register(subparsers)` |
 
 What other folders use today: `routes` (the router, loaded
@@ -265,13 +266,13 @@ them.
 **On the page.** A runnable card is a row of the turn's proposal card: a tick (`data-kind="action"`,
 `value` = the card's index), the label (in the danger colour for `type_name`) and the text. A
 `type_name` card adds a text input (`data-action-typed`, `data-type-name`) with "하려면 <이름>을(를)
-그대로 적어 주세요"; `chat-cards.js` sends a ticked one only when the typed name matches (otherwise it
+그대로 적어 주세요"; the page sends a ticked one only when the typed name matches (otherwise it
 says so and sends nothing), and the server checks again. A link card is drawn outside the form, with
 no tick: label, text, "이 일은 채팅으로 대신 할 수 없어요. 화면에서 직접 해 주세요." and a 화면에서 하기
 link to `url`; it stays after the turn is applied. After applying, the turn says "그 밖의 일 N건" in
 its 적용했어요 line and, for each runnable card, `<label>: 했어요.` (or the row's `text`, with a 열어
 보기 link when it has a `url`) / `하지 못했어요. <why>` / `고르지 않아서 하지 않았어요.`. A row with `once`
-opens a sheet before the page is drawn again (`chat-cards.js`, `showOnce`): the label, "지금 한 번만
+opens a sheet before the page is drawn again (`ui/cards.tsx`, `showOnce`): the label, "지금 한 번만
 보여 드려요. 닫으면 다시 볼 수 없으니 복사해 두세요.", the words in a read-only box (a path of life is
 made a whole address with `location.origin`) and 복사 / 닫기; the page goes on when the sheet is closed.
 
@@ -316,7 +317,7 @@ bytes)])` checks all of them before it writes any, so a refused upload leaves no
 - names are cleaned (`clean_name`: the last path part, NFC, no control characters, at most
   `NAME_CHARS` 80 with the extension kept).
 
-Before it is sent, `chat.js` draws a photo again (not a GIF) at most `PHOTO_SIDE` 1600 px on its
+Before it is sent, the chat page draws a photo again (not a GIF) at most `PHOTO_SIDE` 1600 px on its
 longest side as JPEG 0.85, turned as the camera held it: smaller to send and to read, and the
 phone's location data is gone. A browser that cannot draw it sends the original.
 
@@ -390,9 +391,8 @@ and stores `{answer, citations: [{file, quote, verified, doc_title, doc_url}], u
 followups}`. Any exception finishes the ask with a Korean error message. Asks do not count against
 the daily budget.
 
-The page (`GET /ask`, `ask.html`) is drawn inside the frame of the app that takes it
-(`registry.frame("ask", request, me)`: the tabs of 정부 혜택), or plainly (`ask_plain.html`) when no
-app does. `POST /api/ask` refuses an `item_id` no app knows (`ask.subjects`).
+The page (`GET /ask`, page `ask`) is drawn inside the frame of the app that takes it
+(`registry.frame("ask", request, me)`: the tabs of 정부 혜택), or plainly when no app does. `POST /api/ask` refuses an `item_id` no app knows (`ask.subjects`).
 
 ## 9. The worker: stop, send now, progress, push
 
@@ -421,7 +421,7 @@ Registered in `routes.py` (also `registry.add_worker(ask.start_worker)`,
 
 | Address | Body | Answer |
 |---|---|---|
-| `GET /chat` | `?say=` fills the input (200 characters) | the chat page (`chat.html`, `page.view(me)`, the header counts of `hub.build`) |
+| `GET /chat` | `?say=` fills the input (200 characters) | the chat page (page `chat`: `page.view(me)`, the header counts of `hub.gather`) |
 | `GET /chat/{id}/frame` | | the screen of that turn's proposed app, for the preview frame; 404 without one |
 | `POST /api/chat` | `{message, now?}` | `{id}`; at most 2000 characters; `now` answers without waiting |
 | `POST /api/chat/files` | multipart `message`, `files` (1–4), `now` ("1") | `{id, files}`; 400 naming the refused file, 413 past `MAX_TOTAL_BYTES` |
@@ -433,65 +433,81 @@ Registered in `routes.py` (also `registry.add_worker(ask.start_worker)`,
 | `POST /api/chat/{id}/apply` | `{fields: [key], questions: [id], records: [index], build: bool, seed?: bool, finish?: bool, shared?: bool, actions?: [{index: int, typed?: str \| null}]}` | `{ok, saved, answered, recorded, changed, removed, finished, app_id, seeded, actions: [{index, key, label, ok, error?}], profile_hash}`; 400 for a body out of shape, 409 when not finished or applied before |
 | `POST /api/chat/{id}/check` | `{collection, values}` | `{values}` cleaned against the turn's proposed spec; nothing is stored |
 | `POST /api/chat/{id}/call/{func}` | `{args}` | `{ok, result}`: a test run of the proposed app's code with its starter records (the preview's `life.call`); 404 without code, 500 with the run's error |
-| `GET /ask` | `?item=` | the 물어보기 page (`ask.html`, inside the frame of the app that takes it: section 8) |
+| `GET /ask` | `?item=` | the 물어보기 page (page `ask`, inside the frame of the app that takes it: section 8) |
 | `POST /api/ask` | `{question, item_id?}` | `{id}`; at most 2000 characters |
 | `GET /api/ask/{id}` | | the ask row |
 
 ## 11. The page
 
-`templates/chat.html` (page name `chat`, no tab bar): a floating header with the day's counts, the
-last 20 turns oldest first with the assistant's own messages among them by time (`nudge_bubble`),
-then the composer. Per turn: the files and the message; while queued or running a waiting box
-(`#turn-<id>`, `data-turn-wait`: the progress line, for a build the bar and its steps, 멈추기); when
-done the reply, the screen to open, the ask's answer (or a waiting line), error bubbles
-(`build_error`, `finish_error`, `action_errors`), link cards; on the last turn the questions asked
-before an app is made (`data-clarify`); a 기획서 card (`.plan-card`, 만들기 / 고칠 점 말하기); and, while
-not applied, one proposal card (`form[data-apply]`, `#turn-<id>`) with a tick for every value,
-answer, record, the finish, the app (with its preview frame, `data-build`) and every runnable action
-card. An applied turn says what was done. `r['values']`, not `r.values`, in templates: the dot finds
-the dict's own method.
+The chat is a React page (`ui/chat.page.tsx`, page name `chat`, no tab bar; chapter 12), drawn from
+`page.view(me)` with the header counts, `say` and `frame_sandbox` (the preview frames' sandbox): a
+floating header with the day's counts, the last 20 turns oldest first with the assistant's own
+messages among them by time (`NudgeBubble`), then the composer. Per turn (`ui/turn.tsx`): the files
+and the message; while queued or running a waiting box (`#turn-<id>`, `data-turn-wait`: the progress
+line, for a build the bar and its steps, 멈추기); when done the reply, the screen to open, the ask's
+answer (or a waiting line), error bubbles (`build_error`, `finish_error`, `action_errors`), link
+cards; then the cards (`ui/cards.tsx`): on the last turn the questions asked before an app is made
+(`ClarifyCard`, `data-clarify`); a 기획서 card (`PlanCard`, `.plan-card`, 만들기 / 고칠 점 말하기); and,
+while not applied, one proposal card (`ProposalCard`, `form[data-apply]`, `#turn-<id>`) with a tick
+for every value, answer, record, the finish, the app (with its preview frame, `data-build`) and every
+runnable action card. An applied turn says what was done (`AppliedNotes`).
 
 Rows come and go as turns are answered and applied, so every element directly under `#chat` carries
-a `data-key` no other element of the page has (the shell keeps the rows that did not change when it
-redraws the page in place): `hello`, `nudge-<id>`, and for a turn `turn-<id>-files`, `-me`, `-error`,
-`-reply`, `-ask`, `-build-error`, `-finish-error`, `-discarded`, `-action-error-<n>`,
-`-action-link-<n>`, `-clarify`, `-applied`, `-action-done-<n>`, `plan-<id>` and `turn-<id>` itself
-(the waiting box, the stopped box or the proposal card, whichever the turn has); `chat-end` last.
-An element with an `id` has the same value as its key. The notice of open questions above the talk
-is `open-questions`.
+a `data-key` no other element of the page has (and the same React `key`): `hello`, `nudge-<id>`, and
+for a turn `turn-<id>-files`, `-me`, `-error`, `-reply`, `-ask`, `-build-error`, `-finish-error`,
+`-discarded`, `-action-error-<n>`, `-action-link-<n>`, `-clarify`, `-applied`, `-action-done-<n>`,
+`plan-<id>` and `turn-<id>` itself (the waiting box, the stopped box or the proposal card, whichever
+the turn has); `chat-end` last. An element with an `id` has the same value as its key. The notice of
+open questions above the talk is `open-questions`.
 
-The page's script is in three parts, each `Life.page("chat", {mount, update, unmount, live: false})`
-(chapter 00, section 7). Each keeps everything of one showing inside `show(root)`: listeners sit on
-`root` (found by delegation) and an element is looked up when it is used, never kept, so the page can
-be redrawn in place under them; leaving takes the listeners off and stops the timer; an answer that
-arrives after the page left changes nothing. `live: false`: the page polls its own turns, so the
-shell does not refresh it underneath. `update` (the page was redrawn in place by `Life.refresh()`):
-`chat.js` draws the picked files again, gives a new build bar its width, starts the polling when
-something waits and shows the end when the address says `#chat-end`; the other two hold nothing and
-do nothing.
+`definePage("chat", ChatPage, {live: false, start})`: the page polls its own turns, so the shell does
+not redraw it underneath. What its parts share is in `ui/context.ts` (`useChat()`: `say(text, now)`
+puts words in the input or sends them; `refreshAtEnd()`).
 
-| Script | Part |
-|---|---|
-| `static/chat.js` | The conversation: where it starts (`start`, called by the shell on a full load and on a swap, not on back/forward): the row the address names (`#turn-N` from a build's push, `#nudge-N` from the assistant's push and the notice on the home); else, when the last turn's questions before an app is made (`[data-clarify]`) wait, those questions at the top under the floating header (with the reply that asks them above, when it is at most 160 px tall); else the end, the last message just above the composer. That place is kept for 2.5 seconds while photos and previews still grow (a `ResizeObserver` on `#chat`) unless the member scrolls, touches or types first. Rows under `#chat` have `scroll-margin-top` clear of the header; the composer (Ctrl/⌘+Enter sends; the paperclip, up to 4 files, each photo re-drawn at most 1600 px as JPEG before sending); 답 받고 보내기 / 지금 보내기 while an answer is on its way; `data-say` and `data-resend` buttons; 멈추기; polls `GET /api/chat/{id}` and `GET /api/ask/{id}` every 2 seconds while something waits and draws the progress line and bar. Defines `window.LifeChat = {refreshAtEnd(), say(root, text, now)}` for the other parts |
-| `static/chat-cards.js` | The cards: 적용 (collects the ticks, the action cards with what was typed), the questions before an app is made (one message back), 만들기 on a 기획서, 만들기 취소 |
-| `static/chat-nudges.js` | The assistant's own messages: 해 줘 / 열기, 좋아요, 관심 없어요, 덜 자주, the three levels of its first message; and which of them were seen: `GET /chat` marks nothing (a page is fetched ahead of a click and again under a change), a message not seen yet is drawn with `data-unseen`, and the part posts those ids to `POST /api/nudges/seen` (chapter 43) in `mount` and in `update`, each once |
+- **Where it starts** (`start`, called by the shell on a full load and on a swap, not on
+  back/forward): the row the address names (`#turn-N` from a build's push, `#nudge-N` from the
+  assistant's push and the notice on the home); else, when the last turn's questions before an app is
+  made (`[data-clarify]`) wait, those questions at the top under the floating header (with the reply
+  that asks them above, when it is at most 160 px tall); else the end, the last message just above
+  the composer. That place is kept for 2.5 seconds while photos and previews still grow (a
+  `ResizeObserver` on `#chat`) unless the member scrolls, touches or types first. Rows under `#chat`
+  have `scroll-margin-top` clear of the header.
+- **The composer**: Ctrl/⌘+Enter sends; the paperclip, up to 4 files; 답 받고 보내기 / 지금 보내기
+  while an answer is on its way; `data-say` and `data-resend` buttons. Before it is sent a photo (not
+  a GIF) is drawn again at most `PHOTO_SIDE` 1600 px on its longest side as JPEG 0.85, turned as the
+  camera held it: smaller to send and to read, and the phone's location data is gone. A browser that
+  cannot draw it sends the original. What is typed and the picked files stay on a page redrawn in
+  place; a sent message empties them itself.
+- **Waiting**: while a turn or an ask waits, `GET /api/chat/{id}` and `GET /api/ask/{id}` are asked
+  every 2 seconds (`POLL_MS`) and the progress line and bar follow; when one is done the page is asked
+  for again, then waited for (`REDRAW_MS`, 10 seconds) before asking again; the interval stops when
+  nothing waits or the page goes. 멈추기 posts `/stop`.
+- **`refreshAtEnd()`**, after something changed: the address becomes `/chat#chat-end`
+  (`history.replaceState`, so neither `?say=` nor `#turn-N` comes back) and `refresh()` draws the
+  page again; the conversation is then placed again: at the questions when an answer asks them, else
+  at the end. It is called once the button is free, never inside its work.
+- **The cards**: 적용 collects the ticks and the action cards with what was typed (a `type_name` card
+  is sent only when the typed name matches), posts `/apply`, shows the `once` rows (section 4), then
+  goes to the app (`go(url)`, with `#accounts` when the new app needs accounts) after a build or a
+  finish, else `refreshAtEnd()`. The questions before an app is made go back as one message; 만들기
+  on a 기획서 posts `/plan/build`; 만들기 취소 posts `/discard`.
+- **The assistant's own messages** (`ui/nudges.tsx`): 해 줘 / 열기, 좋아요, 관심 없어요, 덜 자주, the
+  three levels of its first message. `GET /chat` marks nothing seen (a page is fetched ahead of a
+  click and again under a change); a message not seen yet is drawn with `data-unseen`, and the page
+  posts those ids to `POST /api/nudges/seen` (chapter 43) once it shows them, each once.
+- **The preview frames** of a proposed app are the app kit's `PreviewFrame` (`tools/appkit/ui/frames.tsx`,
+  chapter 22): the proposed spec's starter records in memory, nothing stored.
 
-After something changed they call `LifeChat.refreshAtEnd()`: the address becomes `/chat#chat-end`
-(`history.replaceState`, so neither `?say=` nor `#turn-N` comes back) and `Life.refresh()` shows the
-page again; the conversation is then placed again (in `update`, or in `start` when the page was
-drawn anew): at the questions when an answer asks them, else at the end. It is called once the button is no longer busy (`Life.busy(...).then(...)`), never
-inside the work handed to `Life.busy`; a sent message empties the box and the picked files itself,
-since they stay on a page redrawn in place. After applying a build or a finish they go to the app
-with `Life.go(url)`. The polling asks for the page when a turn or an ask is done, then waits for it
-(`REDRAW_MS`, 10 seconds) before it asks again, and stops when nothing waits.
-The preview frames of a proposed app (`[data-preview-frame]`) are the app kit's: `appframe.js`,
-loaded before the chat's scripts, attaches them; the chat's scripts do not touch them.
+**물어보기** (`ui/ask.page.tsx`, `definePage("ask", Ask, {live: false, start})`): inside the frame the
+server names (`<Framed>`: 정부 혜택's tabs), or in a plain sheet. The question box (with the item it is
+about, `?item=`), the past asks with their citations (each `article#ask-<id>` with the same
+`data-key`; `start` scrolls to the one the address names, 인용 보기 in the chat), a follow-up chip
+puts its words in the box; the asks being answered are polled (`core/web/ui/wait.ts`) and the page is
+drawn again when one is done.
 
-`templates/ask.html` with `static/ask.js` (`Life.page("ask", {mount, update, unmount, live: false})`):
-the question box, the past asks with their citations (each `article#ask-<id>` with the same
-`data-key`; `mount` scrolls to the one the address names, 인용 보기 in the chat), a follow-up chip
-puts its words in the box, polling `GET /api/ask/{id}` every 2 seconds while one is queued or
-running, in the same way as the chat (`update` starts it for a question just asked).
+Tests: `tests/assistant/chat/test_chat_scripts.py` (the page's sources: no page scripts, polls and
+leaves nothing behind, the row keys); `test_chat_apps_web.py` and `test_chat_files_web.py` (the pages
+as drawn).
 
 ## 12. Prompts
 

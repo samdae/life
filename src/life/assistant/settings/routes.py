@@ -1,5 +1,6 @@
-"""설정: one page of sections. Each domain brings its own (registry.add_settings_section: a partial template and
-the names it needs); this module draws them in order and owns 화면 테마, 알림, AI 모델, 모델 사용량 and life 정보.
+"""설정: one page of sections. Each domain brings its own (registry.add_settings_section: its key, order and what
+it draws from; its card is a ui/*.section.tsx); this module lists them in order and owns 화면 테마, 알림, AI 모델,
+모델 사용량 and life 정보.
 
 docs/impl/46-assistant-settings.md"""
 

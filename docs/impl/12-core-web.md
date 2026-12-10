@@ -3,9 +3,10 @@
 Code: `life/core/web/`, `life/boot.py`, `life/cli_web.py` · Tests: `tests/web/`, `tests/core/test_live.py`,
 `tests/core/test_auth.py`
 
-What every domain's pages stand in: the gate, one way to answer, templates and static files found by
-name, `base.html` with the tab bar, `app.js` (`Life.*`), and the shell that swaps pages in and keeps
-a page in step with the data without loading it again.
+What every domain's pages stand in: the gate, one way to answer, pages, templates and static files
+found by name, `base.html` with the tab bar, `app.js` (`Life.*`), the shell that swaps pages in and
+keeps a page in step with the data without loading it again, and the React pages' own library
+(`core/web/ui/`, section 5).
 
 ```
 server.py     folders of every domain, static_url, render, the answers, the gate, install()
@@ -13,9 +14,12 @@ routes.py     core's own addresses: /healthz, login and logout, POST /api/action
               GET /api/events, the push devices, sw.js, the icons
 live.py       the watch on the database files behind GET /api/events
 fmt.py        template filters: kdate, dday, dday_class, kdatetime, kstamp, safe_url, emph,
-              ktokens (token counts: 4,500 / 12.3만 / 1.2억), group_int
-templates/    base.html, login.html, setup.html, error.html, _macros.html
-static/       app.js, motion.js, sw.js, style.css, icons/, manifest.webmanifest
+              ktokens (token counts: 4,500 / 12.3만 / 1.2억), group_int (ui/fmt.ts says the same)
+templates/    base.html, react.html (a React page), login.html, setup.html, error.html
+static/       app.js, motion.js, sw.js, life-react.js (the built pages), style.css, icons/,
+              manifest.webmanifest
+ui/           the React pages' library: page.tsx, life.ts, fmt.ts, frame.tsx, sections.tsx,
+              sheet.tsx, wait.ts, badge.tsx (section 5)
 ```
 
 ## 1. Assembly (`life/boot.py`)
@@ -39,8 +43,10 @@ every member's devices.
 ## 2. `server.py`
 
 - **Folders.** `TEMPLATE_DIRS` and `STATIC_DIRS` are every `<domain>/templates` and
-  `<domain>/static` under `life/`, the shell's own first. `render(request, "chat.html")` and
-  `/static/chat.js` therefore need no folder, and a name used twice is an error at start-up.
+  `<domain>/static` under `life/`, the shell's own first. `render(request, "login.html")` and
+  `/static/life-ui.css` therefore need no folder, and a name used twice is an error at start-up.
+  A page is named by its `definePage` (`ui/*.page.tsx` of any domain); a name used twice fails
+  `tests/web/test_page_scripts.py`.
 - `static_url(name)` → `/static/<name>?v=<10 hex of the content>`; `/static/` answers
   `Cache-Control: no-cache`. A changed file gets a new address at once; the shell reads these
   addresses to tell a newer build (section 5).
@@ -48,8 +54,10 @@ every member's devices.
   `style.css`. `template_globals(**values)`: names a domain's templates use everywhere.
 - Dependencies: `policy_db`, `me_db` (the logged-in member's file with the family's attached),
   `family_db`; `member_of(request)`.
-- Answers: `render(request, name, *, status=200, tab=None, **context)` (adds `page_name` = the
-  template's name, `theme`, `member`); `error_page(request, status, message, detail=None)`;
+- Answers: `page(request, name, data, *, title="life", status=200, tab=None, **frame)` (a React
+  page, section 5; `frame`: `bare`, `app_mode`; `tab="chat"` is the chat's mode); `render(request, name, *, status=200,
+  tab=None, **context)` for the templates left (adds `page_name` = the template's name, `theme`,
+  `member`); `error_page(request, status, message, detail=None)`;
   `json_error(status, message)` → `{"error": message}`; `bad_request(message)`; `as_dict(payload)`,
   `values_of(payload)`; `setup_page(request)` (503 until a password is set).
 - **The gate** (`security_middleware`, on every request), in this order:
@@ -79,22 +87,24 @@ every member's devices.
 
 ## 4. `base.html` and what a page is
 
-Every page extends `base.html`: blocks `title`, `content` (inside `<main>`), `scripts`.
+Every page extends `base.html`: blocks `title`, `content` (inside `<main>`), `scripts`. A React page
+is `react.html` (section 5); the others are the pages outside a member's session (login, setup, the
+error page, an invitation).
 
 - `<html data-theme? data-nav="tab|deep" data-tab-index>`: the theme chosen in 설정 (absent = follow
   the phone), and where the page sits for the motion (tab pages: 홈 0, 브리핑 1, 설정 2).
 - `<body data-app>` on every page of the app (absent on login and setup: `bare`); class `app-mode`
   (an app's full screen, no tab bar) or `chat-mode`.
-- `<main id="main" data-page="<template name>" class="shell …">`: the page. Its script registers
-  under that name (`Life.page`).
+- `<main id="main" data-page="<page name>" class="shell …">`: the page. Its component registers
+  under that name (`definePage`, which calls `Life.page`).
 - The tab bar `nav.tabbar` (홈, 브리핑, 설정, and the round chat button) on tab pages.
-- Scripts, all `defer`: `life-ui.js`, `app.js`, then the page's own. `motion.js` is in `<head>`
-  without defer. No inline script or style (CSP).
+- Scripts, all `defer`: `life-ui.js`, `app.js`, `life-react.js` (every page and part). `motion.js` is
+  in `<head>` without defer. No inline script or style (CSP).
 
 ## 5. `app.js`: `Life.*` and the shell
 
 ```js
-Life.page(name, {mount(root), unmount(), update(root)?, start(root)?, live?})   // a page's script (below)
+Life.page(name, {mount(root), unmount(), update(root)?, start(root)?, live?})   // what definePage calls (below)
 Life.go(url, {replace}?)        // to another page of life: swapped in
 Life.refresh()                  // this page again with the server's data: Promise<changed>
 Life.act(key, args, typed)      // run an action (POST /api/actions/{key})
@@ -107,7 +117,7 @@ Life.patch(live, was, now)      // the shell's own; exposed for tests
 
 ### Pages
 
-A page's script keeps nothing between showings. `mount(root)` runs when its page is on screen
+A page (what `definePage` registered) keeps nothing between showings. `mount(root)` runs when its page is on screen
 (`root` is `<main>`), `unmount()` before it leaves: stop timers and streams, remove listeners put
 outside `root`. Several scripts may name the same page (설정 is made of the sections of many
 domains): each is mounted.
@@ -160,6 +170,55 @@ happens. Otherwise:
 
 `refresh` never reloads unless the page is no longer the app's (logged out, a newer build).
 
+### React pages (`core/web/ui/`, `life/boot.tsx`)
+
+Every page of life is a React component. The shell above stays what it was (swap, history, live
+refresh); a React page is a page part of it.
+
+```
+life/boot.tsx            the bundle's entry: loads every *.frame.tsx and *.section.tsx, then every
+                         *.page.tsx under life/ (import.meta.glob), and counts the pages drawn
+core/web/ui/page.tsx     definePage(name, Component, {live?, start?, updated?}); usePage();
+                         has, cx, ErrorLine, useBusy, BusyButton, messageOf
+core/web/ui/life.ts      typed doors to the shell and the kit: api, act, refresh, go, toast, confirm,
+                         ui() (LifeUI), push() (Life.push)
+core/web/ui/fmt.ts       what fmt.py's filters do, for the pages: kdate, kdatetime, kstamp, dday,
+                         ddayClass, safeUrl, emph, ktokens, groupInt, truncate, todayIso, weekday
+core/web/ui/frame.tsx    defineFrame(name, Frame); <Framed frame={data.frame}>: an app's frame around
+                         another domain's page, by name (registry.frame)
+core/web/ui/sections.tsx defineSection(page, key, Part); <Sections>: a page made of other domains'
+                         parts (설정); useChoice: a choice saved at once that follows the server
+core/web/ui/sheet.tsx    openSheet(title, body(sheet), {focus}): a LifeUI sheet whose body React draws;
+                         <sheet.Foot> for its row of buttons
+core/web/ui/wait.ts      useWaiting(waits, onRow?): polls background work, then refresh()
+core/web/ui/badge.tsx    <Badge text kind>
+package.json, vite.config.ts, tsconfig.json   the build (npm run build → static/life-react.js)
+```
+
+- **Drawing.** `server.page(request, name, data, title=, tab=, **frame)` renders `react.html`: in
+  `<main data-page="name">` a `<script type="application/json" data-page-data>` with
+  `{today, tz, data}` (`page_json`: nothing in it can end the element) and an empty
+  `<div data-react-root data-native>` (`data-native`: the kit leaves the fields inside alone; the
+  pages call its pickers themselves). `definePage` registers `{mount, update, unmount}` with
+  `Life.page`: `mount` reads the JSON and draws into the root (synchronously, `flushSync`, so the
+  shell places the page right after), `update` draws again with the JSON of a refresh, `unmount`
+  takes the React tree away. `today` and `tz` set the clock `fmt.ts` counts days from.
+- **Refreshing.** The server's `<main>` of a React page is its JSON and an empty root. A refresh
+  that brings other JSON puts it in place and calls `update`: React changes only what differs, so
+  focus, typed text, an open fold and the scroll stay. A component's own state (what is typed, a
+  choice not saved yet) is kept across a redraw; `useChoice` follows the server's value once nothing
+  is pending.
+- **Building.** `npm run build` (vite) writes `core/web/static/life-react.js`, whose first line names
+  the hash of the sources (`tests/web/test_react_build.py` fails when the committed build is older
+  than the sources). `tsc` runs first: an unused import fails the build. The file is committed: the
+  server needs no Node.
+- **Removed `/static/*.js`.** The page scripts went as their pages turned React (these addresses now
+  answer 404; nothing outside life named them): `benefits.js`, `questions.js` (30), `stocks.js` (35),
+  `coming.js`, `home.js`, `home-prefs.js` (40), `browse.js` (47), `chat.js`, `chat-cards.js`,
+  `chat-nudges.js`, `ask.js` (41), `family.js` (45), `profile.js` (44), `settings.js` (46),
+  `suggest.js` (43), `fields.js` (10), `apps.js`, `appframe.js`, `apps-settings.js` (22),
+  `gallery.js` (20). Left in `static/`: `app.js`, `motion.js`, `sw.js`, `life-ui.js`, `life-react.js`.
+
 ## 6. Live: the page follows the data (`live.py`)
 
 `GET /api/events` is an event stream. It says `hello`, then `change` whenever the member's data
@@ -205,13 +264,20 @@ async def stream(member_id, gone, ...) -> AsyncIterator[str]
 - `style.css`: the shared rules (shell, tab bar, cards, rows, motion). A domain's own rules go in its
   own file (`server.add_stylesheet`).
 - `app.js` is the shell alone. It holds no page's and no app's buttons: 다가오는 일 ✓ is the
-  briefing's `coming.js` (chapter 40), the benefit cards' buttons are `benefits.js` (chapter 30).
+  briefing's `ui/coming.tsx` (chapter 40), the benefit cards' buttons are `ui/parts.tsx` of 정부 혜택
+  (chapter 30).
 
 ## 8. Tests
 
 `tests/web/` (every domain's pages and API together; `test_reading.py`: no GET writes;
-`test_page_scripts.py`: every domain's page scripts keep to the contract above),
-`tests/core/test_live.py` (the watch across
-connections, the stream's lines), `tests/core/test_auth.py` (the gate). The shell's behaviour in a
-browser is checked by hand on a scratch server (its own `LIFE_HOME` and port): swap, back, scroll,
-a change made by another process showing up in place.
+`test_page_scripts.py`: every page keeps to the contract above, every page the server draws is
+registered once; `test_react_build.py`: the build is from the sources as they are),
+`tests/core/test_live.py` (the watch across connections, the stream's lines),
+`tests/core/test_auth.py` (the gate).
+
+The pages are drawn in the tests: `tests/support/web.py` `RenderingClient` is a `TestClient` whose
+`get` of a page runs it in Chromium (Playwright) and gives back the document as drawn; a page error
+or a console error fails the test. `client.raw(url)` is the document as the server sent it,
+`page_data(client, url)` its JSON, `client.use(url, work, expected_error=None)` opens the page and
+runs `work(page)` (pressing, typing), then gives back the page as drawn then. The shell's swap, back
+and scroll are checked by hand on a scratch server (its own `LIFE_HOME` and port).

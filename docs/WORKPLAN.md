@@ -63,7 +63,7 @@
 - [x] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/` — 044c2fc
 - [x] A8. 앱: app.html·app_screen.html·_appbar + apps.js·appframe.js(LifeFrame) → `tools/appkit/ui/` — 40972b2
 - [x] A9. 부품 모음: tools/ui/ui.html + gallery.js → `tools/ui/ui/gallery.page.tsx`(React 부품도 보여 줌) — acf77c8
-- [ ] A10. 시험 규칙 정리: tests/web/test_page_scripts.py 등 옛 page script 규칙을 React 규칙(definePage·금지어·타이머 정리)으로,
+- [x] A10. 시험 규칙 정리: tests/web/test_page_scripts.py 등 옛 page script 규칙을 React 규칙(definePage·금지어·타이머 정리)으로, — dd8bc94
       `_macros.html`처럼 안 쓰게 된 것 지우기, 층 규칙(tests/test_layers.py)이 ts import도 보게
 - [ ] A11. 문서: CLAUDE.md(지도·화면 규칙), 00 챕터 7절, 12 챕터(React 틀·서버 그리기로 남긴 화면), 각 구획 챕터의
       "Page scripts" 절, DESIGN.md. 없앤 `/static/<이름>.js` 목록을 12 챕터에 적는다

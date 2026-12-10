@@ -26,8 +26,8 @@ core        life/core/        config, db, llm, web shell, auth, push, family, pr
   `life.core.profile` and `life.core.family`. The screens and talk that fill them are the assistant's.
 - **Assembly is one place.** `life/boot.py` (the web app) and `life/cli.py` (commands) name every
   domain. They are the only files outside the rule.
-- **A test keeps it.** `tests/test_layers.py` reads every import and every template's
-  `extends/include/from`. A crossing that has to stay for a while is listed there in `KNOWN` with how
+- **A test keeps it.** `tests/test_layers.py` reads every import (Python, and the React sources'
+  relative imports) and every template's `extends/include/from`. A crossing that has to stay for a while is listed there in `KNOWN` with how
   it ends; a new crossing fails, and so does a `KNOWN` line that no longer happens (delete it then).
   The list is empty today.
 - The apps a member made in the chat live outside the repository (`~/.life/apps/<id>/`), with the same
@@ -45,14 +45,17 @@ core        life/core/        config, db, llm, web shell, auth, push, family, pr
   report.py      (apps) what it tells the assistant (section 5)
   repo.py        the tables this domain owns (a folder repo/ when there are several)
   *.py           the work. Split a file that passes about 400 lines.
-  templates/     its pages and partials        static/   its JS and CSS
+  ui/            its React pages and parts (section 7): <x>.page.tsx, <x>.section.tsx, <x>.frame.tsx
+  static/        its CSS (and a file the browser loads as it is: the shell's, the kit's)
   prompts/       its prompts (.md) and schemas (.json)
 ```
 
-- **Found by name.** Templates (`server.render(request, "item.html")`), static files
-  (`/static/questions.js`, `{{ static_url('questions.js') }}`) and prompts (`render_prompt("judge")`,
-  `load_schema("judge")`) are looked up by file name across every domain's folder. A name used twice
-  stops the server at start (`server.check_unique()`) or fails the prompt test. Partials start with `_`.
+- **Found by name.** Pages (`server.page(request, "item", data)` draws `definePage("item")`), the
+  templates left (`server.render(request, "login.html")`), static files (`/static/life-ui.css`,
+  `{{ static_url('life-ui.css') }}`) and prompts (`render_prompt("judge")`, `load_schema("judge")`)
+  are looked up by name across every domain's folder. A name used twice stops the server at start
+  (`server.check_unique()`), fails the page test (`tests/web/test_page_scripts.py`) or the prompt
+  test.
 - **Addresses do not change.** Page and API paths, `/static/<name>`, CLI commands, table and file names
   stay as they are (the installed PWA, push links and scheduled tasks depend on them).
 - Call across modules through the module (`views.pending_count(...)`, not a name imported from it), so a
@@ -69,11 +72,11 @@ How a domain offers things without being imported. Registered at import of its `
 | its report | `APP.report = report.build` (or `registry.add_report_provider(fn)` for many apps at once) | `registry.reports(ctx)`: the home, the briefing, the pushes; the chat reads its `questions` (what it waits to hear, each with the action that answers it) and its `context` (its own lines for the chat) |
 | what it knows for a question | `APP.answer_context = fn(ctx, question, subject)` → `{"focus": title or None, "sources": [core.report.Source]}` | `registry.answer_contexts(...)` (물어보기). An app that fails here fails the answer |
 | what a question can be about | `APP.subjects = fn(ctx, ids)` → `{id: {"title", "url"}}` | `registry.subjects(ctx, ids)` (the 물어보기 page) |
-| its frame around a page of the assistant | `APP.frame = fn(page, request, me)` → `{"template": a template with a block page, ...}` or `None` | `registry.frame("ask", request, me)`: 물어보기 stands under 정부 혜택's tabs |
+| its frame around a page of the assistant | `APP.frame = fn(page, request, me)` → `{"frame": {"name": its React frame (`defineFrame`), ...what it draws}, "shell": the page's tab and mode}` or `None` | `registry.frame("ask", request, me)`: 물어보기 stands under 정부 혜택's tabs |
 | the screens the chat can open | `registry.App(..., pages=[registry.Page(key, url, label, hint)])` | `registry.pages()` (the chat's `open`) |
 | a background worker | `registry.add_worker(start)` | boot, once (not when `LIFE_DISABLE_WORKER=1`) |
 | a start-up repair | `registry.on_startup(fn)` | boot, before the workers |
-| a card of 설정 | `registry.add_settings_section(key, order, template, context, script)` | the 설정 page; `context(ctx, request)` returns the names its partial uses, `None` hides it; `script` is its JS file, a part of `Life.page("settings")` |
+| a card of 설정 | `registry.add_settings_section(key, order, context)` on the server, `defineSection("settings", key, Card)` in its `ui/*.section.tsx` | the 설정 page; `context(ctx, request)` returns what its card draws (merged into the page's data), `None` hides it |
 | lines in a built app's menu | `registry.add_app_links(fn(ctx, app_row))` | the app kit's app bar |
 
 `Ctx` (`life.core.context`): who is asking. `Ctx.of(request, me, policy=None)` in a route,
@@ -115,7 +118,7 @@ def purge_app(ctx, app_id: int) -> dict:
 ## 5. The report (`life.core.report`): one shape for every app
 
 An app does not draw its part of the home, the briefing or a push. Its `report.py` returns a `Report`
-and the assistant's templates draw every app alike (chapter 40 has the table of what each field
+and the assistant's pages draw every app alike (`assistant/briefing/ui/report.tsx`) (chapter 40 has the table of what each field
 becomes): `tiles` (its numbers; the first is its headline), `coming` (dates; `remind` = said in the
 morning push), `notices` (`style`: `row`, `callout`, `note`, `banner`), `count`, `note`, `facts`,
 `summary`, `empty`, `progress`, `next`, `badge`, `digest` (its own part of the morning push),
@@ -131,39 +134,43 @@ does not depend on it: the live refresh watches the databases (chapter 12).
 
 ## 7. Pages
 
-- Server-rendered Jinja templates. Every page extends `base.html` and is drawn with
-  `server.render(request, "name.html", tab=..., **context)`; the page's name (the template's) is on
-  `<main id="main" data-page="name">`.
-- **No inline script or style** (CSP `default-src 'self'`). Data for a page's JS goes in `data-*`.
-- **Page JS** registers itself and keeps nothing between showings:
-  ```js
-  Life.page("questions", {
-    mount: function (root) { /* find elements under root, add listeners */ },
-    unmount: function () { /* stop timers, close streams */ },
-  });
-  ```
-  Not `DOMContentLoaded`, not code that runs at load and assumes its page is there. Listeners put
-  on `window` or `document` are removed in `unmount`; prefer listening on `root`.
-  `tests/web/test_page_scripts.py` holds every domain's scripts to this: each registers for the
-  pages that load it, every part has `update`, none asks the server or leaves the page on its own.
-- After a change: `Life.refresh()`, never `location.reload()`. To another page: `Life.go(url)`, never
-  `location.assign()`. Pages are swapped in without a full load, and a page follows the data by
-  itself: when anything changes the member's data (another device, the chat's worker, the nightly
-  run), the open page is refreshed (chapter 12).
-- A refresh changes only what the server changed when every script of the page has
-  `update: function (root) { ... }` (empty when it listens on `root`; else bind the new elements
-  there). Without it the page is drawn anew (unmount, a new `<main>`, mount), which is correct but
-  loses typed text and open panels. Give the rows of a list `data-key="<id>"` so a row is followed
-  when rows come and go. `live: false` for a page that keeps itself current (it polls or streams);
-  `get live() { ... }` when that depends on what the page shows now (asked at every change).
+- **Every page is React** (chapter 12). A domain's page is one component in its `ui/<x>.page.tsx`,
+  registered with `definePage("<name>", Component, {live?, start?})`; the server draws it with
+  `server.page(request, "<name>", data, title=..., tab=...)`, which sends `react.html` (it extends
+  `base.html`) with `data` as JSON. The page's name is on `<main id="main" data-page="name">`. All
+  sources are built into one file, `/static/life-react.js` (`npm run build`, committed;
+  `tests/web/test_react_build.py` fails when the build is older than the sources).
+- **The page's JSON carries what the page draws**, nothing more (no raw values it does not show, no
+  secrets). Dates and numbers are formatted on the page (`core/web/ui/fmt.ts`, the same words as the
+  server's `fmt`).
+- Parts other domains bring are registered by name the same way: a frame around a page
+  (`defineFrame` in a `*.frame.tsx`; `<Framed>`), the cards of 설정 (`defineSection` in a
+  `*.section.tsx`). A page never imports another domain's part: it names it.
+- **No inline script or style** (CSP `default-src 'self'`). The templates left (`base.html`,
+  `react.html`, and the pages outside a member's session: `login.html`, `setup.html`, `error.html`,
+  `join.html`) run no script of their own.
+- After a change: `refresh()`, never `location.reload()`. To another page: `go(url)`, never
+  `location.assign()` (both from `core/web/ui/life.ts`). Pages are swapped in without a full load, and
+  a page follows the data by itself: when anything changes the member's data (another device, the
+  chat's worker, the nightly run), the open page gets its new data and React draws the difference
+  (chapter 12). Typed text and open panels stay. Give the rows of a list `data-key="<id>"` (and a
+  React `key`). `live: false` for a page that keeps itself current (it polls: `core/web/ui/wait.ts`);
+  `live` as a function when that depends on what the page shows now.
+- **Asking the server**: `api(method, url, body)` and `act(key, args)` of `core/web/ui/life.ts` (they
+  add the `X-Life` header and throw with the server's message); `useBusy()` and `BusyButton` for a
+  button that waits, `ErrorLine` for the error under it (`core/web/ui/page.tsx`); `toast`, `confirm`;
+  `openSheet` (`core/web/ui/sheet.tsx`) for a sheet whose body React draws. Components and their
+  classes: the UI kit (chapter 20, `/settings/ui`). What a page binds outside its own tree (a listener
+  on `window` or `document`, an interval) it takes off when it goes.
+  `tests/web/test_page_scripts.py` holds every domain to this, and `tests/test_layers.py` holds the
+  React imports to the layers.
 - A link that must load a document (a download, a page outside the app): `data-full-load`.
 - **A GET changes nothing in a database** (`tests/web/test_reading.py`): a page is fetched a moment
   before its link is clicked and again whenever the data changes, so a GET that wrote would count
   as seen what nobody saw and would refresh the page for ever. What a page must note about being
-  looked at, its script posts once the page is on screen (`mount`).
-- `Life.api(method, url, body)` for requests (adds the `X-Life` header, throws with the server's
-  message); `Life.busy(button, fn)`, `Life.showError(box, text)`, `Life.errorBox(el)`, `Life.toast`,
-  `Life.confirm`. Components and their classes: the UI kit (chapter 20, `/settings/ui`).
+  looked at, it posts once it is on screen (an effect).
+- Tests draw the pages: `tests/support/web.py` `RenderingClient` runs each page in Chromium, so
+  `client.get(url).text` is the page as drawn; `client.use(url, work)` presses it (Playwright).
 - CSS: shared rules are in `core/web/static/style.css` and the kit's `life-ui.css`. A domain's own
   rules go in its `static/<domain>.css`, added with `server.add_stylesheet("<domain>.css")` in its
   `routes.py`. Move a block out of `style.css` only when you change it.

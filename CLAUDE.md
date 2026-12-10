@@ -1,6 +1,6 @@
 # life
 
-가족이 쓰는 개인비서 웹앱(PWA). FastAPI + Jinja2 + sqlite, 로컬 PC에서 돈다.
+가족이 쓰는 개인비서 웹앱(PWA). FastAPI + sqlite, 화면은 React(빌드해서 커밋), 로컬 PC에서 돈다.
 무엇을 만드는지는 [docs/PRODUCT.md](docs/PRODUCT.md), 규칙은 [docs/impl/00-ground-rules.md](docs/impl/00-ground-rules.md).
 
 ## 지도
@@ -9,7 +9,7 @@
 src/life/
   boot.py  cli.py            조립: 모든 구획을 불러 웹 앱·명령을 만든다 (유일하게 전부를 아는 곳)
   core/                      바닥: 모두가 쓰고, 위를 모른다
-    config  db/  llm/  web/(껍데기·base.html·app.js)  auth  push  family  profile/
+    config  db/  llm/  web/(껍데기·base.html·app.js, ui/=React 화면 틀)  auth  push  family  profile/
     registry(등록부)  actions(기능 목록)  report(보고 모양)  events  context(Ctx)
   tools/                     비서의 도구
     ui/(부품 모음)  toolkit/(앱 서버 코드 도구)  appkit/(앱 규격: 설계도·기록·화면·코드·마무리)
@@ -18,18 +18,20 @@ src/life/
   assistant/                 비서 = 마스터. 앱은 등록부로만 본다
     briefing/(홈·브리핑·아침 푸시)  chat/(채팅·물어보기)  builder/(앱 빌더)  suggest/(먼저 말 걸기)
     profile/  family/  settings/
-tests/                       src/life와 같은 모양. 공용 준비물은 tests/support
+  boot.tsx                   React 묶음의 입구: 모든 구획의 ui/*.page.tsx·*.section.tsx·*.frame.tsx를 싣는다
+tests/                       src/life와 같은 모양. 공용 준비물은 tests/support (RenderingClient: 화면을 Chromium으로 그림)
 docs/impl/NN-<구획>.md       구획마다 챕터 하나 (목차: docs/IMPLEMENTATION.md)
 ```
 
-- **import는 아래로만**: assistant → apps → tools → core. 앱끼리는 서로 import하지 않는다.
+- **import는 아래로만**: assistant → apps → tools → core. 앱끼리는 서로 import하지 않는다(파이썬도, ts도).
   `tests/test_layers.py`가 검사한다.
 - **구획의 문은 `routes.py`**: 경로와, 등록부·기능 목록에 올리는 것 전부. `boot.py`는 이 파일만 부른다.
-- **템플릿·정적 파일·프롬프트는 이름으로 찾는다**(구획 폴더 어디에 있든). 이름이 겹치면 오류.
+- **화면·정적 파일·프롬프트는 이름으로 찾는다**(구획 폴더 어디에 있든). 이름이 겹치면 오류.
 - **모든 기능은 채팅으로도**: 버튼이 하는 일은 `actions.py`에 함수로 한 번 쓰고, 화면과 채팅이 같이 부른다.
 - **앱은 그리지 않고 보고한다**: 홈·브리핑·푸시에 나올 것은 `report.py`가 데이터로 내고 비서가 그린다.
-- **화면 JS**: `Life.page(이름, {mount, update, unmount})`, 바뀐 뒤엔 `Life.refresh()`, 이동은 `Life.go()`.
-  `location.reload()`와 인라인 스크립트는 쓰지 않는다. `update`가 있어야 화면이 제자리에서 바뀐다.
+- **화면은 React**: 구획의 `ui/<x>.page.tsx`에 `definePage(이름, 컴포넌트)`, 서버는 `server.page(request, 이름, data)`.
+  data에는 화면이 그리는 것만. 서버 부르기는 `api`/`act`, 바뀐 뒤엔 `refresh()`, 이동은 `go()`(`core/web/ui/life.ts`).
+  `location.reload()`·`fetch`·인라인 스크립트는 쓰지 않는다. 고친 뒤 `npm run build`(결과 `static/life-react.js`도 커밋).
 
 ## 일하는 순서
 

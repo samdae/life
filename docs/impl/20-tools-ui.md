@@ -166,7 +166,7 @@ others set `display`. Buttons, chips, check rows and fields are at least 44px hi
 | Class | What |
 |---|---|
 | `.btn` | the plain button (an `a` or a `button`). `.btn-primary` (the accent), `.btn-quiet` (no ground), `.btn-danger`, `.btn-glass`; sizes `.btn-sm`, `.btn-block` (full width); `disabled` dims it |
-| `.is-busy` | on a `.btn` or `.icon-btn` while a request runs: a spinner before the label (`Life.busy` sets it) |
+| `.is-busy` | on a `.btn` or `.icon-btn` while a request runs: a spinner before the label (`BusyButton` or `Life.busy` sets it) |
 | `.icon-btn` | a round 44px button with an svg, on `--fab-bg` (the accent); `.icon-btn.quiet` is gray |
 | `.fab` | the round + button fixed at the bottom right (`--fab-bg`, the app's colour in a frame or under `.tinted`) |
 | `.actions` | a row of buttons that wraps |
