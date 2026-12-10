@@ -204,8 +204,39 @@ app is made, read by the model.
 ### 3.9 The rest
 
 - `ctx.sources.google_news(query, days=7, lang="ko", limit=20)`: section 4.
-- `ctx.browser` raises `ToolkitError("브라우저 도구(Playwright)는 아직 설치되지 않았어요. ctx.http로 해
-  보세요.")`: the design has a headless browser, nothing is installed.
+- `ctx.browser`: one tab of a headless Chromium (`browser.Browser`, below), made at the first use and
+  closed with the run (`close()`). Without Playwright: `ToolkitError("브라우저 도구(Playwright)가 이
+  PC에 없어요. ctx.http로 해 보세요.")`.
+
+**`browser.py`** (Playwright's Chromium, installed into the venv on 2026-12-10 with its headless
+shell in `%LOCALAPPDATA%\ms-playwright`). Also the browser of 브라우저 일 (chapter 47).
+
+```python
+class Browser:                    # with Browser() as b: ...   (start() / close())
+    open(url); snapshot() -> {url, title, text, items}; text(limit); screenshot(path)
+    click(ref); fill(ref, text); select(ref, choice); press(key); scroll(down=True); back()
+    item(ref) -> dict | None; url; page            # page: Playwright's Page, for code that needs more
+class BrowserError(Exception)     # Korean, for the member
+def safe_url(url) -> str          # http(s) on the internet only, else BrowserError(BLOCKED)
+def items_text(items) -> str      # the elements as the model reads them: [n] tag:type "name" → href ...
+def installed() -> bool
+```
+
+- `snapshot()` marks every visible element one may act on (`a[href]`, buttons, inputs, selects,
+  textareas, ARIA roles, `onclick`; at most `MAX_ITEMS` 150) with `data-life-ref="<n>"` and returns
+  `{ref, tag, type, role, name, field, inView}` each (`href` for links, `value` but never a
+  password's, `options` of a select, `checked`); the text is the body's, empty lines dropped, at most
+  `TEXT_CHARS` 6,000. Acting is by that number, so a snapshot comes first.
+- A fresh context each time (`ko-KR`, `Asia/Seoul`, 1280×900, no downloads); 30 s to load a page,
+  10 s for an action; after a load, click, select or key it waits for the page to settle (network
+  quiet up to 4 s).
+- `safe_url` refuses other schemes, `localhost` and `.local`/`.localhost`/`.internal`/`.lan`/`.home`
+  names, and a host whose address (`addresses_of`, tests replace it) is private, loopback,
+  link-local, reserved, multicast or unspecified. Every navigation the page makes is checked the same
+  way (a route on the context aborts it).
+- `fill` refuses a password field (`NO_PASSWORD`) and one that asks for a secret or a payment detail
+  (`SECRET_FIELD`, `autocomplete="cc-*"`: `NO_SECRET`). `press` takes only Enter, Tab, Escape, the
+  arrows and Page Up/Down.
 - `ctx.close()` closes the database connection and `ctx.dump_records()` gives the memory records:
   both are for `run.py`.
 
@@ -268,7 +299,7 @@ News is here (주식칼럼 has its own readers, chapter 35).
 |---|---|
 | `python -m life.toolkit.run <app_id> <함수>` | `python -m life.tools.toolkit.run <request.json>` (section 2) |
 | `from life.toolkit import Ctx` | `life.toolkit` gives the two errors only; the code is handed its `ctx` |
-| `ctx.browser.open/click/fill/...` | raises: no browser installed |
+| `ctx.browser.open/click/fill/...` | as designed, acting by the numbers of `snapshot()`; no password or payment fields |
 | `ctx.notify(..., to=members)` | no `to`: the push goes to the member the code runs for |
 | `ctx.sources.google_news/yahoo/naver_suggest/datagokr/gant` | `google_news` only |
 | `ctx.log` writes to the app's `logs/` | the lines go back in the answer; `logs/` stays empty |
@@ -279,7 +310,7 @@ News is here (주식칼럼 has its own readers, chapter 35).
   that importing it loads nothing heavy; a test run's records (seed, `store` by key, `update`,
   `remove`, single collections, the spec's checks); `diff`; `select`, `text`, `soup`; `ai` and
   `extract` with the fake provider (the prompt, the wrapped schema, the cut, the limit of 20);
-  `notify`, `account`, `browser`, `log` in a test run; a real run on a scratch database (this app's
+  `notify`, `account`, `browser` (made, not started; the error without Playwright), `log` in a test run; a real run on a scratch database (this app's
   records only, the push and its limit of 10, accounts); `Http` with a clock and a session that
   answer from a list (the gap, the retries, the charset); `google_news` from bytes; `run.main` with
   a request file (a job, an action, failures).

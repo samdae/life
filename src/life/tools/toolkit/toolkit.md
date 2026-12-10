@@ -4,7 +4,8 @@
 - **자동 작업(jobs)**: 정해진 주기(5분~하루)와 시간대에 저절로 돈다. 예: 캠핑장 예약 페이지를 30분마다 보고 빈자리가 나면 푸시, 관심 뉴스를 아침마다 모아 요약, 상품 가격을 하루 한 번 기록.
 - **화면 버튼 기능(actions)**: 화면이 `await life.call("key", {...})`로 부른다. 예: "지금 확인", "이 주소의 가격 가져오기", "검색".
 - 할 수 있는 것: 웹 페이지 받기(쿠키·세션 유지, 로그인 폼 보내기), HTML에서 값 뽑기(CSS 선택자), AI로 정리·요약·뽑기(값싼 모델), 지난번과 비교해 새로 생긴 것만 고르기, 앱 기록 읽고 쓰기, 앱 주인에게 푸시, 저장한 바깥 계정 쓰기, 구글 뉴스 검색.
-- 아직 못 하는 것: 자바스크립트로만 그리는 페이지를 브라우저로 열기(브라우저 도구 설치 전), 캡차·봇 차단 우회(하지 않는다), 사이트가 정한 것보다 잦은 요청.
+- 자바스크립트로만 그리는 페이지는 `ctx.browser`(헤드리스 브라우저)로 연다. `ctx.http`로 되면 그쪽이 빠르고 가볍다.
+- 하지 않는 것: 캡차·봇 차단 우회, 사이트가 정한 것보다 잦은 요청, 결제·주문·신청 제출 같은 되돌릴 수 없는 일.
 - 코드가 채우는 기록 묶음은 `fed_by`에 그 함수 key를 적는다. 화면은 그 묶음을 읽기만 한다.
 - 로그인이 필요한 사이트면 `accounts`에 계정을 적는다. 값은 사용자가 앱 정보에서 넣고, 코드만 `ctx.account(key)`로 받는다.
 
@@ -31,6 +32,7 @@ def check_now(ctx, args):        # 화면 버튼 기능: args는 화면이 넘�
 | 계정 | `ctx.account("key")` → `{"id": ..., "password": ...}`. 없으면 `AccountMissing`이 난다. 값을 로그·알림·AI에 넣지 않는다 |
 | 파일 | `ctx.files` → 앱 폴더의 files (pathlib.Path) |
 | 로그 | `ctx.log("...")` 또는 `print(...)` → 실행 기록에 남는다. 무엇을 봤고 몇 개를 찾았는지 남긴다 |
+| 브라우저 | `b = ctx.browser` → 탭 하나. `b.open(url)`, `s = b.snapshot()` → `{"url", "title", "text", "items"}`(items는 누를 수 있는 것 `[{"ref", "tag", "type", "name", ...}]`), `b.click(ref)`, `b.fill(ref, "글")`, `b.select(ref, "선택지")`, `b.press("Enter")`, `b.scroll()`, `b.back()`, `b.text()`, `b.page`(Playwright Page). 인터넷 주소만 열리고 비밀번호·카드·주민번호 칸은 채우지 않는다(`BrowserError`). 실행이 끝나면 닫힌다 |
 | 뉴스 | `ctx.sources.google_news("검색어", days=7, lang="ko", limit=20)` → `[{"title", "source", "url", "published_at"}]` |
 | 정보 | `ctx.app` (`id`, `name`, `spec`), `ctx.test` (시험 실행이면 True) |
 

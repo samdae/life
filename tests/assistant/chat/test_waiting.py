@@ -77,7 +77,7 @@ def test_what_is_coming_is_listed_with_the_key_and_date_its_action_takes(me_conn
 def test_the_screens_to_open_are_the_assistants_own_then_the_apps():
     targets = material.targets()
     own = [p.key for p in material.OWN_PAGES]
-    assert own == ["briefing", "ask", "profile", "apps", "settings"]
+    assert own == ["briefing", "ask", "profile", "apps", "settings", "browse"]
     assert list(targets) == own + [p.key for p in registry.pages()]
     assert targets["wallet"] == ("/wallet", "내 혜택") and targets["stocks_ticker"] == ("/stocks/ticker", "티커 동향")
     text = material.targets_text()

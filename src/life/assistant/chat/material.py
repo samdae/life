@@ -29,7 +29,8 @@ OWN_PAGES = [registry.Page("briefing", "/briefing", "브리핑", "모든 앱을 
              registry.Page("ask", "/ask", "물어보기", "정부 혜택 앱 · 원문에 물어보기"),
              registry.Page("profile", "/profile", "내 정보", "내 정보 (프로필)"),
              registry.Page("apps", "/apps", "홈", "앱 서랍"),
-             registry.Page("settings", "/settings", "설정")]
+             registry.Page("settings", "/settings", "설정"),
+             registry.Page("browse", "/browse", "브라우저 일", "비서에게 맡긴 브라우저 일과 그 결과")]
 COMING_ROWS = 30  # rows of 다가오는 일 the prompt lists
 
 assert all(k in fields.FIELD_BY_KEY and not fields.FIELD_BY_KEY[k].derived for k in PRIORITY_FIELDS)

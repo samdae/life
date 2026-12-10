@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["thought", "action", "ref", "text", "url", "answer", "irreversible"],
+  "properties": {
+    "thought": {"type": "string", "description": "지금 화면에서 본 것과 다음에 할 일, 한두 문장"},
+    "action": {"type": "string", "enum": ["open", "click", "fill", "select", "press", "scroll_down", "scroll_up", "back", "done", "stop"]},
+    "ref": {"type": "integer", "description": "click, fill, select의 대상 번호. 그 밖에는 0"},
+    "text": {"type": "string", "description": "fill에 쓸 글, select에서 고를 선택지, press의 키(Enter 등). 그 밖에는 빈 글"},
+    "url": {"type": "string", "description": "open할 주소. 그 밖에는 빈 글"},
+    "answer": {"type": "string", "description": "done과 stop일 때 사용자에게 할 말. 그 밖에는 빈 글"},
+    "irreversible": {"type": "boolean", "description": "이 동작이 결제·주문·예약 확정·신청 제출·보내기·지우기처럼 되돌릴 수 없는 일이면 true"}
+  }
+}

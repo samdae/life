@@ -22,7 +22,7 @@ def test_connection_setup(life_home):
     db_conn.init_all()  # idempotent
     c = db_conn.connect_family()
     try:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 12
         assert c.member_id is None
     finally:
         c.close()
@@ -30,7 +30,7 @@ def test_connection_setup(life_home):
     try:
         assert c.member_id == db_conn.OWNER_ID
         assert c.execute("PRAGMA user_version").fetchone()[0] == 2  # member version 2: the assistant's tables
-        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 11
+        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 12
     finally:
         c.close()
 
@@ -53,7 +53,7 @@ def test_version_1_databases_are_migrated_and_keep_their_rows(life_home):
         Path(str(config.member_db_path(db_conn.OWNER_ID)) + suffix).unlink(missing_ok=True)
     c = db_conn.connect_me()
     try:
-        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 11
+        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 12
         assert [tuple(r) for r in c.execute("SELECT verdict, why, tags_json FROM matches")] == [("해당", "이유", None)]
         c.execute("INSERT INTO matches (item_id, item_version, profile_hash, verdict, stage, why, created_at)"
                   " VALUES (2, 1, 'h', '비해당', 'triage', '간단 검토', '2026-12-01T00:00:00Z')")

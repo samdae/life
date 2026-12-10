@@ -51,7 +51,7 @@ def test_version_5_becomes_the_family_and_the_owners_file(life_home):
     _v5_database()
     family = db_conn.connect_family()
     try:
-        assert family.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert family.execute("PRAGMA user_version").fetchone()[0] == 12
         owner = family_repo.get_member(family, db_conn.OWNER_ID)
         assert owner["role"] == "admin" and owner["name"] == "나" and owner["password_short"]
         assert family_repo.password_hash_of(family, 1) == "scrypt$c2FsdA==$aGFzaA=="

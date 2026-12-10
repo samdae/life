@@ -43,6 +43,7 @@ class Ctx:
         self.notifications: list[dict] = []
         self.ai_calls = 0
         self.http = _http.Http(self.log)
+        self._browser = None
         self._records = (_records.MemoryRecords(app["spec"], seed or []) if test
                          else _records.DbRecords(member_id, app["id"]))
 
@@ -200,9 +201,20 @@ class Ctx:
 
     @property
     def browser(self):
-        raise ToolkitError("브라우저 도구(Playwright)는 아직 설치되지 않았어요. ctx.http로 해 보세요.")
+        """One headless browser tab for this run (tools/toolkit/browser.py), opened at the first use and
+        closed with the run. Internet pages only; password, card and ID fields are never filled."""
+        if self._browser is None:
+            from life.tools.toolkit import browser as _browser
+
+            if not _browser.installed():
+                raise ToolkitError("브라우저 도구(Playwright)가 이 PC에 없어요. ctx.http로 해 보세요.")
+            self._browser = _browser.Browser()
+        return self._browser
 
     def close(self) -> None:
+        if self._browser is not None:
+            self._browser.close()
+            self._browser = None
         self._records.close()
 
     def dump_records(self) -> dict | None:

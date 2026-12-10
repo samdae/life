@@ -307,7 +307,7 @@ def test_a_version_3_app_keeps_its_records_as_its_main_collection(life_home):
     v3.close()
     c = db_conn.connect_me()
     try:
-        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 11
+        assert c.execute("PRAGMA family.user_version").fetchone()[0] == 12
         app = app_repo.get_app(c, 1)
         assert app["screen_html"] is None and app["spec"]["collections"][0]["key"] == "main"
         assert app_repo.list_records(c, 1, "main")[0]["values"] == {"event_date": "2026-12-13"}

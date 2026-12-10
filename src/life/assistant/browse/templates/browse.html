@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}브라우저 일 · life{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>브라우저 일</h1>
+  <p class="sub">인터넷에서 찾아보거나 확인할 일을 맡기면 life가 브라우저를 열어 해 보고 알려 드려요. 몇 분 걸려요.</p>
+</header>
+
+<form class="card" data-browse-form autocomplete="off">
+  <label class="label" for="browse-goal">무엇을 해 드릴까요?</label>
+  <textarea id="browse-goal" name="goal" rows="3" maxlength="500" required
+            placeholder="예: 집 근처 소아과 중 토요일 오후에 여는 곳 찾기"></textarea>
+  <label class="label" for="browse-url">시작할 주소 (모르면 비워 두세요)</label>
+  <input id="browse-url" name="url" type="url" inputmode="url" placeholder="https://">
+  <button type="submit" class="btn btn-primary"{% if not installed %} disabled{% endif %}>맡기기</button>
+  <p class="hint">로그인·결제·주문·신청 제출·보내기는 하지 않고 그 앞에서 멈춰요. 비밀번호·카드·주민번호 칸은 채우지 않아요. 캡차가 나오면 멈춰요.</p>
+  {% if not installed %}<p class="error" role="alert">브라우저 도구(Playwright)가 이 PC에 설치되어 있지 않아요.</p>{% endif %}
+  <p class="error" role="alert" data-error hidden></p>
+</form>
+
+<section class="section" aria-labelledby="browse-past">
+  <h2 id="browse-past">맡긴 일</h2>
+  {% if not tasks %}
+  <div class="empty"><p>아직 맡긴 일이 없어요. 채팅에서 &lsquo;브라우저로 찾아 줘&rsquo;라고 해도 돼요.</p></div>
+  {% else %}
+  <div class="card"><ul class="list">
+    {% for t in tasks %}
+    <li class="list-row" data-key="browse-{{ t.id }}" data-status="{{ t.status }}"><a href="/browse/{{ t.id }}">
+      <span class="list-main">{{ t.goal|truncate(60) }}
+        {% if t.status in ('queued', 'running') %}{{ badge('하는 중', 'blue') }}{% elif t.status == 'error' %}{{ badge('실패', 'danger') }}{% elif t.status == 'stopped' %}{{ badge('멈춤', 'gray') }}{% elif t.result %}{{ badge(kinds.get(t.result.kind, '끝남'), 'ok' if t.result.kind == 'done' else 'warn') }}{% endif %}</span>
+      <span class="list-sub">{% if t.status in ('queued', 'running') %}{{ t.progress or '기다리는 중이에요' }} · {% elif t.result and t.result.answer %}{{ t.result.answer|truncate(80) }} · {% endif %}{{ t.created_at|kdatetime }}</span>
+    </a>
+    <button type="button" class="btn btn-quiet btn-sm" data-browse-delete="{{ t.id }}" aria-label="{{ t.goal|truncate(30) }} 지우기">지우기</button></li>
+    {% endfor %}
+  </ul></div>
+  <p class="error" role="alert" data-list-error hidden></p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('browse.js') }}" defer></script>{% endblock %}

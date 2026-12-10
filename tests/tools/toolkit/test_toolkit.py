@@ -245,8 +245,13 @@ def test_a_test_run_collects_pushes_and_has_no_account(test_ctx, monkeypatch, ca
     assert any(line.endswith("알림(시험): 자리 났어요") for line in ctx.logs)
     with pytest.raises(toolkit.AccountMissing, match="시험 실행에는 'camp' 계정을 쓰지 않아요."):
         ctx.account("camp")
+    from life.tools.toolkit import browser as browser_mod
+    monkeypatch.setattr(browser_mod, "installed", lambda: False)
     with pytest.raises(toolkit.ToolkitError, match="브라우저 도구"):
         ctx.browser
+    monkeypatch.setattr(browser_mod, "installed", lambda: True)
+    tab = ctx.browser  # made, not started: a browser starts at its first use
+    assert ctx.browser is tab and tab.page is None
     ctx.log("찾은 자리", 2, {"a": 1})
     ctx.log("긴" * 2000)
     assert ctx.logs[-2].endswith("찾은 자리 2 {'a': 1}") and ctx.logs[-2][2] == ":" and len(ctx.logs[-1]) == 1000

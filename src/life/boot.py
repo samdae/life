@@ -32,6 +32,7 @@ DOMAINS = (
     "life.assistant.suggest.routes",
     "life.assistant.chat.routes",
     "life.assistant.settings.routes",
+    "life.assistant.browse.routes",
 )
 
 

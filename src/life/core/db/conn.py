@@ -386,6 +386,28 @@ PRAGMA user_version=11;
 COMMIT;
 """
 
+_ME_12 = """
+BEGIN;
+-- 브라우저로 해 주기 (life/assistant/browse): a task a member gave the assistant to do in a headless
+-- browser, the steps it took (steps_json) and what it found (result_json).
+CREATE TABLE IF NOT EXISTS browse_tasks (
+  id          INTEGER PRIMARY KEY,
+  member_id   INTEGER NOT NULL,
+  goal        TEXT NOT NULL,
+  start_url   TEXT,
+  status      TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','error','stopped')),
+  progress    TEXT,
+  steps_json  TEXT,
+  result_json TEXT,
+  error       TEXT,
+  created_at  TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_browse_tasks_member ON browse_tasks(member_id, id);
+PRAGMA user_version=12;
+COMMIT;
+"""
+
 _MEMBER_2 = """
 BEGIN;
 -- 먼저 말 거는 비서 (life/assistant/suggest/nudge.py, docs/APP_CONTAINER.md 7): one row per message the
@@ -429,7 +451,8 @@ COMMIT;
 
 MIGRATIONS: dict[str, dict[int, Any]] = {"policy": {2: _POLICY_2},
                                          "me": {2: _ME_2, 3: _ME_3, 4: _ME_4, 5: _ME_5, 6: _me_6, 7: _ME_7,
-                                                8: _ME_8, 9: _ME_9, 10: _ME_10, 11: _ME_11},
+                                                8: _ME_8, 9: _ME_9, 10: _ME_10, 11: _ME_11,
+                                                12: _ME_12},
                                          "member": {2: _MEMBER_2}}
 
 

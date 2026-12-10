@@ -737,7 +737,7 @@ other domains: `tests/web` (the shell's).
 ## 15. Not built, and known gaps
 
 - APP_CONTAINER.md 3.2: the app store and copying an app (`apps.listed`, `origin_id`, `origin_version`,
-  `/apps/store`), the storage page (`/apps/storage`); 4.2: `ctx.browser`. Not started.
+  `/apps/store`), the storage page (`/apps/storage`); 4.2: `ctx.browser` is there since 2026-12-10 (chapter 21 3.9).
 - 되돌리기 (`app.undo`) does not swap the app's code with `app.prev.py`.
 - The frame bridge has no page-to-frame message, so an open screen does not follow records that change
   elsewhere until it reads again.

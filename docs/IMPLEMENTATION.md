@@ -24,6 +24,7 @@ What life is: [PRODUCT.md](PRODUCT.md). Why it is this way: [DESIGN.md](DESIGN.m
 | [44](impl/44-assistant-profile.md) | Assistant: the profile page | `life/assistant/profile/` |
 | [45](impl/45-assistant-family.md) | Assistant: the family | `life/assistant/family/` |
 | [46](impl/46-assistant-settings.md) | Assistant: 설정 | `life/assistant/settings/` |
+| [47](impl/47-assistant-browse.md) | Assistant: 브라우저 일 (computer use) | `life/assistant/browse/` |
 
 The numbers follow the layers, bottom first: 1x core, 2x tools, 3x apps, 4x the assistant.
 

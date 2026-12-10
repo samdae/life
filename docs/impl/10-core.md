@@ -126,7 +126,7 @@ transaction that writes both files is atomic per file only; no code depends on m
 Each connect: `row_factory = sqlite3.Row`, `PRAGMA foreign_keys=ON`, `journal_mode=WAL`,
 `busy_timeout=5000`, `check_same_thread=False`. On connect, if `PRAGMA user_version` is 0,
 run the matching `schema_*.sql` with `executescript` and set `user_version` to 1. Then every
-step in `MIGRATIONS[name]` (`{"policy": {2: ...}, "me": {2: ..., 11: ...}, "member": {2: ...}}`)
+step in `MIGRATIONS[name]` (`{"policy": {2: ...}, "me": {2: ..., 12: ...}, "member": {2: ...}}`)
 above the current version runs in order and sets `user_version` to its key. A new database goes
 through the same steps. **Add a migration, never edit a schema file or an old step**; back the
 databases up before a deploy that brings one.
@@ -219,6 +219,11 @@ Version 11 (2026-12-10) adds `job_runs(id, app_id, job_key, member_id, manual, s
 finished_at, ok, error, log_tail, result_json)`, index on `(app_id, job_key, id)`: each run of an
 app's job or action (chapter 22), and `chat_turns.plan_turn` (nullable): the turn whose 기획서 this
 turn builds (chapter 42).
+
+Version 12 (2026-12-10) adds `browse_tasks(id, member_id, goal, start_url, status
+'queued'|'running'|'done'|'error'|'stopped', progress, steps_json, result_json, error, created_at,
+finished_at)`, index on `(member_id, id)`: 브라우저 일, the tasks a member gave the assistant to do
+in a browser (chapter 47).
 
 The member database, version 2 (2026-12-10): `nudges(id, day, kind 'intro'|'bundle', intro,
 created_at, pushed, seen_at, answered_at)`, `nudge_items` (the items of a message with the member's
