@@ -23,7 +23,7 @@
   <div class="empty"><p>아직 물어본 내용이 없어요.</p></div>
   {% endif %}
   {% for a in asks %}
-  <article class="card" id="ask-{{ a.id }}" data-ask data-ask-id="{{ a.id }}" data-status="{{ a.status }}">
+  <article class="card" id="ask-{{ a.id }}" data-key="ask-{{ a.id }}" data-ask data-ask-id="{{ a.id }}" data-status="{{ a.status }}">
     <p class="meta-text">{{ a.created_at|kdatetime }}{% if a.item_id and subjects.get(a.item_id) %} · <a href="{{ subjects[a.item_id].url }}">{{ subjects[a.item_id].title }}</a>{% endif %}</p>
     <h3 class="card-title prewrap">{{ a.question }}</h3>
     {% if a.status in ('queued', 'running') %}

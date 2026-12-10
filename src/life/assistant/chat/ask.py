@@ -1,5 +1,5 @@
 """물어보기: a question answered from the documents the apps hold, with quotes of the source.
-docs/impl/41-assistant-chat.md
+docs/impl/41-assistant-chat.md section 8
 
 A question waits in the member's file (asks) until the worker answers it. The apps hand over what
 they know for it (registry.answer_contexts: sources as life.core.report.Source); the model reads
