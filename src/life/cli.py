@@ -7,7 +7,7 @@ import importlib
 import logging
 import sys
 
-from life.core import config
+from life.core import backup, config
 from life.core.db import conn as db_conn
 from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import runs as runs_repo
@@ -103,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     init_p.set_defaults(func=cmd_init)
     status_p = sub.add_parser("status", help="저장된 데이터의 현황을 보여줍니다")
     status_p.set_defaults(func=cmd_status)
+    backup.register(sub)
     for modname in _OPTIONAL_COMMAND_MODULES:
         try:
             module = importlib.import_module(modname)

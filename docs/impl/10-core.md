@@ -18,13 +18,14 @@ evidence.py   is this quote in that text
 http.py       a polite HTTP client
 doctext.py    HTML, PDF, HWPX, HWP to text
 context.py, registry.py, actions.py, report.py, events.py     the contracts
+backup.py     life backup / life restore: the whole home in one zip (section 12)
 ```
 
 ## 1. Settings and paths (`config.py`)
 
 ```python
 TZ = ZoneInfo("Asia/Seoul")
-def home() -> Path            # $LIFE_HOME, else ~/.life (%USERPROFILE%\.life; never AppData, see section 12)
+def home() -> Path            # $LIFE_HOME, else ~/.life (%USERPROFILE%\.life; never AppData, see section 13)
 def data_dir() -> Path        # home()/data          (all dir helpers create the directory)
 def raw_dir() -> Path         # data_dir()/raw
 def text_dir() -> Path        # data_dir()/text
@@ -687,14 +688,48 @@ module when a domain starts publishing one.
 
 `main(argv=None) -> int` with `argparse` subcommands. `cli.py` itself owns `init` (create
 folders and databases, print the paths) and `status` (counts of sources, documents by status,
-items by status, pending sections, open questions, last runs). It then imports
+items by status, pending sections, open questions, last runs), and registers `backup` and `restore`
+(`life.core.backup.register`, section 12). It then imports
 `life.apps.benefits.collect.cli`, `life.apps.benefits.pipeline.cli`, `life.assistant.chat.cli`
 and `life.cli_web` and calls `register(subparsers)` on each, skipping any that fails to import.
 Each registered command sets `func` with `set_defaults(func=...)`; `func(args) -> int`.
 `cli.py` is assembly, like `boot.py`: it may import any layer. A command that reads the registry
 calls `life.boot.load()` first.
 
-## 12. Scripts and deploy (prepare only, never run without the owner's word)
+## 12. Backup and restore (`backup.py`)
+
+`life backup <file.zip>` and `life restore <file.zip> [--home PATH] [--force]`: the whole home in
+one zip, to move it to another machine (`docs/HOMESERVER.md`) or to keep a copy.
+
+```python
+def make(target: Path, *, home: Path | None = None) -> dict      # the manifest
+def restore(source: Path, *, home: Path | None = None, force: bool = False) -> dict
+def known_versions() -> dict[str, int]    # the newest schema version this code makes: policy, me, member
+class BackupError(Exception)              # its message is for the member
+```
+
+- **What goes in**: every file under the home but what a machine makes again or must not carry:
+  the folders `venv`, `logs` (an app's `logs/` too), `work`, `backups`, `before-restore-*`, caches;
+  files with `.bak` in the name, `-wal`/`-shm`/`-journal`, `.lock`. So a new kind of state under the
+  home is in the next backup without a change here. The secrets go in too (the command says so).
+- **The databases** are copied with SQLite's online backup (`sqlite3.Connection.backup`): one
+  consistent moment of each file while the server keeps running. Each one's `user_version` is in
+  the manifest.
+- `manifest.json` in the zip: `format` (1), `created_at`, `code` (`git describe` of the code that
+  made it, or null), `databases` (`{path: user_version}`), `files` (`[{path, size, sha256}]`).
+- The zip is written beside its name as `.part` and renamed at the end. A target that exists is
+  refused, and so is one inside the home where it would be backed up itself (the home's `backups/`
+  is fine).
+- **Restore** puts the backup into `--home` (else `config.home()`). It refuses a home that has
+  `data/me.db` or `data/policy.db`, or any other thing the backup holds (an empty folder a fresh
+  setup made is fine), unless `--force`; then what the backup replaces is moved aside into
+  `<home>/before-restore-<UTC stamp>/` first. Everything is unpacked into a staging folder inside
+  the home and checked before anything is moved into place: each file's SHA-256, each database's
+  `integrity_check`, and that no database is newer than this code (`known_versions`: "코드를 먼저
+  새로 받으세요"). A path in the zip that is absolute or climbs (`..`) is refused. Stop the server
+  before a restore: Windows does not move files in use.
+
+## 13. Scripts and deploy (prepare only, never run without the owner's word)
 
 The home and the venv default to `%USERPROFILE%\.life` and `%USERPROFILE%\.life\venv`, not to
 AppData. Windows gives a packaged app its own copy of AppData: commands started from the Claude
@@ -727,11 +762,13 @@ Task Scheduler and the owner's own shell cannot see (found 2026-12-08 when the s
 - `scripts\setup.ps1`, `scripts\life.ps1`, `scripts\test.ps1`: make the venv, run `life`, run
   pytest. `scripts\partest.py`, `scripts\names.py`, `scripts\docnames.py`: chapter 00 section 9.
 
-## 13. Tests
+## 14. Tests
 
 `tests/core/`: `test_config.py`, `test_db_member.py` (a member's file beside the family's),
 `test_family.py`, `test_profile_eval.py`, `test_auth.py`, `test_push.py`, `test_evidence.py`,
 `test_http.py`, `test_actions.py`, `test_report.py`, `test_events.py`, `test_live.py` (chapter 12),
+`test_portable.py` (a home copied elsewhere works), `test_backup.py` (a backup back whole in another
+home; refused over data without `--force`; a broken or newer backup writes nothing),
 `llm/` (chapter 11). `tests/conftest.py` gives everyone: a guard that makes any non-loopback
 socket connection fail (HTTP in tests goes through `httpx.MockTransport`); `life_home` (a temp
 `LIFE_HOME`, `LIFE_LLM_PROVIDER=fake`, `LIFE_DISABLE_WORKER=1`, other `LIFE_*` variables

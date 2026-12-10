@@ -73,7 +73,7 @@
 1. 모든 상태는 life 홈 한 곳. 2. backup/restore 명령. 3. 코드는 git에서 다시 만들 수 있게. 4. life 본체도 리눅스에서.
 5. 기계마다 다시 할 일은 문서 한 장.
 
-- [ ] B1. 경로 점검: DB·설정 파일에 호스트 절대 경로가 들어가는 곳이 없는지(첨부는 이미 상대 경로). 있으면 life 홈 기준
+- [x] B1. 경로 점검: DB·설정 파일에 호스트 절대 경로가 들어가는 곳이 없는지(첨부는 이미 상대 경로). 있으면 life 홈 기준 — 967695c
       상대 경로로 바꾸고 이전 값도 읽게. 시험 추가.
 - [ ] B2. `life backup <파일>`: 서버가 돌아도 안전하게(sqlite online backup API로 me.db·policy.db·members/*.db),
       그 밖에 life.toml·models.json·secrets/·apps/·data/raw·data/text·dev/(개발 세션 기록)·푸시 VAPID 키. venv·logs·work·
