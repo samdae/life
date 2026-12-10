@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from life.core.config import today_local
+from tests.support.web import has_tag
 from life.core.profile import repo as profile_repo
 from life.apps.benefits.repo import member as benefit_repo
 from life.assistant.chat import repo as chat_repo
@@ -77,7 +78,7 @@ def test_empty_filtered_and_settings_pages(client, me_conn):
 def test_empty_profile_page_has_hint_and_every_field(client):
     html = client.get("/profile").text
     assert "아직 입력한 정보가 없어요" in html
-    keys = re.findall(r'data-field data-key="([a-z_]+)"', html)
+    keys = re.findall(r'data-field="" data-key="([a-z_]+)"', html)
     assert keys == [f.key for f in fields.INPUT_FIELDS]
     for _key, label in fields.GROUPS:
         assert label in html
@@ -311,14 +312,14 @@ def test_profile_form_is_generated_by_field_type(client, me_conn):
         "job_start_date": "2020-03-02", "expected_birth_month": "2027-04", "focus_note": "월세"})
     html = client.get("/profile").text
     assert 'value="1,200,000"' in html  # money shown with separators
-    assert 'name="f-birth_year" type="number"' in html
-    assert 'name="f-job_start_date" type="date" value="2020-03-02"' in html
-    assert 'name="f-expected_birth_month" type="month" value="2027-04"' in html
-    assert '<option value="여성" selected>' in html
+    assert has_tag(html, "input", name="f-birth_year", type="number")
+    assert has_tag(html, "input", name="f-job_start_date", type="date", value="2020-03-02")
+    assert has_tag(html, "input", name="f-expected_birth_month", type="month", value="2027-04")
+    assert has_tag(html, "option", value="여성", selected=True)
     assert '<option value="">모름</option>' in html
-    assert re.search(r'name="f-disabled_self" value="false" checked', html)
-    assert re.search(r'name="f-employment_types" value="정규직 근로자" checked', html)
-    assert "자녀 없음" in html and "data-none-toggle checked" in html
+    assert has_tag(html, "input", name="f-disabled_self", value="false", checked=True)
+    assert has_tag(html, "input", name="f-employment_types", value="정규직 근로자", checked=True)
+    assert "자녀 없음" in html and has_tag(html, "input", data_none_toggle=True, checked=True)
     assert "<textarea" in html and "월세</textarea>" in html
     assert "아직 입력한 정보가 없어요" not in html
     assert "3/6" in html  # per-group counters: 3 of the 6 basic fields are filled in

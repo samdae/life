@@ -14,7 +14,8 @@ from life.core import registry
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
 from life.core.profile import view as profile_view
-from life.core.web.server import as_dict, bad_request, me_db, render
+from life.core.web import server
+from life.core.web.server import as_dict, bad_request, me_db, member_of
 
 router = APIRouter()
 
@@ -23,10 +24,10 @@ router = APIRouter()
 def profile_page(request: Request, welcome: int = 0, me=Depends(me_db)):
     profile = profile_repo.get_profile(me)
     share = fields.completeness(profile)
-    return render(request, "profile.html", tab="settings", groups=profile_view.profile_groups(profile),
-                  profile_empty=not profile, welcome=bool(welcome), share=share, share_text=profile_view.share_text(share),
-                  least_percent=round(fields.BENEFIT_MIN_SHARE * 100),
-                  family_size=len(family_repo.list_members(me)))
+    data = {"groups": profile_view.profile_groups(profile), "profile_empty": not profile, "welcome": bool(welcome),
+            "member_name": member_of(request)["name"], "share": share, "share_text": profile_view.share_text(share),
+            "least_percent": round(fields.BENEFIT_MIN_SHARE * 100), "family_size": len(family_repo.list_members(me))}
+    return server.page(request, "profile", data, title="프로필 · life", tab="settings")
 
 
 @router.put("/api/profile")

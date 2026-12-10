@@ -16,10 +16,8 @@ def test_the_page_is_the_form_of_every_group_with_the_share_card(client, me_conn
     assert page.count('<details class="group"') == len([g for g, _ in fields.GROUPS
                                                          if any(f.group == g for f in fields.INPUT_FIELDS)])
     assert "아직 입력한 정보가 없어요" in page and "data-share" in page and "내 정보 0%" in page
-    # fields.js (reading one input) comes before the page's own script, each once
-    scripts = re.findall(r'<script src="(/static/[^"?]+)[^"]*" defer>', page)
-    assert scripts.count("/static/fields.js") == 1 and scripts.count("/static/profile.js") == 1
-    assert scripts.index("/static/fields.js") < scripts.index("/static/profile.js")
+    # a React page (ui/profile.page.tsx; one input is core/profile/ui/fields.tsx)
+    assert "/static/profile.js" not in page and "/static/fields.js" not in page
     assert "<script>" not in page  # nothing inline
 
 
@@ -69,7 +67,7 @@ def test_the_settings_card_says_how_far_and_links_to_the_page(client, me_conn, r
 
 # --- the scripts of these four domains are pages of the shell (docs/impl/00-ground-rules.md 7) --------
 
-PAGE_SCRIPTS = {"profile.js": "profile", "settings.js": "settings", "family.js": "settings", "suggest.js": "settings"}
+PAGE_SCRIPTS = {"settings.js": "settings", "family.js": "settings", "suggest.js": "settings"}
 
 
 def _script(client, name: str) -> str:
@@ -114,7 +112,7 @@ def test_the_page_is_asked_for_again_only_after_the_button_is_free(client):
     settings = _script(client, "settings.js")
     assert settings.count("Life.refresh()") == 2 and "data-theme" not in settings.replace("[data-theme-panel]", "")
     assert re.search(r"modelsError\(e\.message\);\s*return;\s*\}\s*Life\.toast\(\"바꿨어요\.\"\);\s*Life\.refresh\(\);", settings)
-    for name in ("suggest.js", "profile.js"):  # these leave the redraw to the shell
+    for name in ("suggest.js",):  # this one leaves the redraw to the shell
         assert "Life.refresh" not in _script(client, name), name
 
 

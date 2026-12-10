@@ -50,6 +50,18 @@ class _Tags(HTMLParser):
         self.found.append((tag, {k: ("" if v is None else v) for k, v in attrs}))
 
 
+# The state of the form, which the browser keeps in properties, written back as attributes, so that the
+# HTML reads as the server used to send it (value="…", checked, selected, a textarea's text).
+_AS_ATTRIBUTES = """() => {
+  for (const el of document.querySelectorAll("input, textarea, select")) {
+    if (el.type === "checkbox" || el.type === "radio") el.toggleAttribute("checked", el.checked);
+    else if (el.tagName === "TEXTAREA") el.textContent = el.value;
+    else if (el.tagName === "SELECT") for (const o of el.options) o.toggleAttribute("selected", o.selected && el.value !== "");
+    else if (el.type !== "file" && el.type !== "password" && (el.value || el.hasAttribute("value"))) el.setAttribute("value", el.value);
+  }
+}"""
+
+
 def has_tag(html: str, tag: str, **attrs: str) -> bool:
     """Whether `html` has a <tag> with all of `attrs` (data_kind="x" is data-kind="x"), whatever the
     order of its attributes. An attribute given as True only has to be there."""
@@ -119,6 +131,7 @@ class RenderingClient(TestClient):
             page.goto(url, wait_until="load")
             page.wait_for_function("window.LifeReact && window.LifeReact.drawn.count > 0", timeout=5000)
             page.wait_for_timeout(60)  # what the page says once it is on screen (its effects' requests) is said
+            page.evaluate(_AS_ATTRIBUTES)
             html = page.content()
         finally:
             context.close()

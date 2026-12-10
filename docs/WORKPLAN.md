@@ -52,7 +52,7 @@
 - [x] A1. 채팅 시험 다시 돌려 통과(tests/assistant/chat, tests/assistant/suggest), 화면 확인(맨 아래 시작, 되묻기 카드 — 확인만(코드 변경 없음)
       헤더 아래, 진행 바, 사진 첨부, 멈추기)
 - [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain) — afae223
-- [ ] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/`
+- [x] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/` — 018849d
 - [ ] A4. 프로필: profile.html·core/profile/_profile.html + profile.js·fields.js(공용 칸 부품 → `core/profile/ui/fields.tsx`)
 - [ ] A5. 설정: settings.html + 모든 `_settings_*` 칸(about·models·push·theme·usage, family의 account·family,
       suggest의 assistant, profile의 me, appkit의 archived·deleted, benefits의 kinds·runs, briefing의 home) + settings.js·
