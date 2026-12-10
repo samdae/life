@@ -16,7 +16,7 @@ from life.tools.appkit import repo as app_repo
 from life.assistant.chat import repo as chat_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError
-from life.assistant.suggest import nudge
+from life.assistant.suggest import candidates, nudge, prefs, repo
 
 
 def now_at(hour, minute=0, days=0):
@@ -162,13 +162,13 @@ def test_not_interested_rests_the_topic_and_an_answer_brings_one_step_back(me_co
     done = nudge.run(me_conn, now_at(10), FakeProvider({"nudge": LLMError("down")}))
     item = nudge.get_nudge(me_conn, done["id"])["items"][0]
     assert nudge.react(me_conn, item["id"], "dismissed")["reaction"] == "dismissed"
-    assert nudge.candidates(me_conn, config.today_local(), list(nudge.KINDS)) == []
+    assert candidates.gather(me_conn, config.today_local(), list(nudge.KINDS)) == []
     assert nudge.react(me_conn, 9999, "liked") is None
     with pytest.raises(ValueError):
         nudge.react(me_conn, item["id"], "loved")
     nudge.less_often(me_conn)
     nudge.react(me_conn, item["id"], "liked")
-    assert nudge._less(me_conn) == 0
+    assert prefs.less_steps(me_conn) == 0
 
 
 def test_the_chat_prompt_hears_what_the_assistant_said(me_conn, pushed):
@@ -219,8 +219,8 @@ def test_benefits_not_looked_at_and_idle_apps_are_not_brought_up(me_conn, pushed
     idle_and_nearly_done_apps(me_conn)
     today = config.today_local()
     assert set(nudge.KINDS) == set(nudge.KIND_LABELS) == {"app_idea", "shared_app", "interest_news"}
-    assert nudge.candidates(me_conn, today, list(nudge.KINDS)) == []
-    assert nudge.candidates(me_conn, today, ["benefit", "app_care"]) == []  # asked for by name: still nothing
+    assert candidates.gather(me_conn, today, list(nudge.KINDS)) == []
+    assert candidates.gather(me_conn, today, ["benefit", "app_care"]) == []  # asked for by name: still nothing
     provider = FakeProvider({"nudge": {"interests": [], "ideas": [], "intro": "민수님, 찾아온 게 있어요.",
                                        "picks": [{"ref": "c1", "title": "혜택이 있어요", "body": "", "why": "",
                                                   "score": 1.0}]}})
@@ -243,26 +243,26 @@ def test_the_codes_own_words_have_nothing_of_them_either(me_conn, pushed, seeded
 
 def test_a_choice_saved_with_the_removed_kinds_is_harmless(me_conn, pushed):
     past_intro(me_conn)
-    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["app_idea", "shared_app", "benefit", "app_care", "interest_news"]))
+    kv.set(me_conn, prefs.KV_KINDS, json.dumps(["app_idea", "shared_app", "benefit", "app_care", "interest_news"]))
     assert nudge.kinds_of(me_conn) == ["app_idea", "shared_app", "interest_news"]
-    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["benefit", "shared_app", "app_care"]))
+    kv.set(me_conn, prefs.KV_KINDS, json.dumps(["benefit", "shared_app", "app_care"]))
     assert nudge.kinds_of(me_conn) == ["shared_app"]
     assert nudge.due(me_conn, now_at(10)) == "bundle"
     shared_app_by_another()
     done = nudge.run(me_conn, now_at(10), FakeProvider({"nudge": LLMError("down")}))
     assert done["sent"] == "bundle" and done["items"] == 1
 
-    kv.set(me_conn, nudge.KV_KINDS, json.dumps(["benefit", "app_care"]))  # only kinds that are gone: nothing to bring
+    kv.set(me_conn, prefs.KV_KINDS, json.dumps(["benefit", "app_care"]))  # only kinds that are gone: nothing to bring
     assert nudge.kinds_of(me_conn) == []
     me_conn.execute("UPDATE nudges SET day=?", ((config.today_local() - timedelta(days=3)).isoformat(),))
-    kv.delete(me_conn, nudge.KV_DAY)
+    kv.delete(me_conn, prefs.KV_DAY)
     assert nudge.due(me_conn, now_at(10)) is None
     assert nudge.run(me_conn, now_at(10)) == {"skipped": "not_due"}
 
 
 def test_saving_a_choice_drops_the_removed_kinds_and_refuses_unknown_ones(me_conn):
     nudge.set_prefs(me_conn, kinds=["benefit", "interest_news", "app_care"])  # a page opened before they went
-    assert json.loads(kv.get(me_conn, nudge.KV_KINDS)) == ["interest_news"]
+    assert json.loads(kv.get(me_conn, prefs.KV_KINDS)) == ["interest_news"]
     with pytest.raises(ValueError):
         nudge.set_prefs(me_conn, kinds=["interest_news", "spam"])
     assert nudge.kinds_of(me_conn) == ["interest_news"]
@@ -270,7 +270,7 @@ def test_saving_a_choice_drops_the_removed_kinds_and_refuses_unknown_ones(me_con
 
 def old_bundle(conn, days_ago=2):
     """A message sent before the two kinds went, as its rows still are."""
-    return nudge._save(conn, day=(config.today_local() - timedelta(days=days_ago)).isoformat(), kind="bundle",
+    return repo.save(conn, day=(config.today_local() - timedelta(days=days_ago)).isoformat(), kind="bundle",
                        intro="민수님, 찾아온 게 있어요.", items=[
         {"kind": "benefit", "topic": "benefit:7", "title": "월세 세액공제", "body": "받을 수 있는 혜택인데 아직 안 보셨어요.",
          "url": "/items/7", "score": 0.7},
@@ -299,3 +299,48 @@ def test_old_messages_of_the_removed_kinds_still_read(me_conn, pushed):
     prompt = provider.calls[0]["prompt"]
     assert "[제안] 월세 세액공제 → 관심 없어요" in prompt and "[제안] '여행 준비' 거의 끝났어요 → 반응 없음" in prompt
     assert "benefit:7" in prompt  # the topic the member did not want rests, like any other
+
+
+# --- the module was split (2026-12-10): the door still has what other domains use -------------------
+
+
+def test_the_door_keeps_the_names_other_domains_use():
+    """The briefing, the chat, 설정, boot and tests that seed a message find these on
+    life.assistant.suggest.nudge, where all of it lived before the split."""
+    for name in ("unseen", "history_text", "list_nudges", "mark_seen", "get_nudge", "react", "less_often",
+                 "answer_intro", "level_of", "kinds_of", "set_prefs", "weekly_cap", "due", "threshold", "interests",
+                 "start_worker", "stop_worker", "run", "check_now",
+                 "KINDS", "KIND_LABELS", "LEVELS", "LEVEL_LABELS", "REACTIONS", "_save"):
+        assert hasattr(nudge, name), name
+    assert nudge.unseen is repo.unseen and nudge.weekly_cap is prefs.weekly_cap and nudge._save is repo.save
+
+
+def test_check_now_looks_run_up_on_this_module_for_every_member(life_home, monkeypatch):
+    """A test (or a caller) that replaces nudge.run is heard by check_now, and so by the worker."""
+    from life.core.db import util as db_util
+
+    family = db_conn.connect_family()
+    try:
+        other = family_repo.add_member(family, "엄마")
+    finally:
+        family.close()
+    seen = []
+    monkeypatch.setattr(nudge, "run", lambda conn, now, provider=None: seen.append(db_util.member_of(conn)) or "ran")
+    assert nudge.check_now() == {1: "ran", other: "ran"}
+    assert seen == [1, other]
+
+
+def test_the_worker_starts_once_and_stops(life_home, monkeypatch):
+    import threading
+
+    ran = threading.Event()
+    monkeypatch.setattr(nudge, "check_now", lambda: ran.set())
+    nudge.start_worker(poll_seconds=30)
+    try:
+        first = nudge._thread
+        nudge.start_worker(poll_seconds=30)  # already running: the same thread
+        assert nudge._thread is first and first.is_alive()
+        assert ran.wait(5)
+    finally:
+        nudge.stop_worker()
+    assert nudge._thread is None and not first.is_alive()

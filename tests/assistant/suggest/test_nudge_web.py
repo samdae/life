@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from life.core import config
-from life.assistant.suggest import nudge
+from life.assistant.suggest import nudge, repo
 
 from tests.support.web import XLIFE
 
 
 def bundle(conn, *items):
-    return nudge._save(conn, day=config.today_local().isoformat(), kind="bundle", intro="민수님, 찾아온 게 있어요.",
+    return repo.save(conn, day=config.today_local().isoformat(), kind="bundle", intro="민수님, 찾아온 게 있어요.",
                        items=list(items))
 
 
@@ -68,7 +68,7 @@ def test_the_buttons_answer_and_dismissed_stays_quiet(client, me_conn):
 
 
 def test_the_intro_answer_and_the_settings(client, me_conn):
-    intro = nudge._save(me_conn, day=config.today_local().isoformat(), kind="intro", intro="먼저 찾아와도 될까요?",
+    intro = repo.save(me_conn, day=config.today_local().isoformat(), kind="intro", intro="먼저 찾아와도 될까요?",
                         items=[])
     assert 'data-nudge-level="sometimes"' in client.get("/chat").text
     r = client.post("/api/prefs/nudge", json={"level": "sometimes", "nudge_id": intro}, headers=XLIFE)

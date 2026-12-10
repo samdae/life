@@ -1,5 +1,4 @@
-"""먼저 말 거는 비서: the assistant writes to a member first. See docs/APP_CONTAINER.md 7 and
-docs/IMPLEMENTATION.md "먼저 말 거는 비서".
+"""먼저 말 거는 비서: the assistant writes to a member first. docs/impl/43-assistant-suggest.md
 
 How often matters most (the user, 2026-12-10). The rules, from ChatGPT Pulse and Google CC (one
 bundle a day at most) and the studies on proactive assistants (too often and people stop liking
@@ -22,509 +21,46 @@ The message goes to the member's chat and as a push.
 
 Only what the owner should know is brought up (the user, 2026-12-10): benefits not looked at and
 apps not used lately were kinds once (`benefit`, `app_care`) and are gone. The benefits and an
-app's progress are the briefing's. Old rows and saved choices may still name them (REMOVED_KINDS).
+app's progress are the briefing's. Old rows and saved choices may still name them
+(prefs.REMOVED_KINDS).
+
+This module is the run for one member and the server's worker. It is also the door of the domain:
+the briefing (unseen), the chat (list_nudges, mark_seen, history_text) and tests that seed a message
+find the names they use here. The parts: prefs (the member's choice, how often), repo (the tables,
+the member's answers), candidates and news (what code finds), pick (the model's call).
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
-from collections import Counter
-from datetime import date, datetime, timedelta
-from typing import Any
+from datetime import datetime
 
+from life.assistant.suggest import candidates, pick, prefs, repo
 from life.core import config
-from life.core.db import conn as db_conn
 from life.core import family as family_repo
-from life.core.db import kv, util as db_util
-from life.tools.appkit import repo as app_repo
-from life.core.profile import repo as profile_repo
-from life.core.llm.provider import LLMProvider, get_provider, load_schema, render_prompt
-from life.core.evidence import quote_in_text
+from life.core.db import conn as db_conn
+from life.core.db import util as db_util
+from life.core.llm.provider import LLMProvider, get_provider
+
+# The names other domains use, kept on this module (each lives in the part that owns it).
+from life.assistant.suggest.prefs import (  # noqa: F401
+    KIND_LABELS, KINDS, LEVEL_LABELS, LEVELS, REMOVED_KINDS, THRESHOLD, due, ignored_streak, kind_label, kinds_of,
+    level_of, set_prefs, threshold, weekly_cap,
+)
+from life.assistant.suggest.repo import (  # noqa: F401
+    REACTIONS, answer_intro, get_nudge, history_text, interests, less_often, list_nudges, mark_seen, react, unseen,
+)
 
 log = logging.getLogger("life.pipeline")
 
-KINDS = ("app_idea", "shared_app", "interest_news")
-KIND_LABELS = {"app_idea": "새 앱 아이디어", "shared_app": "가족이 만든 앱", "interest_news": "관심 소식"}
-# Kinds that were taken out (2026-12-10: 안 본 혜택, 앱 챙기기). A saved choice, an old page or an old
-# row of nudge_items may still name them: they are read as nothing, never as an error.
-REMOVED_KINDS = ("benefit", "app_care")
-OTHER_KIND_LABEL = "제안"  # what a removed or unknown kind of an old row is called
-NEWS_STRENGTH = 0.6  # interests this strong get news looked up
-NEWS_TOPICS = 3
-NEWS_DAYS = 2
-LEVELS = {"off": 0, "sometimes": 2, "normal": 4, "often": 7}
-LEVEL_LABELS = {"off": "끄기", "sometimes": "가끔", "normal": "보통", "often": "자주"}
-DEFAULT_LEVEL = "normal"
-REACTIONS = ("acted", "liked", "dismissed")
-
-KV_LEVEL = "nudge_level"
-KV_KINDS = "nudge_kinds"
-KV_LESS = "nudge_less"  # how many times 덜 자주 was pressed, less the answers since
-KV_DAY = "nudge_day"  # the day the member's message was decided (sent or not)
-
-FIRST_DAYS = 14
-FIRST_CAP = 3
-MAX_BACKOFF = 2
-IGNORED_PER_STEP = 3
-QUIET_FROM_HOUR = 21
-FIRST_HOUR = 8
-DEFAULT_SLOT = (8, 30)
-SLOT_LAST_HOUR = 20
-SLOT_MIN_TURNS = 5
-THRESHOLD = 0.6
-THRESHOLD_MIN, THRESHOLD_MAX = 0.5, 0.8
-MUTE_DAYS = 30
-REPEAT_DAYS = 7
 MAX_ITEMS = 3
-MAX_IDEAS = 2
-MAX_INTERESTS = 8
-SAID_DAYS = 30
-SAID_MAX = 60
-SAID_CHARS = 200
-SHARED_APP_DAYS = 14
 POLL_SECONDS = 600
 
 INTRO_TEXT = ("{name}님, 가끔 제가 먼저 찾아와서 도움이 될 만한 걸 알려 드려도 될까요? "
               "하루에 한 번 넘지 않게, 반응을 보고 줄일게요.")
 
-
-# --- settings --------------------------------------------------------------------------------------
-
-
-def level_of(conn) -> str:
-    level = kv.get(conn, KV_LEVEL)
-    return level if level in LEVELS else DEFAULT_LEVEL
-
-
-def kind_label(kind: str) -> str:
-    """What a kind is called. A removed or unknown one (an old row) gets a plain word."""
-    return KIND_LABELS.get(kind, OTHER_KIND_LABEL)
-
-
-def kinds_of(conn) -> list[str]:
-    """The kinds the member takes: all of them until they chose. Names that are no kind (a removed
-    one in a choice saved before) are left out."""
-    try:
-        kinds = json.loads(kv.get(conn, KV_KINDS) or "null")
-    except ValueError:
-        kinds = None
-    if not isinstance(kinds, list):
-        return list(KINDS)
-    return [k for k in KINDS if k in kinds]
-
-
-def set_prefs(conn, *, level: str | None = None, kinds: list[str] | None = None) -> None:
-    if level is not None:
-        if level not in LEVELS:
-            raise ValueError("level")
-        kv.set(conn, KV_LEVEL, level)
-        kv.set(conn, KV_LESS, "0")  # a level the member chose starts again from there
-    if kinds is not None:
-        # a removed kind (a page opened before it went) is dropped; anything else unknown is refused
-        if not isinstance(kinds, list) or any(k not in KINDS and k not in REMOVED_KINDS for k in kinds):
-            raise ValueError("kinds")
-        kv.set(conn, KV_KINDS, json.dumps([k for k in KINDS if k in kinds]))
-
-
-def _less(conn) -> int:
-    try:
-        return max(0, int(kv.get(conn, KV_LESS) or 0))
-    except ValueError:
-        return 0
-
-
-# --- what was sent ---------------------------------------------------------------------------------
-
-
-def _nudge(row) -> dict:
-    return dict(row)
-
-
-def list_nudges(conn, *, since: str | None = None, limit: int = 50) -> list[dict]:
-    """Newest first, each with its items."""
-    if since is None:
-        rows = conn.execute("SELECT * FROM nudges ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM nudges WHERE created_at>=? ORDER BY id DESC LIMIT ?",
-                            (since, limit)).fetchall()
-    out = [_nudge(r) for r in rows]
-    for n in out:
-        n["items"] = [dict(r) for r in conn.execute(
-            "SELECT * FROM nudge_items WHERE nudge_id=? ORDER BY id", (n["id"],)).fetchall()]
-    return out
-
-
-def get_nudge(conn, nudge_id: int) -> dict | None:
-    row = conn.execute("SELECT * FROM nudges WHERE id=?", (nudge_id,)).fetchone()
-    if row is None:
-        return None
-    n = _nudge(row)
-    n["items"] = [dict(r) for r in conn.execute(
-        "SELECT * FROM nudge_items WHERE nudge_id=? ORDER BY id", (nudge_id,)).fetchall()]
-    return n
-
-
-def unseen(conn, today: date) -> dict | None:
-    """The newest message of today or yesterday the member has not opened in the chat."""
-    since = (today - timedelta(days=1)).isoformat()
-    row = conn.execute("SELECT * FROM nudges WHERE seen_at IS NULL AND day>=? ORDER BY id DESC LIMIT 1",
-                       (since,)).fetchone()
-    return get_nudge(conn, row["id"]) if row else None
-
-
-def mark_seen(conn, ids: list[int]) -> None:
-    if ids:
-        conn.executemany("UPDATE nudges SET seen_at=? WHERE id=? AND seen_at IS NULL",
-                         [(config.now_iso(), i) for i in ids])
-        conn.commit()
-
-
-def _save(conn, *, day: str, kind: str, intro: str, items: list[dict]) -> int:
-    cur = conn.execute("INSERT INTO nudges (day, kind, intro, created_at) VALUES (?, ?, ?, ?)",
-                       (day, kind, intro, config.now_iso()))
-    nudge_id = cur.lastrowid
-    for it in items:
-        conn.execute(
-            "INSERT INTO nudge_items (nudge_id, kind, topic, title, body, why, say, url, score) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (nudge_id, it["kind"], it["topic"], it["title"], it["body"], it.get("why") or "",
-             it.get("say"), it.get("url"), float(it["score"])))
-    conn.commit()
-    return nudge_id
-
-
-def react(conn, item_id: int, reaction: str) -> dict | None:
-    """The member's answer to one item. None when the item is not theirs."""
-    if reaction not in REACTIONS:
-        raise ValueError("reaction")
-    row = conn.execute("SELECT * FROM nudge_items WHERE id=?", (item_id,)).fetchone()
-    if row is None:
-        return None
-    now = config.now_iso()
-    conn.execute("UPDATE nudge_items SET reaction=?, reacted_at=? WHERE id=?", (reaction, now, item_id))
-    conn.execute("UPDATE nudges SET answered_at=COALESCE(answered_at, ?), seen_at=COALESCE(seen_at, ?) "
-                 "WHERE id=?", (now, now, row["nudge_id"]))
-    conn.commit()
-    if reaction in ("acted", "liked") and _less(conn) > 0:
-        kv.set(conn, KV_LESS, str(_less(conn) - 1))
-    return dict(row) | {"reaction": reaction}
-
-
-def less_often(conn, nudge_id: int | None = None) -> dict:
-    """덜 자주: one step fewer messages. Returns the week's cap after it."""
-    kv.set(conn, KV_LESS, str(min(MAX_BACKOFF, _less(conn) + 1)))
-    if nudge_id is not None:
-        now = config.now_iso()
-        conn.execute("UPDATE nudges SET answered_at=COALESCE(answered_at, ?) WHERE id=?", (now, nudge_id))
-        conn.commit()
-    return {"cap": weekly_cap(conn, config.today_local())}
-
-
-def answer_intro(conn, nudge_id: int, level: str) -> None:
-    set_prefs(conn, level=level)
-    now = config.now_iso()
-    conn.execute("UPDATE nudges SET answered_at=COALESCE(answered_at, ?), seen_at=COALESCE(seen_at, ?) "
-                 "WHERE id=? AND kind='intro'", (now, now, nudge_id))
-    conn.commit()
-
-
-# --- how often -------------------------------------------------------------------------------------
-
-
-def ignored_streak(conn, today: date) -> int:
-    """Messages in a row, newest first, the member left unanswered (a message of today does not
-    count yet)."""
-    streak = 0
-    for row in conn.execute("SELECT day, answered_at FROM nudges ORDER BY id DESC LIMIT 20").fetchall():
-        if row["day"] >= today.isoformat():
-            continue
-        if row["answered_at"]:
-            break
-        streak += 1
-    return streak
-
-
-def backoff(conn, today: date) -> int:
-    return min(MAX_BACKOFF, _less(conn) + ignored_streak(conn, today) // IGNORED_PER_STEP)
-
-
-def weekly_cap(conn, today: date) -> int:
-    base = LEVELS[level_of(conn)]
-    if base == 0:
-        return 0
-    first = conn.execute("SELECT MIN(day) FROM nudges").fetchone()[0]
-    if first is None or (today - date.fromisoformat(first)).days < FIRST_DAYS:
-        base = min(base, FIRST_CAP)
-    return max(1, base >> backoff(conn, today))
-
-
-def threshold(conn, today: date) -> float:
-    """0.6 to start; answers in the last 30 days lower it, 관심 없어요 and silence raise it."""
-    since = (today - timedelta(days=30)).isoformat()
-    counts = Counter(r[0] for r in conn.execute(
-        "SELECT i.reaction FROM nudge_items i JOIN nudges n ON n.id=i.nudge_id "
-        "WHERE n.day>=? AND i.reaction IS NOT NULL", (since,)).fetchall())
-    silent = conn.execute("SELECT COUNT(*) FROM nudges WHERE day>=? AND day<? AND kind='bundle' "
-                          "AND answered_at IS NULL", (since, today.isoformat())).fetchone()[0]
-    value = THRESHOLD - 0.02 * (counts["acted"] + counts["liked"]) + 0.03 * counts["dismissed"] + 0.02 * silent
-    return round(min(THRESHOLD_MAX, max(THRESHOLD_MIN, value)), 3)
-
-
-def send_slot(conn) -> tuple[int, int]:
-    """(hour, minute): the hour the member chats most in the last 30 days, else 08:30."""
-    member = db_util.member_of(conn)
-    rows = conn.execute("SELECT created_at FROM chat_turns WHERE member_id=? ORDER BY id DESC LIMIT 200",
-                        (member,)).fetchall() if member is not None else []
-    hours = []
-    for (created,) in rows:
-        try:
-            at = datetime.fromisoformat(str(created).replace("Z", "+00:00")).astimezone(config.TZ)
-        except ValueError:
-            continue
-        if (datetime.now(config.TZ) - at).days <= 30 and FIRST_HOUR <= at.hour <= SLOT_LAST_HOUR:
-            hours.append(at.hour)
-    if len(hours) < SLOT_MIN_TURNS:
-        return DEFAULT_SLOT
-    return Counter(hours).most_common(1)[0][0], 0
-
-
-def due(conn, now: datetime) -> str | None:
-    """Why today's message may go now: 'intro', 'bundle'; None when not (or not now)."""
-    today = now.date()
-    if level_of(conn) == "off" or kv.get(conn, KV_DAY) == today.isoformat():
-        return None
-    if not FIRST_HOUR <= now.hour < QUIET_FROM_HOUR:
-        return None
-    if (now.hour, now.minute) < send_slot(conn):
-        return None
-    last = conn.execute("SELECT day, kind, answered_at FROM nudges ORDER BY id DESC LIMIT 1").fetchone()
-    if last is None:
-        return "intro"
-    cap = weekly_cap(conn, today)
-    if cap <= 0:
-        return None
-    week = conn.execute("SELECT COUNT(*) FROM nudges WHERE day>?",
-                        ((today - timedelta(days=7)).isoformat(),)).fetchone()[0]
-    if week >= cap:
-        return None
-    gap = max(1, round(7 / cap))
-    if (today - date.fromisoformat(last["day"])).days < gap:
-        return None
-    if not kinds_of(conn):
-        return None
-    return "bundle"
-
-
-# --- candidates ------------------------------------------------------------------------------------
-
-
-def _muted(conn, today: date) -> set[str]:
-    since = (today - timedelta(days=MUTE_DAYS)).isoformat()
-    return {r[0] for r in conn.execute(
-        "SELECT i.topic FROM nudge_items i JOIN nudges n ON n.id=i.nudge_id "
-        "WHERE i.reaction='dismissed' AND n.day>=?", (since,)).fetchall()}
-
-
-def _recent_topics(conn, today: date) -> set[str]:
-    since = (today - timedelta(days=REPEAT_DAYS)).isoformat()
-    return {r[0] for r in conn.execute(
-        "SELECT i.topic FROM nudge_items i JOIN nudges n ON n.id=i.nudge_id WHERE n.day>=?", (since,)).fetchall()}
-
-
-def _ever_topics(conn) -> set[str]:
-    return {r[0] for r in conn.execute("SELECT DISTINCT topic FROM nudge_items").fetchall()}
-
-
-def _days_since(iso: str | None, today: date) -> int | None:
-    if not iso:
-        return None
-    try:
-        at = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if at.tzinfo is not None:
-        at = at.astimezone(config.TZ)
-    return (today - at.date()).days
-
-
-def _shared_apps(conn, today: date, member: int | None) -> list[dict]:
-    out = []
-    names = {m["id"]: m["name"] for m in family_repo.list_members(conn)}
-    for app in app_repo.list_apps(conn, status="active"):
-        if not app.get("shared") or app.get("owner_id") == member:
-            continue
-        age = _days_since(app.get("created_at"), today)
-        if age is None or age > SHARED_APP_DAYS:
-            continue
-        who = names.get(app.get("owner_id"), "가족")
-        out.append({"kind": "shared_app", "topic": f"shared:{app['id']}", "url": f"/apps/{app['id']}",
-                    "title": f"{who}님이 만든 '{app['name']}' 앱이 있어요",
-                    "body": f"{who}님이 가족과 같이 쓰려고 '{app['name']}' 앱을 만들었어요. 한번 열어 보세요.",
-                    "facts": f"{who}님이 {age}일 전에 '{app['name']}' 앱을 만들어 가족과 같이 쓰기로 함",
-                    "score": 0.7})
-    return out
-
-
-def _news(query: str, days: int) -> list[dict]:
-    from life.tools.toolkit import sources
-
-    return sources.google_news(query, days=days, limit=5)
-
-
-def _interest_news(conn, today: date) -> list[dict]:
-    """News on the member's strongest interests (found in their chats): the freshest article per
-    interest, one item each (topic news:<interest>, so a dismissed interest stays quiet 30 days)."""
-    out = []
-    for i in [i for i in interests(conn) if i["strength"] >= NEWS_STRENGTH][:NEWS_TOPICS]:
-        try:
-            found = _news(i["topic"], NEWS_DAYS)
-        except Exception as exc:  # noqa: BLE001 - no news today is fine
-            log.info("nudge: news for %r failed: %s", i["topic"], exc)
-            continue
-        found = [a for a in found if a.get("title") and a.get("url")]
-        if not found:
-            continue
-        a = found[0]
-        out.append({"kind": "interest_news", "topic": f"news:{i['topic']}", "url": a["url"],
-                    "title": _clip(a["title"], 60),
-                    "body": f"'{i['topic']}' 새 소식이에요" + (f" ({a['source']})" if a.get("source") else "")
-                            + (f" 외 {len(found) - 1}건" if len(found) > 1 else "") + ".",
-                    "facts": f"관심사 '{i['topic']}'(\"{_clip(i['quote'], 40)}\") 최근 뉴스: "
-                             + " / ".join(_clip(x["title"], 50) for x in found[:3]),
-                    "score": round(0.5 + 0.2 * i["strength"], 2)})
-    return out
-
-
-def candidates(conn, today: date, kinds: list[str]) -> list[dict]:
-    member = db_util.member_of(conn)
-    found: list[dict] = []
-    if "shared_app" in kinds:
-        found += _shared_apps(conn, today, member)
-    if "interest_news" in kinds:
-        skip_first = _muted(conn, today) | _recent_topics(conn, today)
-        found += [c for c in _interest_news(conn, today) if c["topic"] not in skip_first]
-    skip = _muted(conn, today) | _recent_topics(conn, today)
-    ever = _ever_topics(conn)
-    out = []
-    for c in found:
-        if c["topic"] in skip:
-            continue
-        if c["kind"] == "shared_app" and c["topic"] in ever:
-            continue  # told once is enough
-        out.append(c)
-    return out
-
-
-# --- the model's part ------------------------------------------------------------------------------
-
-
-def _said(conn, today: date) -> list[str]:
-    member = db_util.member_of(conn)
-    rows = conn.execute("SELECT message, created_at FROM chat_turns WHERE member_id=? AND message<>'' "
-                        "ORDER BY id DESC LIMIT ?", (member, SAID_MAX)).fetchall() if member is not None else []
-    out = []
-    for message, created in rows:
-        age = _days_since(created, today)
-        if age is not None and age <= SAID_DAYS:
-            out.append(str(message)[:SAID_CHARS].replace("\n", " "))
-    return list(reversed(out))
-
-
-def interests(conn) -> list[dict]:
-    return [dict(r) for r in conn.execute(
-        "SELECT topic, strength, quote, updated_at FROM member_interests ORDER BY strength DESC").fetchall()]
-
-
-def _save_interests(conn, rows: list[dict], said: str) -> None:
-    keep = []
-    for r in rows[:MAX_INTERESTS]:
-        topic = str(r.get("topic") or "").strip()[:30]
-        quote = str(r.get("quote") or "").strip()
-        if not topic or len(quote) < 4 or not quote_in_text(quote, said):
-            continue
-        keep.append((topic, max(0.0, min(1.0, float(r.get("strength") or 0))), quote[:200], config.now_iso()))
-    if not keep:
-        return
-    conn.execute("DELETE FROM member_interests")
-    conn.executemany("INSERT OR REPLACE INTO member_interests (topic, strength, quote, updated_at) "
-                     "VALUES (?, ?, ?, ?)", keep)
-    conn.commit()
-
-
-def _feedback_text(conn, today: date) -> str:
-    since = (today - timedelta(days=30)).isoformat()
-    lines = []
-    for n in list_nudges(conn, limit=10):
-        if n["day"] < since or n["kind"] != "bundle":
-            continue
-        for it in n["items"]:
-            said = {"acted": "해 줘를 누름", "liked": "좋아요", "dismissed": "관심 없어요"}.get(it["reaction"] or "",
-                                                                                  "반응 없음")
-            lines.append(f"- {n['day']} [{kind_label(it['kind'])}] {it['title']} → {said}")
-    return "\n".join(lines) if lines else "없음"
-
-
-def _apps_text(conn) -> str:
-    rows = app_repo.list_apps(conn, status=None)
-    return "\n".join(f"- {a['name']} ({'쓰는 중' if a['status'] == 'active' else '끝남'})" for a in rows) or "없음"
-
-
-def _clip(text: Any, n: int) -> str:
-    text = " ".join(str(text or "").split())
-    return text if len(text) <= n else text[: n - 1] + "…"
-
-
-def _model_pick(conn, provider: LLMProvider, today: date, name: str, kinds: list[str],
-                found: list[dict]) -> tuple[list[dict], str | None]:
-    from life.core.profile.text import profile_lines as _profile_lines
-
-    said_rows = _said(conn, today)
-    said = "\n".join(said_rows)
-    muted = sorted(_muted(conn, today) | _recent_topics(conn, today))
-    prompt = render_prompt(
-        "nudge", member=name, today=today.isoformat(), kinds=", ".join(kind_label(k) for k in kinds),
-        profile_lines=_profile_lines(profile_repo.get_profile(conn)), apps=_apps_text(conn),
-        said="\n".join(f"- {s}" for s in said_rows) or "없음",
-        interests="\n".join(f"- {i['topic']} ({i['strength']:.1f}): \"{i['quote']}\"" for i in interests(conn)) or "없음",
-        feedback=_feedback_text(conn, today), muted=", ".join(muted) or "없음",
-        candidates="\n".join(f"- c{n}: [{kind_label(c['kind'])}] {c['facts']}" for n, c in enumerate(found, 1))
-        or "없음")
-    data = provider.run("nudge", prompt, schema=load_schema("nudge"), tier="mid").data
-    _save_interests(conn, data.get("interests") or [], said)
-
-    ideas = []
-    if "app_idea" in kinds:
-        skip = _muted(conn, today) | _ever_topics(conn)
-        for idea in (data.get("ideas") or [])[:MAX_IDEAS]:
-            topic = "app:" + _clip(str(idea.get("topic") or "").removeprefix("app:"), 20)
-            quote = str(idea.get("quote") or "").strip()
-            say = _clip(idea.get("say"), 200)
-            if topic == "app:" or topic in skip or not say or len(quote) < 4 or not quote_in_text(quote, said):
-                ideas.append(None)
-                continue
-            ideas.append({"kind": "app_idea", "topic": topic, "say": say, "title": _clip(idea.get("title"), 40),
-                          "body": _clip(idea.get("body"), 120), "score": float(idea.get("score") or 0)})
-    picked, seen = [], set()
-    for p in data.get("picks") or []:
-        ref = str(p.get("ref") or "").strip().lower()
-        base = None
-        try:
-            if ref.startswith("c"):
-                base = found[int(ref[1:]) - 1]
-            elif ref.startswith("i"):
-                base = ideas[int(ref[1:]) - 1]
-        except (ValueError, IndexError):
-            base = None
-        if base is None or base["topic"] in seen:
-            continue
-        seen.add(base["topic"])
-        model = max(0.0, min(1.0, float(p.get("score") or 0)))
-        picked.append({**base, "title": _clip(p.get("title"), 40) or base["title"],
-                       "body": _clip(p.get("body"), 120) or base["body"], "why": _clip(p.get("why"), 50),
-                       "score": round((model + base["score"]) / 2, 3)})
-    return picked, _clip(data.get("intro"), 60) or None
+_save = repo.save  # the old name: a test seeds a message with it
 
 
 # --- one member ------------------------------------------------------------------------------------
@@ -547,56 +83,46 @@ def _push(conn, nudge_id: int, intro: str, items: list[dict]) -> None:
         log.warning("nudge push failed: %s", exc)
         return
     if sent.get("sent"):
-        conn.execute("UPDATE nudges SET pushed=1 WHERE id=?", (nudge_id,))
-        conn.commit()
+        repo.mark_pushed(conn, nudge_id)
 
 
 def run(conn, now: datetime, provider: LLMProvider | None = None, *, force: bool = False) -> dict:
     """Send the member's message when it is due (force: whenever it may go at all today)."""
     today = now.date()
-    why = due(conn, now)
-    if why is None and force and level_of(conn) != "off":
-        why = "intro" if conn.execute("SELECT 1 FROM nudges LIMIT 1").fetchone() is None else "bundle"
+    why = prefs.due(conn, now)
+    if why is None and force and prefs.level_of(conn) != "off":
+        why = "bundle" if repo.any_sent(conn) else "intro"
     if why is None:
         return {"skipped": "not_due"}
-    kv.set(conn, KV_DAY, today.isoformat())
+    prefs.mark_decided(conn, today)
     name = _name(conn)
     if why == "intro":
         intro = INTRO_TEXT.format(name=name)
-        nudge_id = _save(conn, day=today.isoformat(), kind="intro", intro=intro, items=[])
+        nudge_id = repo.save(conn, day=today.isoformat(), kind="intro", intro=intro, items=[])
         _push(conn, nudge_id, intro, [])
         return {"sent": "intro", "id": nudge_id}
 
-    kinds = kinds_of(conn)
-    found = candidates(conn, today, kinds)
+    kinds = prefs.kinds_of(conn)
+    found = candidates.gather(conn, today, kinds)
     picked: list[dict] = []
     intro = None
     try:
-        picked, intro = _model_pick(conn, provider or get_provider(), today, name, kinds, found)
+        picked, intro = pick.pick(conn, provider or get_provider(), today, name, kinds, found)
     except Exception as exc:  # noqa: BLE001 - the code's own candidates and words still go
         log.warning("nudge: model call failed for member %s: %s", db_util.member_of(conn), exc)
         picked = [{**c, "why": ""} for c in found]
-    bar = threshold(conn, today)
+    bar = prefs.threshold(conn, today)
     picked = sorted((p for p in picked if p["score"] >= bar), key=lambda p: -p["score"])[:MAX_ITEMS]
     if not picked:
         return {"skipped": "nothing_good", "candidates": len(found), "threshold": bar}
     intro = intro or f"{name}님, 오늘 찾아온 게 {len(picked)}가지 있어요."
-    nudge_id = _save(conn, day=today.isoformat(), kind="bundle", intro=intro, items=picked)
+    nudge_id = repo.save(conn, day=today.isoformat(), kind="bundle", intro=intro, items=picked)
     _push(conn, nudge_id, intro, picked)
     return {"sent": "bundle", "id": nudge_id, "items": len(picked), "threshold": bar}
 
 
-def history_text(conn, since: str | None) -> str:
-    """What the assistant said first since `since`, for the chat's prompt."""
-    lines = []
-    for n in reversed(list_nudges(conn, since=since, limit=5)):
-        lines.append(f"비서(먼저 보냄, {n['day']}): {n['intro']}")
-        for it in n["items"]:
-            lines.append(f"  - {it['title']}: {it['body']}" + (f" (해 줘 = \"{it['say']}\")" if it.get("say") else ""))
-    return "\n".join(lines)
-
-
 def check_now(provider: LLMProvider | None = None) -> dict:
+    """run() for every member of the family: {member id: what it said}."""
     family = db_conn.connect_family()
     try:
         members = [m["id"] for m in family_repo.list_members(family)]
