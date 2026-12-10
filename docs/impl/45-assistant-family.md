@@ -59,7 +59,22 @@ from their own file.
   closed 비밀번호 바꾸기 (`current`, `password`, `password2`; the two new ones are compared in
   `family.js`; the hint names `scripts\life.ps1 set-password --member <id>` for a forgotten one) and
   로그아웃.
-- `family.js` posts to the API below, then `Life.refresh()` or a toast.
+- The rows that come and go carry a key for the shell's redraw in place: `data-key="member-<id>"`,
+  `data-key="invite-<id>"`.
+
+`static/family.js` registers `Life.page("settings", { mount(root), update(root), unmount() })`. Its
+two listeners (`submit`, `click`) sit on the page's root and find a card's elements when something in
+it is pressed, so a card the shell drew again in place needs no binding again; `unmount` takes them
+off. It posts to the API below.
+
+- 취소, 빼기 and 이름 바꾸기 ask for the page again (`Life.refresh()`) when the request went through:
+  after `Life.busy` is over, never inside its work.
+- 링크 만들기 and 비밀번호 바꾸기 ask for no redraw (a toast; the forms are emptied).
+- **The link just made** is the one thing the script keeps while the page is shown, because no later
+  answer of the server holds it. While it is up the box has the class `is-editing`, so the shell does
+  not draw the page again by itself (the new invitation shows in the list at the next redraw, as
+  before); and `update` puts the link back into a card that was drawn again. It is dropped when the
+  page is left.
 
 ## 4. API
 
