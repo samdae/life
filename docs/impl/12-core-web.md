@@ -1,9 +1,192 @@
 # 12. Core: the web shell
 
-Code: `life/core/web/`, `life/boot.py`, `life/cli_web.py`
+Code: `life/core/web/`, `life/boot.py`, `life/cli_web.py` · Tests: `tests/web/`, `tests/core/test_live.py`,
+`tests/core/test_auth.py`
 
-The gate (headers, X-Life, login), render, templates and static files found by name, error pages, base.html, the tab bar, `app.js` (`Life.*`), page swapping, redrawing what changed, live refresh (SSE), the service worker, shared CSS.
+What every domain's pages stand in: the gate, one way to answer, templates and static files found by
+name, `base.html` with the tab bar, `app.js` (`Life.*`), and the shell that swaps pages in and keeps
+a page in step with the data without loading it again.
 
-> **Not filled yet.** Move here, with today's module and file names, what
-> [_old-implementation.md](_old-implementation.md) says in sections 9.1 (the shell's part), 9.4 (base, app.js, motion, sw, style), 9.5, and describe what the refactor
-> added. Filled by the main session (shell).
+```
+server.py     folders of every domain, static_url, render, the answers, the gate, install()
+routes.py     core's own addresses: /healthz, login and logout, POST /api/actions/{key},
+              GET /api/events, the push devices, sw.js, the icons
+live.py       the watch on the database files behind GET /api/events
+fmt.py        template filters (kdate, dday, kdatetime, safe_url, ...)
+templates/    base.html, login.html, setup.html, error.html, _macros.html
+static/       app.js, motion.js, sw.js, style.css, icons/, manifest.webmanifest
+```
+
+## 1. Assembly (`life/boot.py`)
+
+`DOMAINS` names every domain's `routes.py`, bottom layer first. `load()` imports them (each registers
+what it offers: its app and report, actions, workers, start-up steps, sections of 설정, style sheets);
+`create_app()` then checks that no template or static name exists twice (`server.check_unique`),
+installs the shell (`server.install`) and includes each module's `router`. On start-up: `init_all()`,
+`registry.run_startup()`, and `registry.start_workers()` unless `LIFE_DISABLE_WORKER=1`.
+
+Anything that reads the registry outside the server (a script, a test) calls `boot.load()` first;
+`tests/conftest.py` does it once per session. `life serve` (`cli_web.py`) runs `create_app()` under
+uvicorn on `127.0.0.1:<settings().port>`.
+
+## 2. `server.py`
+
+- **Folders.** `TEMPLATE_DIRS` and `STATIC_DIRS` are every `<domain>/templates` and
+  `<domain>/static` under `life/`, the shell's own first. `render(request, "chat.html")` and
+  `/static/chat.js` therefore need no folder, and a name used twice is an error at start-up.
+- `static_url(name)` → `/static/<name>?v=<10 hex of the content>`; `/static/` answers
+  `Cache-Control: no-cache`. A changed file gets a new address at once; the shell reads these
+  addresses to tell a newer build (section 5).
+- `add_stylesheet(name)`: a domain's own CSS, linked on every page after `life-ui.css` and
+  `style.css`. `template_globals(**values)`: names a domain's templates use everywhere.
+- Dependencies: `policy_db`, `me_db` (the logged-in member's file with the family's attached),
+  `family_db`; `member_of(request)`.
+- Answers: `render(request, name, *, status=200, tab=None, **context)` (adds `page_name` = the
+  template's name, `theme`, `member`); `error_page(request, status, message, detail=None)`;
+  `json_error(status, message)` → `{"error": message}`; `bad_request(message)`; `as_dict(payload)`,
+  `values_of(payload)`; `setup_page(request)` (503 until a password is set).
+- **The gate** (`security_middleware`, on every request), in this order:
+  1. an API write (`/api/…`, not GET/HEAD/OPTIONS) without the header `X-Life: 1` → 403;
+  2. public paths pass (`/login`, `/healthz`, `/sw.js`, the manifest, the favicon, `/static/`, `/join/`);
+  3. no password set → 503 (the setup page, or JSON for an API);
+  4. no session → 401 JSON for an API, else 303 to `/login?next=…`; with one, `request.state.member`.
+  Every response gets `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` (unless
+  the route set a stricter one: an app's frame), `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`. An unhandled error is logged and answered as the usual 500.
+- `install(app)` adds the gate, `/static`, and the error handlers: 404/405 pages or JSON,
+  `ActionError` → its status and message in the usual shape, a request FastAPI could not read → 400.
+
+## 3. `routes.py`: core's own addresses
+
+| | |
+|---|---|
+| `GET /healthz` | `{ok: true}` |
+| `GET /login`, `POST /login`, `POST /logout` | chapter 10 (auth) |
+| `POST /api/actions/{key}` `{args, typed?}` | runs a registered action for the member (`life.core.actions`): `{ok, result}`; what `Life.act` calls |
+| `GET /api/events` | the live stream of an open page (section 6) |
+| `GET /api/push/key` | the VAPID public key |
+| `POST /api/push/subscribe` `{endpoint, keys}` | action `push.on` (this device; not offered to the chat) |
+| `POST /api/push/unsubscribe` `{endpoint}` | action `push.off` (this device) |
+| `POST /api/push/test` | action `push.test` → `{sent, removed, failed}` |
+| `GET /sw.js`, `/manifest.webmanifest`, `/favicon.ico` | files |
+
+## 4. `base.html` and what a page is
+
+Every page extends `base.html`: blocks `title`, `content` (inside `<main>`), `scripts`.
+
+- `<html data-theme? data-nav="tab|deep" data-tab-index>`: the theme chosen in 설정 (absent = follow
+  the phone), and where the page sits for the motion (tab pages: 홈 0, 브리핑 1, 설정 2).
+- `<body data-app>` on every page of the app (absent on login and setup: `bare`); class `app-mode`
+  (an app's full screen, no tab bar) or `chat-mode`.
+- `<main id="main" data-page="<template name>" class="shell …">`: the page. Its script registers
+  under that name (`Life.page`).
+- The tab bar `nav.tabbar` (홈, 브리핑, 설정, and the round chat button) on tab pages.
+- Scripts, all `defer`: `life-ui.js`, `app.js`, then the page's own. `motion.js` is in `<head>`
+  without defer. No inline script or style (CSP).
+
+## 5. `app.js`: `Life.*` and the shell
+
+```js
+Life.page(name, {mount(root), unmount(), update(root)?, live?})   // a page's script (below)
+Life.go(url, {replace}?)        // to another page of life: swapped in
+Life.refresh()                  // this page again with the server's data: Promise<changed>
+Life.act(key, args, typed)      // run an action (POST /api/actions/{key})
+Life.api(method, url, body)     // fetch with X-Life; throws Error(message) with .status and .data; 401 → login
+Life.busy(button, work, label?) // disabled and .is-busy while work() runs
+Life.showError(box, text); Life.errorBox(el); Life.toast(message, opts); Life.confirm(message, opts)
+Life.push.{supported, current, subscribe, unsubscribe}
+Life.patch(live, was, now)      // the shell's own; exposed for tests
+```
+
+### Pages
+
+A page's script keeps nothing between showings. `mount(root)` runs when its page is on screen
+(`root` is `<main>`), `unmount()` before it leaves: stop timers and streams, remove listeners put
+outside `root`. Several scripts may name the same page (설정 is made of the sections of many
+domains): each is mounted.
+
+### Swapping pages
+
+A click on a link to another page of life does not load a document. The shell fetches the page,
+loads the scripts it names that are not loaded yet, and inside a view transition replaces `<main>`,
+the tab bar, `<title>`, the theme and motion attributes of `<html>` and the class of `<body>`; then
+the old page's parts are unmounted and the new page's mounted. History and scroll are the shell's:
+`pushState` per page, the scroll position kept in the entry's state and put back on back/forward
+(and after a full load).
+
+- Taken: same-origin links without `target`, `download` or `data-full-load`, to a path that is not
+  a file or one of `/static`, `/api`, `/files`, `/login`, `/logout`, `/setup`. A link to the page
+  on screen scrolls to its top and refreshes it; a `#jump` inside the page is the browser's.
+- Loaded whole instead (always correct, only slower): an answer that is not a page of the app (a
+  file, the login after the session ended), and **a newer build**: a script or style sheet the page
+  names with another `?v=` than the one loaded. So after a deploy an open app picks up the new
+  files at its next step.
+- A press on a link (`pointerdown`) starts the fetch; the click a moment later uses it.
+- An open sheet or dialog is closed first (`LifeUI.closeLayers`, with the history step it added);
+  the kit's own history steps (same address) are left to the kit.
+- Motion: `motion.js` gives the kind (`tab-next`, `tab-prev`, `push`, `back`) from where the two
+  pages sit; `style.css` "moving between pages" animates only `<main>`. A slow fetch shows
+  `.go-bar` after 200 ms. A full load moves the same way (the browser's own transition).
+
+### Refreshing: only what changed
+
+`Life.refresh()` fetches the page again and compares the server's `<main>` with the one the page was
+drawn from (`motion.js` keeps the first, before any script touches it). Nothing different: nothing
+happens. Otherwise:
+
+- **In place** when every mounted part has `update` (a page without a script counts): `patch` walks
+  the server's old and new trees together and changes the live elements only where the two differ.
+  What did not change stays the same node, with its listeners, focus, scroll, typed text, open
+  `<details>`. Children are followed by `id` or one of `data-key`, `data-coming`, `data-app-key`,
+  `data-item-id`, `data-question`, `data-turn`, `data-id` (**give the rows of a list `data-key`**),
+  the rest by kind and order. Where the page itself changed a part since (the kit drew a picker, a
+  script added or moved rows), that part takes the server's children as they are. Then each part's
+  `update(root)` runs: a script that listens on `root` leaves it empty; one that listens on elements
+  binds the new ones.
+- **Anew** otherwise: unmount, a new `<main>`, mount; the scroll stays.
+
+`refresh` never reloads unless the page is no longer the app's (logged out, a newer build).
+
+## 6. Live: the page follows the data (`live.py`)
+
+`GET /api/events` is an event stream. It says `hello`, then `change` whenever the member's data
+changed, and a comment every 20 s so nothing in between closes it.
+
+- What is watched is the database files: `PRAGMA data_version` moves when another connection
+  commits. A change counts whoever made it (a request, the chat's worker, the nightly run in another
+  process); nobody has to announce it. One thread (`life-live`) looks once a second at the files of
+  the members with an open page (their own, the family's, the policy database); a stream only
+  waits for its member's number, so it costs the event loop nothing. Pages of one member share a
+  `Watch`; it closes with the last page.
+- `app.js` on `change`: refresh, unless the page says `live: false` (it keeps itself current) or
+  the member is in the middle of something: a sheet or dialog is open, a text field has the focus,
+  something is `.is-busy` or `.is-editing`. Then it tries again shortly. A change that changed
+  nothing on this page makes the next ones wait longer (2 s up to 60 s) until the member does
+  something or the page really changes.
+- Hidden, the page closes its stream; shown again after more than 3 s it refreshes once. After the
+  stream breaks (the server restarted) the browser reconnects and the page refreshes once.
+
+```python
+POLL_SECONDS = 1.0; TICK_SECONDS = 0.5; PING_SECONDS = 20.0; RETRY_MS = 3000
+class Watch: look() -> bool; version; streams; close()
+def open_watch(member_id) -> Watch; close_watch(watch); stop()
+async def stream(member_id, gone, ...) -> AsyncIterator[str]
+```
+
+## 7. The rest of `static/`
+
+- `motion.js`: `LifeMotion.here(doc?)`, `LifeMotion.type(from, now, traverse)`, `LifeMotion.served`;
+  sets the transition's type on a full load (`pagereveal`).
+- `sw.js`: web push only (shows the notice; a tap focuses or opens the app at the notice's `url`;
+  `quiet_on` skips a notice about a page that is open in front). It caches nothing.
+- `style.css`: the shared rules (shell, tab bar, cards, rows, motion). A domain's own rules go in its
+  own file (`server.add_stylesheet`).
+- `app.js` also carries, for every page: 다가오는 일 ✓ (`[data-coming-seen]`), the item state buttons
+  (`[data-set-state]`) and "이런 종류는 참고로만" (`[data-kind-hide]`).
+
+## 8. Tests
+
+`tests/web/` (every domain's pages and API together), `tests/core/test_live.py` (the watch across
+connections, the stream's lines), `tests/core/test_auth.py` (the gate). The shell's behaviour in a
+browser is checked by hand on a scratch server (its own `LIFE_HOME` and port): swap, back, scroll,
+a change made by another process showing up in place.

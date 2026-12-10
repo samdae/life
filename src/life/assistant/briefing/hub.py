@@ -43,17 +43,27 @@ def seen_rows(me, today) -> dict[str, str]:
     return {k: d for k, d in seen.items() if isinstance(d, str) and d >= today_s} if isinstance(seen, dict) else {}
 
 
-def coming_rows(me, reports: list, today: date) -> list[dict]:
+def coming_rows(me, reports: list, today: date, *, hidden: bool = True) -> list[dict]:
     """What is coming across the apps, for the top of the home and the briefing: every report's
     Coming in one list by date. A row the member marked 확인 stays hidden (its key holds its date,
-    so a moved date shows it again)."""
+    so a moved date shows it again); hidden=False lists those too."""
     rows = [{"key": c.key, "date": c.date, "days": (date.fromisoformat(c.date) - today).days, "title": c.title,
              "icon": c.icon or r.app.icon, "source": c.source or r.app.name, "url": c.url, "remind": c.remind}
             for r in reports for c in r.coming]
-    hidden = seen_rows(me, today)
-    rows = [r for r in rows if r["key"] not in hidden]
+    if hidden:
+        seen = seen_rows(me, today)
+        rows = [r for r in rows if r["key"] not in seen]
     rows.sort(key=lambda r: (r["date"], r["title"]))
     return rows
+
+
+def app_order(me) -> list[str]:
+    """The member's order of the home's app icons (keys of _grid_items); [] until they move one."""
+    try:
+        order = json.loads(kv.get(me, KV_APP_ORDER) or "[]")
+    except ValueError:
+        return []
+    return [k for k in order if isinstance(k, str)] if isinstance(order, list) else []
 
 
 def _grid_items(me, reports: list) -> list[dict]:
@@ -68,11 +78,7 @@ def _grid_items(me, reports: list) -> list[dict]:
                       "badge": r.badge if r else 0, "badge_label": r.badge_label if r else ""})
     items += [{"key": r.app.key, "url": r.app.url, "icon": r.app.icon, "name": r.app.name, "color": r.app.color,
                "badge": r.badge, "badge_label": r.badge_label} for r in reports if r.app.made]
-    try:
-        order = json.loads(kv.get(me, KV_APP_ORDER) or "[]")
-    except ValueError:
-        order = []
-    rank = {k: i for i, k in enumerate(order)} if isinstance(order, list) else {}
+    rank = {k: i for i, k in enumerate(app_order(me))}
     return sorted(items, key=lambda it: (rank.get(it["key"], len(rank)), items.index(it)))
 
 

@@ -106,8 +106,13 @@ def purge_app(ctx, app_id: int) -> dict:
 ## 5. The report (`life.core.report`): one shape for every app
 
 An app does not draw its part of the home, the briefing or a push. Its `report.py` returns a `Report`
-(`tiles`, `coming`, `notices`, `progress`, `ideas`, `context`, `badge`) and the assistant's templates
-(chapter 40) draw every app alike. The apps a member made are reported by `life.tools.appkit.report`.
+and the assistant's templates draw every app alike (chapter 40 has the table of what each field
+becomes): `tiles` (its numbers; the first is its headline), `coming` (dates; `remind` = said in the
+morning push), `notices` (`style`: `row`, `callout`, `note`, `banner`), `count`, `note`, `facts`,
+`summary`, `empty`, `progress`, `next`, `badge`, `digest` (its own part of the morning push),
+`weekly` (its line of the weekly push). An app counts its days from `ctx.today`. The apps a member
+made are reported by `life.tools.appkit.report`. A new app shows on the home, in the briefing and in
+the pushes by returning a `Report`: it adds no template and the briefing gets no line of code.
 
 ## 6. Events (`life.core.events`)
 
@@ -128,10 +133,18 @@ does not depend on it: the live refresh watches the databases (chapter 12).
     unmount: function () { /* stop timers, close streams */ },
   });
   ```
-  Not `DOMContentLoaded`, not code that runs at load and assumes its page is there.
+  Not `DOMContentLoaded`, not code that runs at load and assumes its page is there. Listeners put
+  on `window` or `document` are removed in `unmount`; prefer listening on `root`.
 - After a change: `Life.refresh()`, never `location.reload()`. To another page: `Life.go(url)`, never
-  `location.assign()`. The shell redraws only what changed and swaps pages without a full load
-  (chapter 12); a page that follows these rules gets both for free.
+  `location.assign()`. Pages are swapped in without a full load, and a page follows the data by
+  itself: when anything changes the member's data (another device, the chat's worker, the nightly
+  run), the open page is refreshed (chapter 12).
+- A refresh changes only what the server changed when every script of the page has
+  `update: function (root) { ... }` (empty when it listens on `root`; else bind the new elements
+  there). Without it the page is drawn anew (unmount, a new `<main>`, mount), which is correct but
+  loses typed text and open panels. Give the rows of a list `data-key="<id>"` so a row is followed
+  when rows come and go. `live: false` for a page that keeps itself current (it polls or streams).
+- A link that must load a document (a download, a page outside the app): `data-full-load`.
 - `Life.api(method, url, body)` for requests (adds the `X-Life` header, throws with the server's
   message); `Life.busy(button, fn)`, `Life.showError(box, text)`, `Life.errorBox(el)`, `Life.toast`,
   `Life.confirm`. Components and their classes: the UI kit (chapter 20, `/settings/ui`).

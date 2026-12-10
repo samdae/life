@@ -1,4 +1,5 @@
-"""The shell's own addresses: health, the service worker and icons, logging in and out, the devices that get push notices.
+"""The shell's own addresses: health, the service worker and icons, logging in and out, running an action,
+the live stream of an open page, the devices that get push notices.
 
 docs/impl/12-core-web.md"""
 
@@ -7,12 +8,14 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 
 from life.core import actions, auth, push
 from life.core import family as family_repo
+from life.core.actions import ActionError, Param, action
 from life.core.context import Ctx
-from life.core.web.server import as_dict, bad_request, family_db, me_db, render, setup_page, static_path
+from life.core.web import live
+from life.core.web.server import as_dict, family_db, me_db, render, setup_page, static_path
 
 router = APIRouter()
 
@@ -34,6 +37,15 @@ def run_action(key: str, request: Request, payload: Any = Body(None), me=Depends
     with Ctx.of(request, me) as ctx:
         result = actions.run(ctx, key, data.get("args"), typed=data.get("typed"))
     return {"ok": True, "result": result}
+
+
+@router.get("/api/events")
+async def live_events(request: Request):
+    """The stream an open page listens to (app.js): it says when the member's data changed, and the
+    page then asks for itself again (life.core.web.live)."""
+    return StreamingResponse(live.stream(request.state.member["id"], request.is_disconnected),
+                             media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/sw.js")
@@ -126,33 +138,56 @@ def push_key():
     return {"key": push.ensure_vapid_keys()[1]}
 
 
+@action("push.on", label="이 기기에서 알림 받기", chat=False, where="/settings",
+        params={"endpoint": Param("str"), "p256dh": Param("str"), "auth": Param("str"),
+                "user_agent": Param("str", required=False)},
+        help="알림은 받을 기기에서 직접 켜야 해요: 설정 > 알림.")
+def push_on(ctx, endpoint: str, p256dh: str, auth: str, user_agent: str | None = None) -> dict:
+    """Keep this device's push subscription (the browser made it; the member allowed notices there)."""
+    if not (endpoint.startswith("https://") and p256dh and auth):
+        raise ActionError(400, "알림 구독 정보가 올바르지 않아요.")
+    push.upsert_subscription(ctx.me, endpoint=endpoint, p256dh=p256dh, auth=auth,
+                             user_agent=(user_agent or "")[:300] or None)
+    return {"ok": True}
+
+
+@action("push.off", label="이 기기의 알림 끄기", chat=False, where="/settings",
+        params={"endpoint": Param("str")}, help="알림은 그 기기에서 직접 꺼야 해요: 설정 > 알림.")
+def push_off(ctx, endpoint: str) -> dict:
+    if not endpoint:
+        raise ActionError(400, "요청 내용을 확인해 주세요.")
+    push.delete_subscription(ctx.me, endpoint)
+    return {"ok": True}
+
+
+@action("push.test", label="알림 시험 보내기", confirm="none", where="/settings",
+        describe=lambda ctx, args: "알림을 켠 기기로 시험 알림을 보내요.",
+        help="알림이 잘 오는지 시험 알림을 보낼 때.")
+def push_test_send(ctx) -> dict:
+    """One notice to every device of the member: {sent, removed, failed}."""
+    return push.send_push(ctx.me, {"title": "life 알림 확인",
+                                   "body": "알림이 잘 도착했어요.\n아침 브리핑은 이렇게 할 일과 혜택을 몇 줄 보여 드려요.",
+                                   "url": "/settings", "tag": "test"})
+
+
 @router.post("/api/push/subscribe")
 def push_subscribe(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
-    data = as_dict(payload)
-    keys = as_dict(data.get("keys")) if data else None
-    endpoint = data.get("endpoint") if data else None
-    if not (isinstance(endpoint, str) and endpoint.startswith("https://") and keys
-            and isinstance(keys.get("p256dh"), str) and keys["p256dh"]
-            and isinstance(keys.get("auth"), str) and keys["auth"]):
-        return bad_request("알림 구독 정보가 올바르지 않아요.")
-    push.upsert_subscription(me, endpoint=endpoint, p256dh=keys["p256dh"],
-                                auth=keys["auth"],
-                                user_agent=(request.headers.get("user-agent") or "")[:300] or None)
-    return {"ok": True}
+    """{endpoint, keys: {p256dh, auth}}: what the browser's subscription.toJSON() gives."""
+    data = as_dict(payload) or {}
+    keys = as_dict(data.get("keys")) or {}
+    args = {"endpoint": data.get("endpoint"), "p256dh": keys.get("p256dh"), "auth": keys.get("auth"),
+            "user_agent": request.headers.get("user-agent")}
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "push.on", args)
 
 
 @router.post("/api/push/unsubscribe")
-def push_unsubscribe(payload: Any = Body(default=None), me=Depends(me_db)):
-    data = as_dict(payload)
-    endpoint = data.get("endpoint") if data else None
-    if not isinstance(endpoint, str) or not endpoint:
-        return bad_request()
-    push.delete_subscription(me, endpoint)
-    return {"ok": True}
+def push_unsubscribe(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "push.off", {"endpoint": (as_dict(payload) or {}).get("endpoint")})
 
 
 @router.post("/api/push/test")
-def push_test(me=Depends(me_db)):
-    return push.send_push(me, {"title": "life 알림 확인",
-                               "body": "알림이 잘 도착했어요.\n아침 브리핑은 이렇게 할 일과 혜택을 몇 줄 보여 드려요.",
-                               "url": "/settings", "tag": "test"})
+def push_test(request: Request, me=Depends(me_db)):
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "push.test")
