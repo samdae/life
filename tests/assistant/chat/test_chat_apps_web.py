@@ -114,7 +114,7 @@ def test_the_ui_gallery_shows_every_part(client):
                  "class=\"subtabs\"", "skeleton", "accordion", 'data-demo="sheet"', 'data-demo="confirm"',
                  'data-demo="toast-action"', 'data-demo="month"', "accent-pink tinted"):
         assert part in page, part
-    assert "/static/gallery.js" in page and 'class="tab is-active" aria-current="page"' in page
+    assert 'data-page="ui"' in page and 'class="tab is-active" aria-current="page"' in page
 
 
 def test_chat_api_queues_a_turn(client, me_conn):

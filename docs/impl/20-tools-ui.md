@@ -13,10 +13,9 @@ A screen differs from another only by its accent colour. Every part is on one pa
 ```
 life/tools/ui/
   routes.py            GET /settings/ui (the gallery); boot.py loads it
-  templates/ui.html    the gallery page
   static/life-ui.css   every token and component
   static/life-ui.js    window.LifeUI: the moving parts (sheets, dialogs, toasts, pickers, charts)
-  static/gallery.js    Life.page("ui"): makes the gallery's samples move
+  ui/gallery.page.tsx  the gallery page (React, page name ui) and its moving samples
 ```
 
 - The kit has no Python API. What other domains use is the **class names**, the **tokens**
@@ -29,7 +28,7 @@ life/tools/ui/
 - **The two files keep their names and stay one file each.** `life.tools.appkit.screen` reads
   `tools/ui/static/life-ui.css` and `life-ui.js` by path at import and puts them inside every app
   frame (section 2). `tests/tools/appkit/test_screen.py` checks they are there whole.
-- A new part goes into the gallery (`ui.html`) in the same change, and into the list the builder's
+- A new part goes into the gallery (`ui/gallery.page.tsx`) in the same change, and into the list the builder's
   model reads (`assistant/builder/prompts/build_screen.md`, "life의 부품", chapter 42) when app screens
   should use it.
 - The layout of life's own pages (shell, tab bar, chat dock, app bar, home grid, and the gallery's
@@ -359,48 +358,42 @@ sheet's form, a screen drawn again). A page calls it only for nodes it has not p
 
 ## 6. The gallery: `/settings/ui`
 
-`GET /settings/ui` (`routes.ui_gallery`, any logged-in member) renders `ui.html` under the 설정 tab
-with `colors`, the names of `spec.COLORS`. 설정 → life 정보 links to it. It is where a part is looked
-at before it is used, and where a change to the kit is checked in both themes.
+`GET /settings/ui` (`routes.ui_gallery`, any logged-in member) is the React page `ui`
+(`ui/gallery.page.tsx`, chapter 12) under the 설정 tab; its data is `colors`, the names of
+`spec.COLORS`. 설정 → life 정보 links to it. It is where a part is looked at before it is used, and
+where a change to the kit is checked in both themes.
 
 - Groups, each a `section.gallery-group`: 앱 색 (a `.tinted` primary button per colour); 글자; 버튼;
   뱃지, 알약, 칩, 태그; 카드와 알림; 목록; 숫자; 입력; 탭; 달력; 시트, 확인, 토스트, 고르기; 비었을 때,
-  불러올 때, 접기.
+  불러올 때, 접기; and life 화면의 React 부품 (`Badge`, `BusyButton`, `ErrorLine` of `core/web/ui`,
+  which only life's own pages have).
 - At the top a `.segmented` 지금 테마 / 밝게 / 어둡게 (`[data-gallery-theme]`, radios `preview_theme`)
-  previews a theme on this page only: it sets `data-theme` on `<html>` and saves nothing. The saved
-  choice is 설정 → 화면 테마.
-- `static/gallery.js` is `Life.page("ui", {mount, unmount, update, live: false})`. `mount(root)`
-  finds the samples under `root` by `data-demo="<name>"` and makes them move: `busy` (a button that
-  waits 1.5 s through `Life.busy`), `chips`, `subtabs`, the ring (`[data-demo-ring="62"]` is
-  replaced by `LifeUI.ring`), `bars` (`barChart`), `#ui-range` with `range-out`, `month` with
-  `month-out` (`monthView` with four marked days of this month), and the buttons `sheet`, `confirm`,
-  `confirm-danger`, `alert`, `close-layers` (겹친 창 함께 닫기: an alert over a sheet, closed
-  together by `closeLayers()` after 1.5 s), `toast`, `toast-action`, `pick-date`, `pick-month`,
-  `pick-time`, `pick-option` (`pick-out` shows what a dialog or a picker answered, and that the two
-  layers were closed). `unmount()` takes every listener away, lets a waiting button go, and puts
-  back the theme the page came with (and the switch on 지금 테마), so a preview never follows the
-  member to another page. A sheet, dialog or toast a sample opened is the kit's own and closes as
-  everywhere.
+  previews a theme on this page only: it sets `data-theme` on `<html>` and saves nothing; when the page
+  leaves, the theme it came with is put back. The saved choice is 설정 → 화면 테마.
+- The samples carry `data-demo="<name>"` and move: `busy` (a `BusyButton` that waits 1.5 s), `chips`,
+  `subtabs`, `ring-widget` (`LifeUI.ring(62)`), `bars` (`barChart`), `#ui-range` with `range-out`,
+  `month` with `month-out` (`monthView` with four marked days of this month), and the buttons
+  `sheet` (`openSheet` of `core/web/ui/sheet.tsx`: a form whose 저장 wants the 할 일 typed),
+  `confirm`, `confirm-danger`, `alert`, `close-layers` (겹친 창 함께 닫기: an alert over a sheet,
+  closed together by `closeLayers()` after 1.5 s), `toast`, `toast-action`, `pick-date`,
+  `pick-month`, `pick-time`, `pick-option` (`pick-out` shows what a dialog or a picker answered, and
+  that the two layers were closed). What the kit draws (the ring, the bars, the calendar) is put into
+  an element React keeps (`Kit`) and taken out with the page; a wait ends when the page leaves. A
+  sheet, dialog or toast a sample opened is the kit's own and closes as everywhere.
 - Nothing on the page is the member's data, and what it shows is what the member did to the samples,
-  so the page is not live (`live: false`: the shell does not refresh it by itself). When the page is
-  changed in place all the same (`Life.refresh()`), `update(root)` looks whether every element the
-  showing listens on, writes to or drew (the ring, the bars, the calendar) is still on the page, and
-  that no ring's place came back empty. If so it does nothing, and the samples stay as the member
-  left them; if not, the showing ends as in `unmount` (the preview too) and starts again on what is
-  there now.
-- The script makes no request and saves nothing.
+  so the page is not live (`live: false`). It makes no request and saves nothing.
 
 ## 7. Tests
 
 - `tests/tools/ui/test_ui.py`: the kit still offers the names screens use (the functions of
   `LifeUI`, a sample of the classes); every colour of `spec.COLORS` has its `.accent-<name>` class
   with the same pair, in the same order; the gallery is a page named `ui`, for members only, with
-  every colour; every `data-demo` the script looks for is on the page; the script is one
-  `Life.page("ui")` with `update` and `live: false` that does not reload, navigate, fetch or listen
-  on `window` or `document`; `closeLayers` goes through the layers' own closing.
+  every colour; every `data-demo` is on the page with what the kit draws (the ring, the bars, the
+  calendar); in Chromium the chips, tabs, theme preview, sheet (with its error), toast and a dialog
+  move, and the theme preview goes when the page leaves; `closeLayers` goes through the layers' own
+  closing.
 - `tests/assistant/chat/test_chat_apps_web.py`: every page loads the kit before its own files; the
   gallery shows its parts. `tests/web/test_pages.py`: the kit's files are served as static files.
   `tests/tools/appkit/test_screen.py`: the two files are inside an app frame, whole.
-- A script's behaviour is not run by the suite (there is no browser in it): after changing
-  `life-ui.js` or `gallery.js`, run `node --check` on the file and open `/settings/ui` on a scratch
-  server in both themes.
+- `life-ui.js` itself is run only through the pages that use it: after changing it, run
+  `node --check` on the file and open `/settings/ui` on a scratch server in both themes.
