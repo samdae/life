@@ -65,27 +65,34 @@ says what the profile is for and links to `/profile` with "N개 중 M개 채움"
 
 ## 5. The script (`static/profile.js`)
 
-`Life.page("profile", { mount(root), unmount() })`. `mount` finds the form and the share card under
-`root` and keeps nothing for the next showing; `unmount` has nothing to stop (the listeners sit on
-the form and go with it).
+`Life.page("profile", { mount(root), update(root), unmount() })`. One listener, for `submit`, sits on
+the page's root; the form and its inputs are found when the form is sent. So nothing is held between
+two events, a part of the page the shell drew again in place needs no binding again (`update` binds
+nothing), what was typed in the inputs that stayed is kept, and `unmount` takes the listener off.
+Because the page's only script has `update`, the shell patches this page in place instead of drawing
+it anew (which would close the groups the member opened).
 
 - On submit it reads every `[data-field]` with `LifeFields.read` and sends only the keys whose value
   differs from `data-initial`; with none: "바꾼 내용이 없어요.".
 - On success each sent field takes the saved value as its new `data-initial` (money is shown with
   separators, `LifeFields.show`), the groups' counts and the share card are updated from the answer's
-  `share`, and "N개 항목을 저장했어요." with a toast.
+  `share`, and "N개 항목을 저장했어요." with a toast. It does not ask for the page again: the shell
+  does that by itself when the member's data changed, and brings the same values.
 - On a refusal each `errors[key]` is shown in its `[data-error-for]` box, the group is opened and the
   first wrong input gets the focus.
 
 `fields.js` (core) sets its inputs up when it loads: delegated listeners on the document (the 자녀
 없음 box, money separators on leaving a field) and one pass that disables the text input beside a
-checked box. `mount` calls `LifeFields.init(root)` when `fields.js` offers it, so a page swapped in
-without a load is set up too.
+checked box. `mount` and `update` call `LifeFields.init(root)` when `fields.js` offers it, so inputs
+that came without a load (a page swapped in, a part drawn again) are set up too.
 
 ## 6. Tests
 
 `tests/assistant/profile/test_profile_page.py`: the page and its scripts in order, the welcome
-notice, saving (the answer's `share`, a wrong value saves nothing), the 설정 card, and that the
-scripts of these four domains (`profile.js`, `settings.js`, `family.js`, `suggest.js`) register their
-page and use no `document.getElementById`, `location.*` or `fetch`. The API's value checks are also in
-`tests/web/test_api.py` (the shell's).
+notice, saving (the answer's `share`, a wrong value saves nothing), the 설정 card. It also holds the
+rules for the scripts of these four domains (`profile.js`, `settings.js`, `family.js`, `suggest.js`),
+read as text since the suite runs no JavaScript: each registers its page with `mount`, `update` and
+`unmount`; touches neither `document`, `window` listeners, the address nor `fetch`; listens on the
+page's root only and takes every listener off in `unmount`; asks for the page again
+(`Life.refresh()`) only after `Life.busy` is over; and the rows that come and go carry `data-key`.
+The API's value checks are also in `tests/web/test_api.py` (the shell's).

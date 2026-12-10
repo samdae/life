@@ -123,8 +123,11 @@ In the member's `kv`: `nudge_level`, `nudge_kinds` (a JSON list), `nudge_less`, 
 ## 6. Pages and API
 
 - 설정 > 비서 (`#assistant`, order 50): `templates/_settings_assistant.html` with `static/suggest.js`
-  (a part of `Life.page("settings")`): the level as a segmented choice, the kinds as chips, the week's
-  cap as it stands; each change is saved at once.
+  (a part of `Life.page("settings")` with `mount`, `update`, `unmount`; chapter 46): the level as a
+  segmented choice, the kinds as chips, the week's cap as it stands; each change is saved at once. The
+  one listener (`change`) sits on the page's root, so the card drawn again needs no binding. The
+  script asks for no redraw: the shell shows the page again by itself once the choice is saved, and
+  the week's cap in the card follows.
 - The message itself is drawn by the chat (`nudge_bubble` in `chat.html`, chapter 41) from
   `nudge.list_nudges`; opening the chat marks it seen. The home and the briefing show a notice for
   `nudge.unseen` (chapter 40).

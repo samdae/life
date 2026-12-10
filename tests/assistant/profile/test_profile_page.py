@@ -72,15 +72,58 @@ def test_the_settings_card_says_how_far_and_links_to_the_page(client, me_conn, r
 PAGE_SCRIPTS = {"profile.js": "profile", "settings.js": "settings", "family.js": "settings", "suggest.js": "settings"}
 
 
+def _script(client, name: str) -> str:
+    r = client.get(f"/static/{name}")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"], name
+    return re.sub(r"/\*.*?\*/", "", r.text, flags=re.S)  # without its comments
+
+
 def test_each_script_registers_its_page_and_keeps_nothing_between_showings(client):
     for name, page in PAGE_SCRIPTS.items():
-        r = client.get(f"/static/{name}")
-        assert r.status_code == 200 and "javascript" in r.headers["content-type"], name
-        code = re.sub(r"/\*.*?\*/", "", r.text, flags=re.S)  # without its comments
-        assert f'Life.page("{page}", {{' in code and "mount: function (root)" in code, name
-        # nothing runs at load or reaches past its root: elements are found under root in mount
-        for banned in ("DOMContentLoaded", "document.getElementById", "document.querySelector(\"[data",
-                       "location.reload", "location.assign", "location.href", "location.replace", "fetch("):
+        code = _script(client, name)
+        # mount, update (the page was drawn again in place) and unmount: with update on every part the
+        # shell patches the page in place instead of drawing it anew
+        assert f'Life.page("{page}", {{' in code, name
+        for part in ("mount: function (root)", "update: function (root)", "unmount: function ()"):
+            assert code.count(part) == 1, (name, part)
+        # nothing runs at load or reaches past the page: not the document, not the window, not the address
+        for banned in ("DOMContentLoaded", "document.", "window.addEventListener", "location.", "fetch(",
+                       "setInterval(", "setTimeout("):
             assert banned not in code, (name, banned)
-    profile = re.sub(r"/\*.*?\*/", "", client.get("/static/profile.js").text, flags=re.S)
-    assert "unmount: function ()" in profile and "document." not in profile and "root.querySelector" in profile
+
+
+def test_each_script_listens_on_the_page_only_and_stops_when_it_leaves(client):
+    """A listener on the page's root finds a card's elements when something is pressed, so a card the
+    shell drew again in place needs no binding again; unmount takes every listener off."""
+    for name in PAGE_SCRIPTS:
+        code = _script(client, name)
+        added = re.findall(r"(\w+)\.addEventListener\((\"\w+\", \w+)\)", code)
+        assert added and {who for who, _ in added} == {"root"}, (name, added)
+        removed = re.findall(r"(\w+)\.removeEventListener\((\"\w+\", \w+)\)", code)
+        assert sorted(what for _, what in added) == sorted(what for _, what in removed), name
+        assert {who for who, _ in removed} == {"page"}, name
+        assert code.count(".addEventListener(") == len(added), name  # none of another shape
+
+
+def test_the_page_is_asked_for_again_only_after_the_button_is_free(client):
+    """Life.refresh() comes once Life.busy is over, never inside its work."""
+    family = _script(client, "family.js")
+    assert family.count("Life.refresh()") == 1
+    assert re.search(r"\}, busyLabel\)\.then\(function \(\) \{\s*if \(ok\) Life\.refresh\(\);\s*\}\);", family)
+    settings = _script(client, "settings.js")  # the theme: no busy button; saved, then brought over by the shell
+    assert settings.count("Life.refresh()") == 1 and "data-theme" not in settings.replace("[data-theme-panel]", "")
+    for name in ("suggest.js", "profile.js"):  # these leave the redraw to the shell
+        assert "Life.refresh" not in _script(client, name), name
+
+
+def test_rows_that_come_and_go_carry_a_key(client, me_conn):
+    from life.core import family as family_repo
+    from life.core.llm import usage
+
+    wife = family_repo.add_member(me_conn, "아내")
+    family_repo.create_invite(me_conn, "엄마", created_by=1)
+    invite = family_repo.list_invites(me_conn)[0]["id"]
+    usage.record(task="chat", tier="mid", model="gpt-6.1-terra", seconds=30, ok=True, usage={"input": 100, "output": 5})
+    page = client.get("/settings").text
+    for key in ("member-1", f"member-{wife}", f"invite-{invite}", "usage-codex", "usage-claude"):
+        assert page.count(f'data-key="{key}"') == 1, key

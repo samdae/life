@@ -5,7 +5,7 @@
   <p class="card-why">가족이 각자 로그인해서 써요. 프로필·채팅·혜택·알림은 사람마다 따로고, 사는 곳·집·가구 소득 같은 집 정보와 &lsquo;같이 쓰기&rsquo;로 둔 앱은 함께 봐요. 프로필을 {{ least_percent }}% 넘게 채운 사람부터 혜택을 찾아 드려요.</p>
   <ul class="rows">
     {% for m in family.members %}
-    <li class="drow"><div class="drow-body member-row">
+    <li class="drow" data-key="member-{{ m.id }}"><div class="drow-body member-row">
       <span class="member-text">
         <span class="list-main">{{ m.name }}{% if m.is_me %} <span class="meta-text">(나)</span>{% endif %}{% if m.is_admin %} {{ badge('관리자', 'blue') }}{% endif %}</span>
         <span class="list-sub">프로필 {{ m.percent }}% · {% if m.enough %}혜택 찾는 중{% else %}아직 혜택을 찾지 않아요{% endif %}</span>
@@ -32,7 +32,7 @@
   {% if family.invites %}
   <ul class="rows">
     {% for i in family.invites %}
-    <li class="drow"><div class="drow-body member-row">
+    <li class="drow" data-key="invite-{{ i.id }}"><div class="drow-body member-row">
       <span class="member-text"><span class="list-main">{{ i.name }} 초대</span><span class="list-sub">{{ i.expires_at|kdatetime }}까지 · 아직 안 씀</span></span>
       <button type="button" class="btn btn-sm" data-invite-cancel="{{ i.id }}">취소</button>
     </div></li>

@@ -1,124 +1,160 @@
 /* 설정: the sections this domain owns (화면 테마, 알림). Every other section's script comes with the
-   domain that brings the section (registry.add_settings_section(..., script=...)). */
+   domain that brings the section (registry.add_settings_section(..., script=...)).
+
+   The listeners sit on the page (root) and find a card's elements when something in it is pressed,
+   so a card the shell drew again in place (Life.refresh, or by itself when the member's data
+   changed) needs no binding again. One thing is kept while the page is shown: what the 알림 card
+   says about this device, which the server does not know and a card drawn again does not show. */
 (function () {
   "use strict";
 
   var Life = window.Life;
 
-  /* ---- theme: applied here at once, saved for every device ---- */
-  var EDGE_TOP = { light: "#f4eeec", dark: "#17141f" }; /* --edge-top in life-ui.css */
-  function applyTheme(value) {
-    var root = document.documentElement;
-    if (value === "light" || value === "dark") root.setAttribute("data-theme", value);
-    else root.removeAttribute("data-theme");
-    var scheme = document.querySelector('meta[name="color-scheme"]');
-    if (scheme) scheme.setAttribute("content", value === "system" ? "light dark" : value);
-    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
-    var modes = value === "system" ? ["light", "dark"] : [value];
-    modes.forEach(function (mode) {
-      var meta = document.createElement("meta");
-      meta.name = "theme-color";
-      meta.content = EDGE_TOP[mode];
-      if (value === "system") meta.media = "(prefers-color-scheme: " + mode + ")";
-      document.head.append(meta);
-    });
+  var page = null;      /* the page's root while 설정 is shown: where the listeners sit */
+  var pushState = null; /* this device's pushes: "none", "denied", "on" or "off"; null until known */
+
+  /* ---- 화면 테마: saved for every device; the shell then brings the new look to the page ---- */
+  async function chooseTheme(radio) {
+    var box = radio.closest("[data-theme-panel]").querySelector("[data-error]");
+    Life.showError(box, "");
+    try {
+      await Life.api("POST", "/api/prefs/theme", { value: radio.value });
+    } catch (e) {
+      Life.showError(box, e.message);
+      return;
+    }
+    Life.refresh();
   }
 
-  function mountTheme(root) {
-    var themePanel = root.querySelector("[data-theme-panel]");
-    if (!themePanel) return;
-    themePanel.addEventListener("change", async function (event) {
-      var radio = event.target.closest("input[name=theme]");
-      if (!radio) return;
-      var themeError = themePanel.querySelector("[data-error]");
-      Life.showError(themeError, "");
-      applyTheme(radio.value);
-      try {
-        await Life.api("POST", "/api/prefs/theme", { value: radio.value });
-      } catch (e) {
-        Life.showError(themeError, e.message);
-      }
-    });
-  }
+  /* ---- 알림 ---- */
+  var PUSH_SAYS = {
+    none: "이 브라우저에서는 알림을 쓸 수 없어요.",
+    denied: "알림이 차단되어 있어요. 브라우저나 기기 설정에서 허용해 주세요.",
+    on: "이 기기에서 알림이 켜져 있어요.",
+    off: "이 기기에서 알림이 꺼져 있어요.",
+  };
 
-  /* ---- push ---- */
-  function mountPush(root) {
-    var panel = root.querySelector("[data-push-panel]");
-    if (!panel) return;
+  /* Puts what is known about this device into the card as it is now. */
+  function showPush() {
+    var panel = page && page.querySelector("[data-push-panel]");
+    if (!panel || !pushState) return;
     var status = panel.querySelector("[data-push-status]");
-    var on = panel.querySelector("[data-push-on]");
-    var off = panel.querySelector("[data-push-off]");
-    var test = panel.querySelector("[data-push-test]");
-    var errorBox = panel.querySelector("[data-error]");
+    if (status.textContent !== PUSH_SAYS[pushState]) status.textContent = PUSH_SAYS[pushState];
+    panel.querySelector("[data-push-on]").hidden = pushState !== "off";
+    panel.querySelector("[data-push-off]").hidden = pushState !== "on";
+    panel.querySelector("[data-push-test]").hidden = pushState !== "on";
+  }
 
-    var render = async function () {
-      if (!Life.push.supported()) {
-        status.textContent = "이 브라우저에서는 알림을 쓸 수 없어요.";
-        on.hidden = off.hidden = test.hidden = true;
-        return;
-      }
-      if (Notification.permission === "denied") {
-        status.textContent = "알림이 차단되어 있어요. 브라우저나 기기 설정에서 허용해 주세요.";
-        on.hidden = off.hidden = test.hidden = true;
-        return;
-      }
+  /* Asks the browser whether this device gets pushes, then shows it. */
+  async function readPush() {
+    var state;
+    if (!Life.push.supported()) {
+      state = "none";
+    } else if (Notification.permission === "denied") {
+      state = "denied";
+    } else {
       var subscription = null;
       try {
         subscription = await Life.push.current();
       } catch (e) {
         subscription = null;
       }
-      var enabled = !!subscription && Notification.permission === "granted";
-      status.textContent = enabled ? "이 기기에서 알림이 켜져 있어요." : "이 기기에서 알림이 꺼져 있어요.";
-      on.hidden = enabled;
-      off.hidden = !enabled;
-      test.hidden = !enabled;
-    };
+      state = subscription && Notification.permission === "granted" ? "on" : "off";
+    }
+    pushState = state;
+    showPush();
+  }
 
-    on.addEventListener("click", function () {
-      Life.showError(errorBox, "");
-      Life.busy(on, async function () {
-        try {
-          await Life.push.subscribe();
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-        }
-        await render();
-      }, "켜는 중…");
+  function pushError(message) {
+    var panel = page && page.querySelector("[data-push-panel]");
+    if (panel) Life.showError(panel.querySelector("[data-error]"), message);
+  }
+
+  function turnOn(button) {
+    pushError("");
+    Life.busy(button, async function () {
+      try {
+        await Life.push.subscribe();
+      } catch (e) {
+        pushError(e.message);
+      }
+      await readPush();
+    }, "켜는 중…");
+  }
+
+  function turnOff(button) {
+    pushError("");
+    Life.busy(button, async function () {
+      try {
+        await Life.push.unsubscribe();
+      } catch (e) {
+        pushError(e.message);
+      }
+      await readPush();
     });
-    off.addEventListener("click", function () {
-      Life.showError(errorBox, "");
-      Life.busy(off, async function () {
-        try {
-          await Life.push.unsubscribe();
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-        }
-        await render();
-      });
-    });
-    test.addEventListener("click", function () {
-      Life.showError(errorBox, "");
-      Life.busy(test, async function () {
-        try {
-          var result = await Life.api("POST", "/api/push/test");
-          if (result.sent) Life.toast("테스트 알림을 보냈어요.");
-          else if (result.removed) Life.showError(errorBox, "만료된 구독을 지웠어요. 알림을 다시 켜 주세요.");
-          else if (result.failed) Life.showError(errorBox, "알림을 보내지 못했어요. 잠시 뒤에 다시 시도하세요.");
-          else Life.showError(errorBox, "등록된 기기가 없어요. 알림을 먼저 켜 주세요.");
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-        }
-        await render();
-      }, "보내는 중…");
-    });
-    render();
+  }
+
+  function sendTest(button) {
+    pushError("");
+    Life.busy(button, async function () {
+      try {
+        var result = await Life.api("POST", "/api/push/test");
+        if (result.sent) Life.toast("테스트 알림을 보냈어요.");
+        else if (result.removed) pushError("만료된 구독을 지웠어요. 알림을 다시 켜 주세요.");
+        else if (result.failed) pushError("알림을 보내지 못했어요. 잠시 뒤에 다시 시도하세요.");
+        else pushError("등록된 기기가 없어요. 알림을 먼저 켜 주세요.");
+      } catch (e) {
+        pushError(e.message);
+      }
+      await readPush();
+    }, "보내는 중…");
+  }
+
+  /* ---- the page ---- */
+
+  function onChange(event) {
+    var radio = event.target.closest("input[name=theme]");
+    if (radio && radio.closest("[data-theme-panel]")) chooseTheme(radio);
+  }
+
+  function onClick(event) {
+    var button = event.target.closest("[data-push-on], [data-push-off], [data-push-test]");
+    if (!button) return;
+    if (button.matches("[data-push-on]")) turnOn(button);
+    else if (button.matches("[data-push-off]")) turnOff(button);
+    else sendTest(button);
+  }
+
+  function unbind() {
+    if (page) {
+      page.removeEventListener("change", onChange);
+      page.removeEventListener("click", onClick);
+    }
+    page = null;
+  }
+
+  function bind(root) {
+    unbind();
+    page = root;
+    root.addEventListener("change", onChange);
+    root.addEventListener("click", onClick);
   }
 
   Life.page("settings", {
     mount: function (root) {
-      mountTheme(root);
-      mountPush(root);
+      pushState = null;
+      bind(root);
+      if (root.querySelector("[data-push-panel]")) readPush();
+    },
+    /* Cards were drawn again in place. The listeners are on the page itself; a 알림 card drawn
+       again says "상태를 확인하는 중이에요." until it is told what is known. */
+    update: function (root) {
+      if (root && root !== page) bind(root);
+      showPush();
+    },
+    unmount: function () {
+      unbind();
+      pushState = null;
     },
   });
 })();
