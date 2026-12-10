@@ -1,4 +1,4 @@
-"""주식칼럼 pages and API (/stocks). IMPLEMENTATION 8.19 and 9.1."""
+"""주식칼럼 pages and API (/stocks: life/apps/stocks/routes.py). docs/impl/35-apps-stocks.md"""
 
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ def test_gant_down_is_said_plainly(client, gant_down):
 
 def test_a_ticker_is_queued_and_its_state_read(client, me_conn):
     from life.core.db import conn
-    from life.apps.stocks import trend
+    from life.apps.stocks import repo
 
     page = client.get("/stocks/ticker").text
     assert "아직 찾아본 종목이 없어요" in page and "data-suggest" in page and 'role="combobox"' in page
@@ -141,16 +141,20 @@ def test_a_ticker_is_queued_and_its_state_read(client, me_conn):
     assert page.status_code == 200 and "data-progress" in page.text and "nvda" in page.text
     assert "nvda" in client.get("/stocks/ticker").text
 
-    for bad in ("", "x" * 41, None, "a\tb\x00"):
-        assert client.post("/api/stocks/trends", json={"query": bad}, headers=XLIFE).status_code == 400
+    for bad in ("", "x" * 41, None, "a\tb\x00", 7, ["NVDA"]):
+        r = client.post("/api/stocks/trends", json={"query": bad}, headers=XLIFE)
+        assert r.status_code == 400 and r.json() == {"error": "티커나 회사 이름을 40자 안으로 적어 주세요."}, bad
+    for body in (None, [], "NVDA", {}):  # no body, or not an object: the same refusal
+        assert client.post("/api/stocks/trends", json=body, headers=XLIFE).status_code == 400, body
     client.post("/api/stocks/trends", json={"query": "TSLA"}, headers=XLIFE)
     client.post("/api/stocks/trends", json={"query": "AAPL"}, headers=XLIFE)
     r = client.post("/api/stocks/trends", json={"query": "MSFT"}, headers=XLIFE)
     assert r.status_code == 429
+    assert r.json() == {"error": "찾는 중인 종목이 3개 있어요. 하나가 끝나면 다시 찾아 주세요."}
 
     family = conn.connect_family()
     try:
-        theirs = trend.create(family, 2, "TSLA")
+        theirs = repo.create(family, 2, "TSLA")
     finally:
         family.close()
     assert client.get(f"/stocks/ticker/{theirs}").status_code == 404
@@ -158,18 +162,18 @@ def test_a_ticker_is_queued_and_its_state_read(client, me_conn):
 
 
 def test_a_suggested_stock_is_looked_up_by_its_code(client, monkeypatch):
-    from life.apps.stocks import trend
+    from life.apps.stocks import symbols
 
     asked = []
     items = [{"code": "005930", "name": "삼성전자", "market": "코스피", "nation": "KOR"}]
-    monkeypatch.setattr(trend, "suggest", lambda q: asked.append(q) or items)
+    monkeypatch.setattr(symbols, "suggest", lambda q: asked.append(q) or items)
     assert client.get("/api/stocks/suggest", params={"q": "  삼성 "}).json() == {"items": items}
     assert client.get("/api/stocks/suggest", params={"q": " "}).json() == {"items": []} and asked == ["삼성"]
 
     def down(q):
         raise OSError("offline")
 
-    monkeypatch.setattr(trend, "suggest", down)
+    monkeypatch.setattr(symbols, "suggest", down)
     assert client.get("/api/stocks/suggest", params={"q": "삼성"}).json() == \
         {"items": [], "error": "추천 종목을 불러오지 못했어요."}
 
@@ -181,11 +185,16 @@ def test_a_suggested_stock_is_looked_up_by_its_code(client, monkeypatch):
     made = client.post("/api/stocks/trends", json={"query": "삼성", "code": "<b>", "name": "가짜"}, headers=XLIFE).json()
     page = client.get(made["url"]).text
     assert "가짜" not in page and "삼성" in page
+    # a code or a name that is not text is left out, not refused
+    made = client.post("/api/stocks/trends", json={"query": "삼성", "code": 5930, "name": ["가짜"]}, headers=XLIFE)
+    assert made.status_code == 200
+    page = client.get(made.json()["url"]).text
+    assert "삼성" in page and "가짜" not in page and "로 찾았어요" not in page
 
 
 def test_a_trend_is_deleted_by_its_member_only(client):
     from life.core.db import conn
-    from life.apps.stocks import trend
+    from life.apps.stocks import repo
 
     made = client.post("/api/stocks/trends", json={"query": "NVDA"}, headers=XLIFE).json()
     listing = client.get("/stocks/ticker").text
@@ -193,17 +202,18 @@ def test_a_trend_is_deleted_by_its_member_only(client):
     assert 'data-after="/stocks/ticker"' in client.get(made["url"]).text
     family = conn.connect_family()
     try:
-        theirs = trend.create(family, 2, "TSLA")
+        theirs = repo.create(family, 2, "TSLA")
     finally:
         family.close()
-    assert client.post(f"/api/stocks/trends/{theirs}/delete", headers=XLIFE).status_code == 404
+    r = client.post(f"/api/stocks/trends/{theirs}/delete", headers=XLIFE)
+    assert r.status_code == 404 and r.json() == {"error": "그 동향을 찾을 수 없어요."}
     assert client.post(f"/api/stocks/trends/{made['id']}/delete", headers=XLIFE).json() == {"ok": True}
     assert client.get(made["url"]).status_code == 404
     assert "아직 찾아본 종목이 없어요" in client.get("/stocks/ticker").text
     assert client.post(f"/api/stocks/trends/{made['id']}/delete", headers=XLIFE).status_code == 404
     family = conn.connect_family()
     try:
-        assert trend.get(family, theirs) is not None  # theirs stays
+        assert repo.get(family, theirs) is not None  # theirs stays
     finally:
         family.close()
 
@@ -212,11 +222,11 @@ def test_a_finished_trend_shows_the_summary_and_its_sources(client):
     import json
 
     from life.core.db import conn
-    from life.apps.stocks import trend
+    from life.apps.stocks import repo
 
     family = conn.connect_family()
     try:
-        tid = trend.create(family, 1, "NVDA")
+        tid = repo.create(family, 1, "NVDA")
         sources = {"info": {}, "notes": ["뉴스를 가져오지 못했어요."],
                    "social": [{"source": "stocktwits", "title": "$NVDA up", "url": "https://st.example/1",
                                "published_at": "2026-12-08", "summary": ""}],
@@ -226,9 +236,9 @@ def test_a_finished_trend_shows_the_summary_and_its_sources(client):
         result = {"headline": "기대가 커지는 중이에요", "mood": "좋아지는 중", "summary": "요약이에요.",
                   "points": [{"text": "SNS가 밝아요", "refs": ["S1"]}], "columns_view": "컬럼 시각",
                   "watch": ["실적"]}
-        trend._set(family, tid, status="done", symbol="NVDA", name="NVIDIA", progress=None,
-                   sources_json=json.dumps(sources, ensure_ascii=False),
-                   result_json=json.dumps(result, ensure_ascii=False))
+        repo.set_values(family, tid, status="done", symbol="NVDA", name="NVIDIA", progress=None,
+                        sources_json=json.dumps(sources, ensure_ascii=False),
+                        result_json=json.dumps(result, ensure_ascii=False))
     finally:
         family.close()
     r = client.get(f"/stocks/ticker/{tid}")

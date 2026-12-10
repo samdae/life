@@ -3,6 +3,7 @@
 The request (written by life.tools.appkit.runner) names the app, the member, the function, its kind (job:
 f(ctx), action: f(ctx, args)), the code file, the folder, test or not, and the seed of a test run.
 The answer goes to <request>.out.json: {ok, result, error, logs, notifications, records, seconds}.
+docs/impl/21-tools-toolkit.md
 """
 
 from __future__ import annotations

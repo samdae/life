@@ -1,9 +1,11 @@
-"""주식칼럼: GANT's column reads and the ticker trend job (life/stocks). IMPLEMENTATION 8.19."""
+"""주식칼럼: GANT's column reads and the ticker trend job (life/apps/stocks: gant, symbols, gather,
+summary, repo, worker, trend). docs/impl/35-apps-stocks.md"""
 
 from __future__ import annotations
 
 import json
 import subprocess
+import time
 
 import pytest
 
@@ -149,141 +151,141 @@ def test_gant_down_is_its_own_error(life_home, monkeypatch):
 
 
 def test_resolve_finds_the_symbol_and_a_plain_name(life_home):
-    from life.apps.stocks import trend
+    from life.apps.stocks import symbols
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_NVDA, "finance/search": YAHOO_NVDA})
-    us = trend.resolve("nvda", fetch)
+    us = symbols.resolve("nvda", fetch)
     assert us == {"query": "nvda", "symbol": "NVDA", "ticker": "NVDA", "name": "NVIDIA", "name_en": "NVIDIA",
                   "name_ko": "엔비디아", "exchange": "NMS", "korean": False}
     assert "q=NVDA" in fetch.seen[-1]  # the Korean name, for the column search
     # Naver not answering: no Korean name, nothing else lost
-    assert trend.resolve("nvda", fetcher({"finance/search": YAHOO_NVDA}))["name_ko"] is None
-    kr = trend.resolve("005930", fetcher({"lang=en-US": YAHOO_SAMSUNG_EN, "finance/search": YAHOO_SAMSUNG}))
+    assert symbols.resolve("nvda", fetcher({"finance/search": YAHOO_NVDA}))["name_ko"] is None
+    kr = symbols.resolve("005930", fetcher({"lang=en-US": YAHOO_SAMSUNG_EN, "finance/search": YAHOO_SAMSUNG}))
     assert (kr["symbol"], kr["ticker"], kr["name"], kr["name_en"], kr["name_ko"], kr["korean"]) == \
         ("005930.KS", "005930", "삼성전자", "Samsung Electronics", "삼성전자", True)
     # no English edition answer: the short English name stays
-    kr = trend.resolve("005930", fetcher({"lang=en-US": OSError("x"), "finance/search": YAHOO_SAMSUNG}))
+    kr = symbols.resolve("005930", fetcher({"lang=en-US": OSError("x"), "finance/search": YAHOO_SAMSUNG}))
     assert kr["name_en"] == "SamsungElec"
 
 
 def test_resolve_falls_back_to_the_words_typed(life_home):
-    from life.apps.stocks import trend
+    from life.apps.stocks import symbols
 
     hangul = fetcher({})  # Naver does not answer either
-    info = trend.resolve("삼성전자", hangul)
+    info = symbols.resolve("삼성전자", hangul)
     assert len(hangul.seen) == 1 and "ac.stock.naver.com" in hangul.seen[0]
     assert info["name"] == "삼성전자" and info["ticker"] is None and info["korean"]
     # a stock picked from the suggestions keeps its name when Yahoo is down
-    picked = trend.resolve("005930", fetcher({"finance/search": OSError("offline")}), name="삼성전자")
+    picked = symbols.resolve("005930", fetcher({"finance/search": OSError("offline")}), name="삼성전자")
     assert (picked["ticker"], picked["name"], picked["name_ko"], picked["korean"]) == ("005930", "삼성전자", "삼성전자", True)
-    down = trend.resolve("tsla", fetcher({"finance/search": OSError("offline")}))
+    down = symbols.resolve("tsla", fetcher({"finance/search": OSError("offline")}))
     assert (down["symbol"], down["ticker"], down["name"], down["korean"]) == (None, "TSLA", "tsla", False)
 
 
 def test_a_korean_name_is_turned_into_its_code_first(life_home):
-    from life.apps.stocks import trend
+    from life.apps.stocks import symbols
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_SAMSUNG, "lang=en-US": YAHOO_SAMSUNG_EN,
                      "finance/search": YAHOO_SAMSUNG})
-    info = trend.resolve("삼성", fetch)
+    info = symbols.resolve("삼성", fetch)
     assert (info["query"], info["symbol"], info["name"], info["name_en"], info["name_ko"]) == \
         ("005930", "005930.KS", "삼성전자", "Samsung Electronics", "삼성전자")
     assert "q=005930" in fetch.seen[1]  # Yahoo is asked for the code, not the Hangul it cannot read
-    exact = trend.resolve("삼성전자우", fetcher({"ac.stock.naver.com": NAVER_SAMSUNG, "finance/search": {"quotes": []}}))
+    exact = symbols.resolve("삼성전자우", fetcher({"ac.stock.naver.com": NAVER_SAMSUNG, "finance/search": {"quotes": []}}))
     assert (exact["query"], exact["name"]) == ("005935", "삼성전자우")
 
 
 def test_suggest_lists_stocks_from_naver(life_home, monkeypatch):
-    from life.apps.stocks import trend
+    from life.apps.stocks import symbols
 
     fetch = fetcher({"ac.stock.naver.com": NAVER_SAMSUNG})
-    assert trend.suggest("  삼성  ", fetch) == [
+    assert symbols.suggest("  삼성  ", fetch) == [
         {"code": "005930", "name": "삼성전자", "market": "코스피", "nation": "KOR"},
         {"code": "005935", "name": "삼성전자우", "market": "KOSPI", "nation": "KOR"}]
     assert "q=%EC%82%BC%EC%84%B1&target=stock" in fetch.seen[0]
-    assert trend.suggest("   ", fetch) == [] and len(fetch.seen) == 1
+    assert symbols.suggest("   ", fetch) == [] and len(fetch.seen) == 1
     many = {"items": [{"category": "stock", "code": f"A{i}", "name": f"회사{i}"} for i in range(12)]}
-    assert len(trend.suggest("회사", fetcher({"naver": many}))) == trend.MAX_SUGGEST
+    assert len(symbols.suggest("회사", fetcher({"naver": many}))) == symbols.MAX_SUGGEST
     with pytest.raises(OSError):
-        trend.suggest("삼성", fetcher({"naver": OSError("offline")}))
+        symbols.suggest("삼성", fetcher({"naver": OSError("offline")}))
     # from the network: kept for a while, so typing the same word does not ask again
     asked = []
-    monkeypatch.setattr(trend, "_suggested", {})
-    monkeypatch.setattr(trend, "_http", lambda url: asked.append(url) or json.dumps(NAVER_NVDA).encode("utf-8"))
-    assert trend.suggest("엔비")[0]["code"] == "NVDA" and trend.suggest("엔비")[0]["name"] == "엔비디아"
+    monkeypatch.setattr(symbols, "_suggested", {})
+    monkeypatch.setattr(symbols, "http_get", lambda url: asked.append(url) or json.dumps(NAVER_NVDA).encode("utf-8"))
+    assert symbols.suggest("엔비")[0]["code"] == "NVDA" and symbols.suggest("엔비")[0]["name"] == "엔비디아"
     assert len(asked) == 1
 
 
 def test_news_reads_google_news_newest_first_without_repeats(life_home):
-    from life.apps.stocks import trend
+    from life.apps.stocks import gather
 
     fetch = fetcher({"news.google.com": RSS.encode("utf-8")})
-    rows, note = trend.news({"name": "NVIDIA", "name_en": "NVIDIA", "ticker": "NVDA", "korean": False}, fetch)
+    rows, note = gather.news({"name": "NVIDIA", "name_en": "NVIDIA", "ticker": "NVDA", "korean": False}, fetch)
     assert note is None
     assert [(r["title"], r["source"], r["published_at"]) for r in rows] == [
         ("Chip stocks slide", "CNBC", "2026-12-08"), ("Nvidia beats estimates", "Reuters", "2026-12-07")]
     assert "hl=en-US" in fetch.seen[0] and "when%3A30d" in fetch.seen[0]
-    trend.news({"name": "삼성전자", "name_en": "SamsungElec", "ticker": "005930", "korean": True}, fetch)
+    gather.news({"name": "삼성전자", "name_en": "SamsungElec", "ticker": "005930", "korean": True}, fetch)
     assert "hl=ko" in fetch.seen[1] and "%EC%82%BC%EC%84%B1" in fetch.seen[1]
-    rows, note = trend.news({"name": "x", "name_en": "x", "korean": False}, fetcher({"news": OSError("x")}))
+    rows, note = gather.news({"name": "x", "name_en": "x", "korean": False}, fetcher({"news": OSError("x")}))
     assert rows == [] and note
 
 
 def test_social_runs_last30days_with_the_keyless_sources(script, monkeypatch):
-    from life.apps.stocks import trend
+    from life.apps.stocks import gather
 
     monkeypatch.setenv("CLAUDECODE", "1")
     run = program(L30)
-    rows, note = trend.social({"name": "NVIDIA", "name_en": "NVIDIA", "ticker": "NVDA", "korean": False}, run)
+    rows, note = gather.social({"name": "NVIDIA", "name_en": "NVIDIA", "ticker": "NVDA", "korean": False}, run)
     assert note is None
     assert [r["source"] for r in rows] == ["polymarket", "stocktwits"]  # by relevance; the untitled one dropped
     assert rows[1]["published_at"] == "2026-12-08" and rows[1]["title"] == "$NVDA's looking strong"
     call = run.calls[0]
     args = call["args"]
-    assert args[args.index("--search") + 1] == trend.SOCIAL_SOURCES and "--ticker" in args
+    assert args[args.index("--search") + 1] == gather.SOCIAL_SOURCES and "--ticker" in args
     assert args[args.index("--ticker") + 1] == "NVDA:NVIDIA" and "$NVDA NVIDIA" in args
     assert "CLAUDECODE" not in call["env"] and call["env"]["LAST30DAYS_ALLOW_ENGINE_PLAN"] == "1"
 
 
 def test_social_says_why_it_has_nothing(life_home, script, monkeypatch, tmp_path):
-    from life.apps.stocks import trend
+    from life.apps.stocks import gather
 
     kr = {"name": "삼성전자", "name_en": "SamsungElec", "ticker": "005930", "korean": True}
     run = program(L30)
-    trend.social(kr, run)
+    gather.social(kr, run)
     assert "--ticker" not in run.calls[0]["args"]  # a Korean listing has no cashtag
-    assert trend.social(kr, program(b"", returncode=1)) == ([], "SNS 수집이 실패했어요.")
-    assert trend.social(kr, program(b"not json"))[1] == "SNS 수집 결과를 읽지 못했어요."
-    assert trend.social(kr, program({"results": []})) == ([], "최근 30일 SNS에서 찾은 글이 없어요.")
+    assert gather.social(kr, program(b"", returncode=1)) == ([], "SNS 수집이 실패했어요.")
+    assert gather.social(kr, program(b"not json"))[1] == "SNS 수집 결과를 읽지 못했어요."
+    assert gather.social(kr, program({"results": []})) == ([], "최근 30일 SNS에서 찾은 글이 없어요.")
     monkeypatch.setenv("LIFE_LAST30DAYS_SCRIPT", str(tmp_path / "missing.py"))
-    assert trend.social(kr, run)[1].startswith("last30days가")
+    assert gather.social(kr, run)[1].startswith("last30days가")
 
 
 # --- the job --------------------------------------------------------------------------------------
 
 
 def test_clean_result_keeps_only_known_references():
-    from life.apps.stocks import trend
+    from life.apps.stocks import summary
 
     sources = {"social": [{}], "news": [{}, {}], "columns": [{}]}
-    out = trend.clean_result({**RESULT, "mood": "대박"}, sources)
+    out = summary.clean_result({**RESULT, "mood": "대박"}, sources)
     assert out["mood"] == "엇갈림"
     assert [p["refs"] for p in out["points"]] == [["N2", "S1"], ["C1"]]
 
 
 def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns):
     from life.core.llm.fake import FakeProvider
-    from life.apps.stocks import trend
+    from life.apps.stocks import repo, trend, worker
 
-    tid = trend.create(family, 1, "NVDA")
+    tid = repo.create(family, 1, "NVDA")
     provider = FakeProvider({"stock_trend": RESULT})
     fetch = fetcher({"ac.stock.naver.com": NAVER_NVDA, "finance/search": YAHOO_NVDA,
                      "news.google.com": RSS.encode("utf-8")})
-    claimed = trend._claim(family)
-    assert claimed["id"] == tid and trend.get(family, tid)["status"] == "running"
-    trend.run(family, claimed, provider, fetch=fetch, run_program=program(L30))
+    claimed = repo.claim(family)
+    assert claimed["id"] == tid and repo.get(family, tid)["status"] == "running"
+    worker.run(family, claimed, provider, fetch=fetch, run_program=program(L30))
 
-    done = trend.get(family, tid)
+    done = repo.get(family, tid)
     assert done["status"] == "done" and done["symbol"] == "NVDA" and done["name"] == "엔비디아"
     assert done["result"]["headline"] == RESULT["headline"]
     assert done["result"]["points"][0]["refs"] == ["N2", "S1"]
@@ -299,15 +301,15 @@ def test_a_trend_is_made_from_the_numbered_sources(family, script, gant_columns)
 
 def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, monkeypatch):
     from life.core.llm.fake import FakeProvider
-    from life.apps.stocks import gant, trend
+    from life.apps.stocks import gant, repo, worker
 
     monkeypatch.setattr(gant, "search", lambda **kw: (_ for _ in ()).throw(gant.GantUnavailable("down")))
-    tid = trend.create(family, 1, "ZZZZ")
+    tid = repo.create(family, 1, "ZZZZ")
     provider = FakeProvider({})
-    trend.run(family, trend._claim(family), provider,
-              fetch=fetcher({"finance/search": {"quotes": []}, "news.google.com": b"<rss><channel/></rss>"}),
-              run_program=program({"results": []}))
-    failed = trend.get(family, tid)
+    worker.run(family, repo.claim(family), provider,
+               fetch=fetcher({"finance/search": {"quotes": []}, "news.google.com": b"<rss><channel/></rss>"}),
+               run_program=program({"results": []}))
+    failed = repo.get(family, tid)
     assert failed["status"] == "error" and failed["error"].startswith("모은 자료가 없어요")
     assert "GANT가 꺼져 있어서" in " ".join(failed["sources"]["notes"])
     assert provider.calls == []
@@ -315,29 +317,80 @@ def test_a_trend_with_nothing_found_fails_without_a_model_call(family, script, m
 
 def test_a_trend_deleted_while_it_runs_stops_before_the_model(family, script, gant_columns, monkeypatch):
     from life.core.llm.fake import FakeProvider
-    from life.apps.stocks import trend
+    from life.apps.stocks import gather, repo, worker
 
-    tid = trend.create(family, 1, "NVDA")
-    assert trend.delete(family, 2, tid) is False and trend.get(family, tid)  # not theirs
-    claimed = trend._claim(family)
+    tid = repo.create(family, 1, "NVDA")
+    assert repo.delete(family, 2, tid) is False and repo.get(family, tid)  # not theirs
+    claimed = repo.claim(family)
 
     def news_then_deleted(info, fetch):
-        trend.delete(family, 1, tid)  # the member deletes it while the news is read
+        repo.delete(family, 1, tid)  # the member deletes it while the news is read
         return [], None
 
-    monkeypatch.setattr(trend, "news", news_then_deleted)
+    monkeypatch.setattr(gather, "news", news_then_deleted)
     provider = FakeProvider({"stock_trend": RESULT})
-    trend.run(family, claimed, provider, fetch=fetcher({"ac.stock.naver.com": NAVER_NVDA, "finance/search": YAHOO_NVDA}),
-              run_program=program(L30))
-    assert trend.get(family, tid) is None and provider.calls == []
+    worker.run(family, claimed, provider, fetch=fetcher({"ac.stock.naver.com": NAVER_NVDA, "finance/search": YAHOO_NVDA}),
+               run_program=program(L30))
+    assert repo.get(family, tid) is None and provider.calls == []
 
 
 def test_a_trend_left_running_is_failed_when_the_worker_starts(family):
-    from life.apps.stocks import trend
+    from life.apps.stocks import repo
 
-    tid = trend.create(family, 1, "NVDA")
-    trend._claim(family)
-    assert trend.recover(family) == 1
-    row = trend.get(family, tid)
+    tid = repo.create(family, 1, "NVDA")
+    repo.claim(family)
+    assert repo.recover(family) == 1
+    row = repo.get(family, tid)
     assert row["status"] == "error" and "다시 찾아" in row["error"]
-    assert trend._claim(family) is None
+    assert repo.claim(family) is None
+
+
+def test_the_worker_takes_the_oldest_queued_trend(family, monkeypatch):
+    from life.apps.stocks import repo, worker
+
+    made = []
+    monkeypatch.setattr(worker, "run", lambda conn, trend, provider=None: made.append((trend["id"], trend["query"])))
+    assert worker.process_next() is False                      # nothing queued
+    first, second = repo.create(family, 1, "NVDA"), repo.create(family, 2, "TSLA")
+    assert worker.process_next() is True and worker.process_next() is True and worker.process_next() is False
+    assert made == [(first, "NVDA"), (second, "TSLA")]
+    assert [repo.get(family, tid)["status"] for tid in (first, second)] == ["running", "running"]
+
+
+def test_the_worker_thread_makes_what_is_queued_and_stops(family, monkeypatch):
+    from life.apps.stocks import repo, worker
+
+    left_running = repo.create(family, 1, "OLD")   # what a server that went down left behind
+    repo.claim(family)
+    tid = repo.create(family, 1, "NVDA")
+    monkeypatch.setattr(worker, "run", lambda conn, trend, provider=None: repo.set_values(conn, trend["id"], status="done"))
+    worker.start_worker(poll_seconds=0.01)
+    try:
+        thread = worker._thread
+        worker.start_worker(poll_seconds=0.01)                  # a second start keeps the one thread
+        assert worker._thread is thread and thread.name == "life-stock-trends"
+        deadline = time.monotonic() + 10
+        while repo.get(family, tid)["status"] != "done" and time.monotonic() < deadline:
+            time.sleep(0.02)
+    finally:
+        worker.stop_worker()
+    assert repo.get(family, tid)["status"] == "done"
+    assert repo.get(family, left_running)["status"] == "error"   # recovered when the thread started
+    assert worker._thread is None and not thread.is_alive()
+
+
+def test_trend_keeps_the_names_the_rest_of_life_uses():
+    """life.apps.stocks.trend is how other domains name the trends (the chat's prompt, the registry's
+    worker): the same objects as in the modules that hold the work."""
+    from life.apps.stocks import gather, repo, summary, symbols, trend, worker
+
+    assert trend.start_worker is worker.start_worker and trend.stop_worker is worker.stop_worker
+    assert trend.run is worker.run and trend.process_next is worker.process_next
+    assert callable(trend.chat_text)
+    for module, names in ((repo, ("TrendGone", "create", "delete", "get", "list_for", "recent_done", "recover")),
+                          (symbols, ("CODE", "MAX_QUERY", "MAX_SUGGEST", "resolve", "suggest", "clean_name")),
+                          (gather, ("SOCIAL_SOURCES", "MAX_NEWS", "social", "news", "columns")),
+                          (summary, ("MOODS", "clean_result", "sources_text", "summarize"))):
+        for name in names:
+            assert getattr(trend, name) is getattr(module, name), name
+    assert all(hasattr(trend, name) for name in trend.__all__)

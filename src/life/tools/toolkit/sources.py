@@ -1,4 +1,5 @@
-"""Ready-made sources for app code and for life itself (docs/APP_CONTAINER.md 4.2 "출처 도우미")."""
+"""Ready-made sources for app code (ctx.sources) and for life itself. docs/impl/21-tools-toolkit.md
+(the design: docs/APP_CONTAINER.md 4.2 "출처 도우미")."""
 
 from __future__ import annotations
 

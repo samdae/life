@@ -12,10 +12,12 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import Response
 
-from life.apps.stocks import gant, report, trend
+from life.apps.stocks import actions as stock_actions  # importing it registers stocks.trend, stocks.trend_delete
+from life.apps.stocks import gant, repo, report, symbols, worker
 from life.apps.stocks.app import APP
-from life.core import registry
-from life.core.web.server import as_dict, bad_request, error_page, family_db, json_error, member_of, render
+from life.core import actions, registry
+from life.core.context import Ctx
+from life.core.web.server import as_dict, error_page, family_db, json_error, me_db, member_of, render
 
 log = logging.getLogger("life.web")
 router = APIRouter()
@@ -104,14 +106,14 @@ def stocks_column(post_id: str, request: Request, back: str = "", tab: str = "")
 def stocks_ticker(request: Request, family=Depends(family_db)):
     """티커: a box for a ticker and the member's earlier trends."""
     return _stocks_page(request, "stocks_ticker.html", "ticker",
-                        trends=trend.list_for(family, member_of(request)["id"]))
+                        trends=repo.list_for(family, member_of(request)["id"]))
 
 
 @router.get("/stocks/ticker/{trend_id}")
 def stocks_trend(trend_id: int, request: Request, family=Depends(family_db)):
-    row = trend.get(family, trend_id)
+    row = repo.get(family, trend_id)
     if row is None or row["member_id"] != member_of(request)["id"]:
-        return error_page(request, 404, "그 동향을 찾을 수 없어요.")
+        return error_page(request, 404, stock_actions.NOT_FOUND)
     return _stocks_page(request, "stocks_trend.html", "ticker", t=row, sys_back="/stocks/ticker")
 
 
@@ -119,34 +121,25 @@ def stocks_trend(trend_id: int, request: Request, family=Depends(family_db)):
 
 
 @router.post("/api/stocks/trends")
-def stocks_trend_new(request: Request, payload: Any = Body(default=None), family=Depends(family_db)):
-    """A ticker or a name to look into: queued for the trend worker (life/apps/stocks/trend.py)."""
+def stocks_trend_new(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
+    """A ticker or a name to look into: the action stocks.trend (actions.py), which queues it for the
+    trend worker. A stock picked from the suggestions comes with its code and name."""
     data = as_dict(payload) or {}
-    raw, code, name = data.get("query"), data.get("code"), data.get("name")
-    query = " ".join(raw.split()) if isinstance(raw, str) else ""
-    if not query or len(query) > trend.MAX_QUERY or not query.isprintable():
-        return bad_request(f"티커나 회사 이름을 {trend.MAX_QUERY}자 안으로 적어 주세요.")
-    # a stock picked from the suggestions: its code is what is looked up, its name is shown
-    picked = isinstance(code, str) and trend.CODE.match(code.strip() or "-")
-    name = " ".join(name.split())[:trend.MAX_QUERY] if picked and isinstance(name, str) else ""
-    if name and not name.isprintable():
-        name = ""
-    member_id = member_of(request)["id"]
-    waiting = [t for t in trend.list_for(family, member_id, limit=10) if t["status"] in ("queued", "running")]
-    if len(waiting) >= 3:
-        return json_error(429, "찾는 중인 종목이 3개 있어요. 하나가 끝나면 다시 찾아 주세요.")
-    trend_id = trend.create(family, member_id, code.strip() if picked else query, name or None)
-    return {"ok": True, "id": trend_id, "url": f"/stocks/ticker/{trend_id}"}
+    # anything that is not text is left out, as before: the action then says what is wrong with the words
+    args = {"query": data["query"] if isinstance(data.get("query"), str) else ""}
+    args.update({key: data[key] for key in ("code", "name") if isinstance(data.get(key), str)})
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "stocks.trend", args)
 
 
 @router.get("/api/stocks/suggest")
 def stocks_suggest(request: Request, q: str = ""):
     """Stocks for the ticker box as the member types (Naver's autocomplete through the server)."""
-    q = " ".join(q.split())[:trend.MAX_QUERY]
+    q = " ".join(q.split())[:symbols.MAX_QUERY]
     if not q:
         return {"items": []}
     try:
-        return {"items": trend.suggest(q)}
+        return {"items": symbols.suggest(q)}
     except Exception as exc:  # noqa: BLE001 - the box still takes what is typed
         log.info("stocks: suggest failed: %s", exc)
         return {"items": [], "error": "추천 종목을 불러오지 못했어요."}
@@ -154,19 +147,18 @@ def stocks_suggest(request: Request, q: str = ""):
 
 @router.get("/api/stocks/trends/{trend_id}")
 def stocks_trend_state(trend_id: int, request: Request, family=Depends(family_db)):
-    row = trend.get(family, trend_id)
+    row = repo.get(family, trend_id)
     if row is None or row["member_id"] != member_of(request)["id"]:
-        return json_error(404, "그 동향을 찾을 수 없어요.")
+        return json_error(404, stock_actions.NOT_FOUND)
     return {"status": row["status"], "progress": row["progress"], "error": row["error"]}
 
 
 @router.post("/api/stocks/trends/{trend_id}/delete")
-def stocks_trend_delete(trend_id: int, request: Request, family=Depends(family_db)):
-    """찾아본 종목 지우기: the member's own trend, whatever its state (a running one stops)."""
-    if not trend.delete(family, member_of(request)["id"], trend_id):
-        return json_error(404, "그 동향을 찾을 수 없어요.")
-    return {"ok": True}
+def stocks_trend_delete(trend_id: int, request: Request, me=Depends(me_db)):
+    """찾아본 종목 지우기: the action stocks.trend_delete (actions.py)."""
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "stocks.trend_delete", {"trend_id": trend_id})
 
 
 APP.report = report.build
-registry.add_worker(trend.start_worker)
+registry.add_worker(worker.start_worker)

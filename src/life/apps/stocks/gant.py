@@ -2,7 +2,7 @@
 
 life does not copy the columns: every page reads GANT, so what life shows is what GANT's public
 viewer shows (its license and projection rules included). A search (`q`) goes through GANT's
-semantic search and comes back in order of relevance.
+semantic search and comes back in order of relevance. docs/impl/35-apps-stocks.md
 """
 
 from __future__ import annotations
