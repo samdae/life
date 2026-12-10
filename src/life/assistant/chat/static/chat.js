@@ -13,6 +13,9 @@
   var POLL_MS = 2000;
   var REDRAW_MS = 10000; /* how long a redraw that was asked for is waited for before asking again */
   var END = "#chat-end";
+  var SETTLE_MS = 2500; /* how long the page keeps its place while photos and previews still grow */
+  var SHORT_REPLY = 160; /* a reply this tall or less stays in view above the questions under it */
+  var MOVES = ["wheel", "touchstart", "keydown"]; /* the member moving the page first: the place is theirs */
 
   /* What the page's parts share. It holds nothing. */
   var LifeChat = (window.LifeChat = {
@@ -118,9 +121,44 @@
       askedAt = Date.now();
       LifeChat.refreshAtEnd();
     }
-    function toEnd() {
+    /* Where the conversation is shown from: the questions of an app build that wait for answers
+       start at the top, under the floating header (with the reply that asks them when it is short);
+       anything else shows the end. */
+    function placeOnce() {
+      var clarify = root.querySelectorAll("[data-clarify]");
+      clarify = clarify.length ? clarify[clarify.length - 1] : null;
+      if (clarify) {
+        var key = (clarify.getAttribute("data-key") || "").replace(/-clarify$/, "-reply");
+        var reply = key ? root.querySelector('[data-key="' + key + '"]') : null;
+        var top = reply && reply.offsetHeight <= SHORT_REPLY ? reply : clarify;
+        top.scrollIntoView({ block: "start" });
+        return;
+      }
       var end = find(END);
-      if (end && find(".bubble-me")) end.scrollIntoView({ block: "end" });
+      if (end) end.scrollIntoView({ block: "end" });
+    }
+    /* Photos, previews of apps and fonts still change the height for a moment: the place is kept
+       until then, unless the member scrolls first. */
+    var settling = null;
+    function place() {
+      placeOnce();
+      if (settling) settling.stop();
+      var chat = find("#chat");
+      if (!chat || !window.ResizeObserver) return;
+      var done = false;
+      var observer = new ResizeObserver(function () { if (!done) placeOnce(); });
+      function stop() {
+        if (done) return;
+        done = true;
+        observer.disconnect();
+        clearTimeout(timeout);
+        MOVES.forEach(function (type) { root.removeEventListener(type, stop); });
+        settling = null;
+      }
+      var timeout = setTimeout(stop, SETTLE_MS);
+      MOVES.forEach(function (type) { root.addEventListener(type, stop, { passive: true }); });
+      observer.observe(chat);
+      settling = { stop: stop };
     }
 
     /* ---- files to send with the message ---- */
@@ -320,13 +358,18 @@
 
     /* a push or a notice opens the chat at one turn (an app build) or at one of the assistant's
        own messages; any other address shows the end */
-    var aimed = /^#(turn|nudge)-\d+$/.test(location.hash) ? find(location.hash) : null;
-    if (aimed) aimed.scrollIntoView({ block: "start" });
-    else toEnd();
+    function start() {
+      var aimed = /^#(turn|nudge)-\d+$/.test(location.hash) ? find(location.hash) : null;
+      if (aimed) aimed.scrollIntoView({ block: "start" });
+      else place();
+      return true;
+    }
     drawBars();
     poll();
 
     return {
+      /* the shell drew this page anew (a full load, or swapped in) and asks where it starts */
+      start: start,
       /* the page was redrawn in place (Life.refresh): unchanged elements are the same nodes, the
          rest is new */
       update: function () {
@@ -334,10 +377,11 @@
         drawPicked();
         drawBars();
         poll();
-        if (location.hash === END) toEnd();
+        if (location.hash === END) place();
       },
       leave: function () {
         gone = true;
+        if (settling) settling.stop();
         stopPolling();
         offs.forEach(function (off) { off(); });
         picked = [];
@@ -351,6 +395,9 @@
     live: false, /* the page polls its own turns: it is not refreshed underneath */
     mount: function (root) {
       shown = show(root);
+    },
+    start: function () {
+      return shown ? shown.start() : false;
     },
     update: function () {
       if (shown) shown.update();

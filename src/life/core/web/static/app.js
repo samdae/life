@@ -54,11 +54,26 @@
       });
     });
   }
+  /* A page that places its own scroll when it is shown anew (the chat starts at its end): a part's
+     start(root) returns true when it did. Not called when the member went back or forward: the page
+     comes back where it was left. */
+  function startPage() {
+    var placed = false;
+    partsOn().forEach(function (part) {
+      try { if (part.def.start && part.def.start(mainEl())) placed = true; } catch (e) { report(e); }
+    });
+    return placed;
+  }
   Life.page = function (name, def) {
     (pages[name] = pages[name] || []).push({ def: def || {}, on: false });
     if (document.readyState !== "loading") mountPage();
   };
-  document.addEventListener("DOMContentLoaded", mountPage);
+  /* the first page of a full load: drawn, then placed (a page coming back from history is placed by the
+     shell before this, and a page that places itself overrides that, as the chat always shows its end) */
+  document.addEventListener("DOMContentLoaded", function () {
+    mountPage();
+    startPage();
+  });
 
   /* ---- the shell ---- */
   var shell = {
@@ -290,6 +305,7 @@
             live.quiet = 0;
             var target = url.hash ? document.getElementById(decodeURIComponent(url.hash.slice(1))) : null;
             if (how.pop && how.scroll != null) window.scrollTo(0, how.scroll);
+            else if (startPage()) { /* the page put itself where it starts */ }
             else if (target) target.scrollIntoView();
             else window.scrollTo(0, 0);
           } catch (e) {

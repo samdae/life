@@ -234,6 +234,7 @@ blockquote {
 .chat-top .spacer { flex: 1 1 auto; }
 .chat { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 12px; }
 #chat-end { scroll-margin-bottom: calc(env(safe-area-inset-bottom) + 110px); } /* clear of the dock */
+.chat > [data-key] { scroll-margin-top: calc(env(safe-area-inset-top) + 74px); } /* clear of the floating header */
 .bubble { max-width: 88%; padding: 10px 14px; border-radius: 20px; }
 .bubble p { margin: 0 0 6px; }
 .bubble p:last-child { margin-bottom: 0; }

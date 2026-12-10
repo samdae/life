@@ -94,7 +94,7 @@ Every page extends `base.html`: blocks `title`, `content` (inside `<main>`), `sc
 ## 5. `app.js`: `Life.*` and the shell
 
 ```js
-Life.page(name, {mount(root), unmount(), update(root)?, live?})   // a page's script (below)
+Life.page(name, {mount(root), unmount(), update(root)?, start(root)?, live?})   // a page's script (below)
 Life.go(url, {replace}?)        // to another page of life: swapped in
 Life.refresh()                  // this page again with the server's data: Promise<changed>
 Life.act(key, args, typed)      // run an action (POST /api/actions/{key})
@@ -112,6 +112,12 @@ A page's script keeps nothing between showings. `mount(root)` runs when its page
 outside `root`. Several scripts may name the same page (설정 is made of the sections of many
 domains): each is mounted.
 
+`start(root)` (optional) places the page's own scroll when the page is drawn anew: after a full
+load (on `DOMContentLoaded`, after the mounts) and after a swap that is not back/forward. It returns
+true when it placed the page; the shell then neither scrolls to the address's `#id` nor to the top.
+It is not called on back/forward: the page comes back where it was left. The chat uses it to start
+at its end (chapter 41).
+
 ### Swapping pages
 
 A click on a link to another page of life does not load a document. The shell fetches the page,
@@ -119,7 +125,7 @@ loads the scripts it names that are not loaded yet, and inside a view transition
 the tab bar, `<title>`, the theme and motion attributes of `<html>` and the class of `<body>`; then
 the old page's parts are unmounted and the new page's mounted. History and scroll are the shell's:
 `pushState` per page, the scroll position kept in the entry's state and put back on back/forward
-(and after a full load).
+(and after a full load); a page with `start` places itself instead, except on back/forward.
 
 - Taken: same-origin links without `target`, `download` or `data-full-load`, to a path that is not
   a file or one of `/static`, `/api`, `/files`, `/login`, `/logout`, `/setup`. A link to the page
