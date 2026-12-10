@@ -1,6 +1,7 @@
 """가족: its five actions (life/assistant/family/actions.py). Each is done twice here: through its
 address, as the buttons of 설정 do, and through life.core.actions as the chat does. The password is
-the one the chat never does."""
+the one the chat never does. `wife` (a member who is not the admin) and `her` (her logged-in client)
+are in conftest.py."""
 
 from __future__ import annotations
 
@@ -14,34 +15,9 @@ from life.core.context import Ctx
 
 from tests.support.web import PASSWORD, XLIFE
 
-WIFE_PASSWORD = "her own long password"
 NEW_PASSWORD = "another long password"
 ADMIN_ONLY = "관리자만 할 수 있어요."
 NAME_RULE = "이름은 1~20자로 적어 주세요."
-
-
-@pytest.fixture
-def wife(life_home, me_conn, password_set):
-    """A second member, not the admin, who can log in."""
-    from life.core.db.conn import connect_member
-
-    member_id = family_repo.add_member(me_conn, "아내")
-    auth.set_password(me_conn, WIFE_PASSWORD, member_id)
-    connect_member(member_id).close()
-    return member_id
-
-
-@pytest.fixture
-def her(wife):
-    """The wife's own logged-in client."""
-    from fastapi.testclient import TestClient
-
-    from life.boot import create_app
-
-    with TestClient(create_app()) as client:
-        r = client.post("/login", data={"member": str(wife), "password": WIFE_PASSWORD}, follow_redirects=False)
-        assert r.status_code == 303
-        yield client
 
 
 def admin(conn) -> Ctx:
