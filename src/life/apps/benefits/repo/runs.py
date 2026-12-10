@@ -1,4 +1,6 @@
-"""The runs of the daily job (table runs in the family's database): started, finished, still going."""
+"""The runs of the daily job (table runs in the family's database): started, finished, still going.
+
+docs/impl/30-apps-benefits.md"""
 
 from __future__ import annotations
 

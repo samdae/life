@@ -13,7 +13,7 @@
 
 {% if cards %}
 {% for c in cards %}
-<article class="card" data-question data-question-id="{{ c.q.id }}">
+<article class="card" data-question data-question-id="{{ c.q.id }}" data-key="question-{{ c.q.id }}">
   <h2 class="card-title">{{ c.q.text }}</h2>
   {% if c.item_title or c.q.why %}
   <p class="card-why">

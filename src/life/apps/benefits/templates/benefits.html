@@ -20,7 +20,7 @@
   <h2 id="wallet-head" class="card-title"><a href="/wallet">내 혜택</a> <span class="count">{{ wallet|length }}</span></h2>
   <ul class="plain">
     {% for c in wallet[:5] %}
-    <li><a href="/items/{{ c.item.id }}">{{ c.item.title }}</a>
+    <li data-key="wallet-{{ c.item.id }}"><a href="/items/{{ c.item.id }}">{{ c.item.title }}</a>
       {% if c.ended %}{{ badge('기간 끝남', 'danger') }}{% elif c.ending %}{{ badge('곧 끝나요', 'warn') }}{% endif %}
       {% if c.not_applicable %}{{ badge('이제 해당 안 됨', 'gray') }}{% endif %}
       {% if c.item_ended %}{{ badge('끝난 제도', 'gray') }}{% endif %}
@@ -58,7 +58,7 @@
   {% set shown = 5 %}
   {% for g in view.groups %}
   {% if g.folded %}
-  <section class="section section-reference" aria-labelledby="grp-{{ g.id }}">
+  <section class="section section-reference" aria-labelledby="grp-{{ g.id }}" data-key="tier-{{ g.id }}">
     <details class="fold">
       <summary id="grp-{{ g.id }}">{{ g.title }} {{ g.count }}건 {% if g.hint %}<span class="hint">{{ g.hint }}</span>{% endif %}</summary>
       {% for c in g.categories %}
@@ -68,7 +68,7 @@
     </details>
   </section>
   {% else %}
-  <section class="section tier tier-{{ g.id }}" aria-labelledby="grp-{{ g.id }}">
+  <section class="section tier tier-{{ g.id }}" aria-labelledby="grp-{{ g.id }}" data-key="tier-{{ g.id }}">
     <h2 id="grp-{{ g.id }}">{{ g.title }} <span class="count">{{ g.count }}</span></h2>
     {% if g.hint %}<p class="hint">{{ g.hint }}</p>{% endif %}
     {% for c in g.categories %}

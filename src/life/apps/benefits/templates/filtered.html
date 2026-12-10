@@ -12,7 +12,7 @@
   <summary>{{ g.name }} <span class="count">{{ g.rows|length + g.more }}</span></summary>
   <div class="group-body">
     {% for r in g.rows %}
-    <article class="list-card">
+    <article class="list-card" data-key="benefit-{{ r.item.id }}">
       <h2 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h2>
       <p class="card-why prewrap">{{ r.match.why }}</p>
       <p class="meta-text">{{ r.match.created_at|kdatetime }}에 판단</p>
@@ -38,7 +38,7 @@
     <summary>{{ g.reason }} <span class="count">{{ g.rows|length }}</span></summary>
     <div class="group-body">
       {% for r in g.rows %}
-      <article class="list-card">
+      <article class="list-card" data-key="benefit-{{ r.item.id }}">
         <h3 class="card-title"><a href="/items/{{ r.item.id }}">{{ r.item.title }}</a></h3>
         {% if r.match.headline %}<p class="card-why">{{ r.match.headline }}</p>{% endif %}
         {% if r.period %}<p class="meta-text">신청기한: {{ r.period }}</p>{% endif %}

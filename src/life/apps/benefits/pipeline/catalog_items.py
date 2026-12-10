@@ -13,7 +13,7 @@ from life.apps.benefits.repo import policy as policy_repo
 from life.core import config
 from life.core.evidence import quote_in_text
 
-TEXT_PARTS =(("서비스목적요약", "서비스 목적"), ("지원대상", "지원 대상"), ("선정기준", "선정 기준"),
+TEXT_PARTS = (("서비스목적요약", "서비스 목적"), ("지원대상", "지원 대상"), ("선정기준", "선정 기준"),
               ("지원내용", "지원 내용"), ("신청방법", "신청 방법"), ("신청기한", "신청 기한"),
               ("접수기관", "접수 기관"), ("전화문의", "문의"))
 DETAIL_URL = "https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl?svcId={}"

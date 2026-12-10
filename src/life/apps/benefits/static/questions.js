@@ -13,18 +13,28 @@
     if (!button) return;
     var card = button.closest("[data-question]");
     if (!card) return;
-    var id = card.dataset.questionId;
+    var url = "/api/questions/" + encodeURIComponent(card.dataset.questionId);
     var errorBox = card.querySelector(":scope > [data-error]");
     Life.showError(errorBox, "");
 
-    if (dismiss) {
-      Life.busy(button, async function () {
+    /* The work for Life.busy: true when the request went through, false after saying why not.
+       The page is shown again only once busy is over, not in here: busy puts the button's own
+       label back when the work returns. */
+    function post(path, body) {
+      return async function () {
         try {
-          await Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/dismiss");
-          Life.refresh();
+          await Life.api("POST", url + path, body);
+          return true;
         } catch (e) {
           Life.showError(errorBox, e.message);
+          return false;
         }
+      };
+    }
+
+    if (dismiss) {
+      Life.busy(button, post("/dismiss")).then(function (ok) {
+        if (ok && page) Life.refresh();
       });
       return;
     }
@@ -40,22 +50,16 @@
       Life.showError(errorBox, "값을 입력해 주세요. 모르면 건너뛰기를 누르세요.");
       return;
     }
-    Life.busy(
-      button,
-      async function () {
-        try {
-          await Life.api("POST", "/api/questions/" + encodeURIComponent(id) + "/answer", { value: value });
-          Life.toast("저장했어요.");
-          if (!page) return; /* the page left while the answer was being saved */
-          refreshing = setTimeout(function () {
-            Life.refresh();
-          }, 500);
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-        }
-      },
-      "저장 중…"
-    );
+    Life.busy(button, post("/answer", { value: value }), "저장 중…").then(function (ok) {
+      if (!ok) return;
+      Life.toast("저장했어요.");
+      if (!page) return; /* the page left while the answer was being saved */
+      clearTimeout(refreshing);
+      refreshing = setTimeout(function () {
+        refreshing = null;
+        Life.refresh();
+      }, 500);
+    });
   }
 
   Life.page("questions", {
@@ -68,5 +72,8 @@
       page.removeEventListener("click", onClick);
       page = refreshing = null;
     },
+    /* The one listener is on the page itself and cards are looked up at each click, so a page
+       refreshed in place needs nothing done. */
+    update: function () {},
   });
 })();
