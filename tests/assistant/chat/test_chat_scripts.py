@@ -8,68 +8,27 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
-import pytest
-
 from life.assistant.chat import repo as chat_repo
 from life.assistant.chat import routes as chat_routes
 
 from tests.assistant.builder.helpers import ledger_spec
 from tests.support.web import XLIFE
 
-STATIC = Path(chat_routes.__file__).parent / "static"
 UI = Path(chat_routes.__file__).parent / "ui"
-PAGES = {"ask.js": "ask"}
-BANNED = ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.replace", "location.href =",
-          "DOMContentLoaded", "document.querySelector", "document.getElementById", "document.addEventListener",
-          "window.addEventListener", "document.body")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
-def busy_works(source: str) -> list[str]:
-    """The body of every function handed to Life.busy."""
-    bodies = []
-    for found in re.finditer(r"Life\.busy\(", source):
-        start = end = source.index("{", found.end())
-        depth = 1
-        while depth:
-            end += 1
-            depth += {"{": 1, "}": -1}.get(source[end], 0)
-        bodies.append(source[start:end + 1])
-    return bodies
-
-
-def test_every_script_of_the_chat_is_a_page_script():
-    assert sorted(p.name for p in STATIC.iterdir()) == sorted(PAGES)
-
-
-@pytest.mark.parametrize("name", sorted(PAGES))
-def test_a_script_registers_for_its_page_and_keeps_to_the_rules(name):
-    source = (STATIC / name).read_text(encoding="utf-8")
-    assert source.count(f'Life.page("{PAGES[name]}", {{') == 1 and source.count("Life.page(") == 1
-    assert "mount: function (root) {" in source and "unmount: function () {" in source
-    # the page is redrawn in place (every part of a page has update), and never underneath: both pages poll
-    assert "update: function () {" in source and "live: false," in source
-    for words in BANNED:
-        assert words not in source, (name, words)
-    # listeners sit on root (nothing is looked up in the document), and each is taken off again when the page leaves
-    bound = len(re.findall(r"\broot\.addEventListener\(", source))
-    assert bound >= 1 and bound == len(re.findall(r"\broot\.removeEventListener\(", source))
-    # a timer is stopped when the page leaves
-    assert ("setInterval(" in source) == ("clearInterval(timer)" in source)
-    # the page is drawn again, or left, only once the button is no longer busy
-    for work in busy_works(source):
-        assert not re.search(r"\b(refresh|refreshAtEnd|redraw|go)\(", work), (name, work)
-    # nothing outside the functions that could keep something from one showing to the next
-    top = [line for line in source.splitlines() if re.match(r"  (var|let|const) \w+ = ", line)]
-    assert all(re.match(r"  var (Life|LifeChat|leave|shown|[A-Z_]+) = ", line) for line in top), top
+def test_the_chat_has_no_page_scripts_of_its_own():
+    assert not (Path(chat_routes.__file__).parent / "static").exists()  # its pages are React (ui/)
 
 
 def test_the_chat_is_a_react_page_that_leaves_nothing_behind():
     sources = {path.name: path.read_text(encoding="utf-8") for path in UI.glob("*.ts*")}
-    assert {"chat.page.tsx", "turn.tsx", "cards.tsx", "nudges.tsx", "context.ts"} <= set(sources)
+    assert {"chat.page.tsx", "ask.page.tsx", "turn.tsx", "cards.tsx", "nudges.tsx", "context.ts"} <= set(sources)
     page = sources["chat.page.tsx"]
     # it polls its own turns: the shell does not redraw it underneath
     assert re.search(r'definePage\("chat", ChatPage, \{\s+live: false,', page)
+    assert 'definePage("ask", Ask, { live: false, start });' in sources["ask.page.tsx"]  # it polls its answers too
     for name, source in sources.items():
         for words in ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.href =",
                       "document.addEventListener", "window.addEventListener", "innerHTML"):
@@ -85,7 +44,7 @@ def test_the_pages_load_their_scripts(client):
     assert order == sorted(order) and "/static/chat.js" not in page
     assert "<script>" not in page and " onclick=" not in page  # no inline script (CSP)
     ask = client.get("/ask").text
-    assert 'data-page="ask"' in ask and ask.count("/static/ask.js?v=") == 1
+    assert 'data-page="ask"' in ask and "/static/ask.js" not in ask
 
 
 # --- rows that come and go carry a key ---------------------------------------------------------

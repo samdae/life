@@ -24,7 +24,8 @@ from life import boot
 SRC = Path(life.__file__).parent
 # Not page scripts: the shell itself, what it loads on every page, and helpers a page script calls.
 # life-react.js is the React pages, built (tests/web/test_react_build.py).
-LIBRARIES = {"app.js", "motion.js", "sw.js", "life-ui.js", "fields.js", "life-react.js"}
+# appframe.js is LifeFrame, which the app pages call (it registers for no page since the chat went React).
+LIBRARIES = {"app.js", "motion.js", "sw.js", "life-ui.js", "fields.js", "life-react.js", "appframe.js"}
 SCRIPTS = {path.name: path for path in sorted(SRC.rglob("static/*.js")) if path.name not in LIBRARIES}
 # What only the shell does: asking the server, loading a page, binding at load, listening on the document.
 SHELL_ONLY = ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.replace", "location.href =",
@@ -61,9 +62,7 @@ def settings_scripts() -> set[str]:
 def test_there_are_page_scripts_and_no_name_is_used_twice():
     every = [path.name for path in SRC.rglob("static/*.js")]
     assert len(every) == len(set(every))  # static files are found by name alone
-    assert LIBRARIES <= set(every) and len(SCRIPTS) >= 15
-    for name in ("benefits.js", "coming.js", "stocks.js", "apps.js", "chat.js", "settings.js"):
-        assert name in SCRIPTS
+    assert LIBRARIES <= set(every)  # the page scripts go one by one as their pages turn React
 
 
 @pytest.mark.parametrize("name", sorted(SCRIPTS))

@@ -7,6 +7,7 @@ import os
 import re
 import struct
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -512,8 +513,11 @@ def test_templates_never_name_a_static_file_directly():
 
 
 def test_static_javascript_has_a_script_content_type(anon_client):
-    for name in ("app.js", "fields.js", "profile.js", "questions.js", "ask.js", "settings.js", "chat.js",
-                 "apps.js", "life-ui.js", "gallery.js"):
+    import life
+
+    names = [path.name for path in Path(life.__file__).parent.rglob("static/*.js")]
+    assert {"app.js", "life-ui.js", "life-react.js"} <= set(names)
+    for name in names:
         r = anon_client.get(f"/static/{name}")
         assert r.status_code == 200, name
         assert r.headers["content-type"].startswith("text/javascript"), name

@@ -72,9 +72,10 @@ def test_it_frames_the_asking_page_and_no_other(me_conn, policy_conn):
     assert views.frame("chat", None, me_conn) is None
     benefit_repo.open_question(me_conn, text="올해 이사할 계획이 있나요?")
     frame = views.frame("ask", None, me_conn)
-    assert frame["template"] == "sysapp.html" and frame["sys_tab"] == "ask" and frame["sys_app"].key == "benefits"
-    assert frame["sys_questions"] == 1 and frame["sys_counts"] == {"benefits": 0, "using": 0}
-    assert frame["tab"] == "apps" and frame["app_mode"] is True
+    data = frame["frame"]  # what the React frame (apps/benefits/ui/sysapp.frame.tsx) reads
+    assert data["name"] == "sysapp" and data["tab"] == "ask" and data["app"]["key"] == "benefits"
+    assert data["questions"] == 1 and data["counts"] == {"benefits": 0, "using": 0} and data["back"] is None
+    assert frame["shell"] == {"tab": "apps", "app_mode": True}
 
 
 def test_the_registry_knows_what_it_offers():

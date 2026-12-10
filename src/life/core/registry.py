@@ -146,7 +146,8 @@ def subjects(ctx, ids) -> dict:
 
 def frame(page: str, request, me) -> dict | None:
     """The frame an app draws around one of the assistant's pages (the first app that hosts it):
-    {"template": name, ...}, or None when no app does."""
+    {"frame": {"name": the React frame (core/web/ui/frame.tsx), ...what it reads}, "shell": base.html's
+    names}, or None when no app does."""
     for app in apps():
         if app.frame is None:
             continue

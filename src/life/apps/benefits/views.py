@@ -353,12 +353,26 @@ def sys_page(request: Request, name: str, me, sys_tab: str | None, **context: An
     return render(request, name, **{**_frame_values(me, sys_tab), **context})
 
 
+SHELL = {"tab": "apps", "app_mode": True}  # how base.html stands around the app's pages
+
+
+def frame_data(me, sys_tab: str | None, back: str | None = None) -> dict:
+    """What the React frame (ui/sysapp.frame.tsx) reads: the app, the tab that is open, its numbers
+    on top (an item page, `back`, has none)."""
+    latest = benefit_repo.get_briefing(me)
+    using = sum(1 for s in benefit_repo.get_item_states(me).values() if s["state"] == "using")
+    return {"name": "sysapp", "app": {"key": APP.key, "name": APP.name, "icon": APP.icon, "color": APP.color},
+            "tab": sys_tab, "back": back,
+            "questions": len(benefit_repo.list_questions(me, status="open")),
+            "counts": {"benefits": int((latest or {}).get("notify_count") or 0), "using": using}}
+
+
 def frame(page: str, request: Request, me) -> dict | None:
     """APP.frame: the app's own frame around one of the assistant's pages (물어보기 is one of its
-    tabs): the template to extend (its body goes in block page) and what that template reads."""
+    tabs): {"frame": what the React frame reads, "shell": how base.html stands}."""
     if page not in HOSTED:
         return None
-    return {"template": FRAME, **_frame_values(me, HOSTED[page])}
+    return {"frame": frame_data(me, HOSTED[page]), "shell": SHELL}
 
 
 # ---- what the rest of life shows of 정부 혜택 (registered in routes.py) ----

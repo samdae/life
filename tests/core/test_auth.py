@@ -363,8 +363,9 @@ def test_pages_use_no_inline_script_or_style(client, seeded, seeded_briefing):
 
     for path in ("/", "/profile", "/questions", "/ask", "/settings", "/filtered",
                  f"/items/{seeded['item_id']}", "/briefing", "/wallet"):
-        html = client.get(path).text
-        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>(?![\s]*</script>)", html), path
+        html = client.raw(path).text  # what the server sends (React sets styles through the CSSOM, which CSP allows)
+        # a page's data is JSON in a script element the browser never runs (type="application/json")
+        assert not re.search(r'<script(?![^>]*\bsrc=)(?![^>]*type="application/json")[^>]*>(?![\s]*</script>)', html), path
         assert " style=" not in html, path
         assert "<style" not in html, path
         assert not re.search(r"\son[a-z]+=", html), path

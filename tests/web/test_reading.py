@@ -62,9 +62,10 @@ def watch(life_home):
 
 
 def _reads(client, watch, path: str) -> bool:
-    """GET the page; True when no database changed by it."""
+    """GET the page (the server's document: what the page itself posts once drawn is not the GET's); True
+    when no database changed by it."""
     watch.look()
-    response = client.get(path)
+    response = client.raw(path)
     assert response.status_code == 200, path
     return not watch.look()
 

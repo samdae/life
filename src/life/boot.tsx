@@ -2,6 +2,6 @@
    shell (definePage) when it is loaded. This is the only file that knows them all. */
 import { drawn } from "./core/web/ui/page";
 
-const pages = import.meta.glob("./**/ui/*.page.tsx", { eager: true });
+const pages = import.meta.glob(["./**/ui/*.page.tsx", "./**/ui/*.frame.tsx", "./**/ui/*.section.tsx"], { eager: true });
 
 (window as any).LifeReact = { pages: Object.keys(pages).length, drawn };

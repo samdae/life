@@ -100,10 +100,10 @@ def ask_page(request: Request, item: int | None = None, policy=Depends(policy_db
     asks = chat_repo.list_asks(me, limit=30)
     about = ask.subjects(Ctx.of(request, me, policy), [item, *(a["item_id"] for a in asks)])
     # an app may show the page under its own tabs (정부 혜택); else it stands by itself
-    frame = dict(registry.frame("ask", request, me) or {"template": "ask_plain.html", "tab": "chat"})
-    template = frame.pop("template")
-    return render(request, "ask.html", frame=template, **frame, asks=asks, subjects=about,
-                  focus={"id": item, **about[item]} if item in about else None)
+    framed = registry.frame("ask", request, me) or {"frame": None, "shell": {"tab": "chat"}}
+    data = {"asks": asks, "subjects": about, "frame": framed["frame"],
+            "focus": {"id": item, **about[item]} if item in about else None}
+    return server.page(request, "ask", data, title="물어보기 · life", **framed["shell"])
 
 
 @router.post("/api/ask")
