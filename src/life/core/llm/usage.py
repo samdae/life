@@ -86,23 +86,27 @@ def tokens_since(day: date) -> int:
 
 
 def provider_of(model: object) -> str:
-    """'claude' for the Claude API's models, 'codex' for everything else (the Codex CLI's)."""
-    return "claude" if str(model or "").startswith("claude") else "codex"
+    """'claude' for the Claude API's models, 'gemini' for Gemini's (Antigravity CLI), 'codex' for
+    everything else (the Codex CLI's)."""
+    name = str(model or "")
+    return "claude" if name.startswith("claude") else "gemini" if name.startswith("gemini") else "codex"
 
 
 PERIODS = (("오늘", 0), ("최근 7일", 6), ("이번 달", None))
 
 
 def summary(*, today: date | None = None) -> list[dict]:
-    """설정 > 모델 사용량: per provider (codex, claude) the calls, tokens and cost of today, the
+    """설정 > 모델 사용량: per provider (codex, claude, gemini) the calls, tokens and cost of today, the
     last 7 days and this month. [{key, periods: [{label, calls, tokens, usd}], models}]"""
     today = today or config.today_local()
     starts = [(label, today.replace(day=1) if back is None else today - timedelta(days=back))
               for label, back in PERIODS]
     rows = entries(since=min(start for _, start in starts))
     out = []
-    for key in ("codex", "claude"):
+    for key in ("codex", "claude", "gemini"):
         mine = [r for r in rows if provider_of(r.get("model")) == key]
+        if key == "gemini" and not mine:
+            continue
         periods = []
         for label, start in starts:
             chosen = [r for r in mine if str(r.get("day", "")) >= start.isoformat()]

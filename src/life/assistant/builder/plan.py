@@ -100,7 +100,7 @@ def design(me_conn, request: str, app: dict | None, history: str, ask: bool, pro
         money_fields=money_fields_text(), history=history, may_ask="예" if ask else "아니오",
         round=str(round_no), max_rounds=str(MAX_ROUNDS), family=family_text(me_conn),
         toolkit_short=material.toolkit_text().split("## 도구", 1)[0][:TOOLKIT_SHORT_CHARS])
-    data = provider.run("build", prompt, schema=load_schema("build"), tier="smart").data
+    data = provider.run("build", prompt, schema=load_schema("build"), tier="high").data
     out: dict[str, Any] = {"reply": (data.get("reply") or "").strip(), "questions": None, "error": None,
                            "design": None}
     questions = clean_questions(data.get("questions")) if ask else []

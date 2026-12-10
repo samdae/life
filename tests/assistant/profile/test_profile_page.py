@@ -110,8 +110,10 @@ def test_the_page_is_asked_for_again_only_after_the_button_is_free(client):
     family = _script(client, "family.js")
     assert family.count("Life.refresh()") == 1
     assert re.search(r"\}, busyLabel\)\.then\(function \(\) \{\s*if \(ok\) Life\.refresh\(\);\s*\}\);", family)
-    settings = _script(client, "settings.js")  # the theme: no busy button; saved, then brought over by the shell
-    assert settings.count("Life.refresh()") == 1 and "data-theme" not in settings.replace("[data-theme-panel]", "")
+    # the theme and AI 모델: no busy button; saved, then brought over by the shell (a refusal is not)
+    settings = _script(client, "settings.js")
+    assert settings.count("Life.refresh()") == 2 and "data-theme" not in settings.replace("[data-theme-panel]", "")
+    assert re.search(r"modelsError\(e\.message\);\s*return;\s*\}\s*Life\.toast\(\"바꿨어요\.\"\);\s*Life\.refresh\(\);", settings)
     for name in ("suggest.js", "profile.js"):  # these leave the redraw to the shell
         assert "Life.refresh" not in _script(client, name), name
 

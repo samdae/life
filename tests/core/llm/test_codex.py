@@ -125,9 +125,9 @@ def run(**kw):
 def test_success_builds_exact_command(env, monkeypatch):
     monkeypatch.setenv("LIFE_CODEX_LEAN", "0")
     env.steps = [(0, good_events(), "", GOOD)]
-    r = run(tier="smart", files={"sources/1.txt": "본문"})
+    r = run(tier="high", files={"sources/1.txt": "본문"})
     assert r.data == {"n": 7}
-    assert (r.tier, r.model, r.tokens) == ("smart", "gpt-6.2-sol", 21665 + 803)
+    assert (r.tier, r.model, r.tokens) == ("high", "gpt-6.2-astra", 21665 + 803)
     assert r.workdir is not None and r.workdir.parent == env.home / "work"
     assert r.workdir.name.startswith("extract-")
     assert len(env.launches) == 1
@@ -138,7 +138,7 @@ def test_success_builds_exact_command(env, monkeypatch):
         str(env.exe), "exec", "--json",
         "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
         "-s", "read-only",
-        "-m", "gpt-6.2-sol",
+        "-m", "gpt-6.2-astra",
         "-c", "model_reasoning_effort=medium",
         "-c", "web_search=disabled",
         "-C", wd,
@@ -203,10 +203,10 @@ def test_usage_of_every_attempt_is_logged(env):
     from life.core.llm import usage
 
     env.steps = [(0, good_events(100, 10), "", "{bad"), (0, good_events(200, 20), "", GOOD)]
-    run(tier="fast")
+    run(tier="fast")  # an old grade name still works: fast and mid are 일반 now
     rows = usage.entries()
     assert [(r["input"], r["output"], r["ok"], r["task"], r["tier"]) for r in rows] == [
-        (100, 10, False, "extract", "fast"), (200, 20, True, "extract", "fast")]
+        (100, 10, False, "extract", "normal"), (200, 20, True, "extract", "normal")]
     assert usage.tokens_today() == 330
 
 
@@ -219,7 +219,7 @@ def test_usage_of_events_reads_cached_and_reasoning_tokens():
 
 @pytest.mark.parametrize(
     "tier,model,effort",
-    [("fast", "gpt-6-luna", "low"), ("mid", "gpt-6.1-terra", "medium"), ("smart", "gpt-6.2-sol", "medium")],
+    [("normal", "gpt-6.2-sol", "medium"), ("high", "gpt-6.2-astra", "medium"), ("smart", "gpt-6.2-astra", "medium")],
 )
 def test_model_and_effort_follow_tier(env, tier, model, effort):
     env.steps = [(0, "", "", GOOD)]
@@ -229,11 +229,14 @@ def test_model_and_effort_follow_tier(env, tier, model, effort):
     assert f"model_reasoning_effort={effort}" in args
 
 
-def test_model_settings_come_from_environment(env, monkeypatch):
-    monkeypatch.setenv("LIFE_MODEL_FAST", "my-model")
-    monkeypatch.setenv("LIFE_EFFORT_FAST", "high")
+def test_models_come_from_the_model_setup(env):
+    from life.core.llm import models
+
+    setups = models.load()
+    setups["codex"].models["normal"] = ("my-model", "high")
+    models.save(setups)
     env.steps = [(0, "", "", GOOD)]
-    r = run(tier="fast")
+    r = run(tier="normal")
     args = env.launches[0]["args"]
     assert r.model == "my-model"
     assert args[args.index("-m") + 1] == "my-model"

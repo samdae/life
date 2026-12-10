@@ -21,7 +21,7 @@ from typing import Any
 import anthropic
 
 from life.core.config import secrets_dir, settings, work_dir
-from life.core.llm import cancel, usage
+from life.core.llm import cancel, models, usage
 from life.core.llm.codex_cli import _validate, cleanup_workdirs
 from life.core.llm.provider import (LLMCancelled, LLMError, LLMOutputError, LLMQuotaError, LLMResult, Tier,
                                 inline_files)
@@ -199,17 +199,14 @@ class ClaudeApiProvider:
         prompt: str,
         *,
         schema: dict,
-        tier: Tier = "mid",
+        tier: Tier = "normal",
         files: dict[str, str] | None = None,
         timeout: int = 900,
         images: list[Path] | None = None,
     ) -> LLMResult:
         global _cleaned
-        if tier not in ("fast", "mid", "smart"):
-            raise ValueError(f"unknown tier {tier!r}")
-        cfg = settings()
-        model = getattr(cfg, f"claude_model_{tier}")
-        effort = getattr(cfg, f"claude_effort_{tier}")
+        tier = models.normalize_tier(tier)
+        model, effort = models.model_for("claude", tier)
         client = self._get_client()
 
         if not _cleaned:

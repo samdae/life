@@ -125,7 +125,7 @@ def _answer(ctx: Ctx, turn: dict, provider: LLMProvider) -> dict:
         actions=cards.catalog_text(ctx), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}
-    data = provider.run("chat", prompt, schema=load_schema("chat"), tier="mid", **extra).data
+    data = provider.run("chat", prompt, schema=load_schema("chat"), tier="normal", **extra).data
     cancel.check()  # stopped during the call: no ask, lookup or build after it
     reply = (data.get("reply") or "").strip() or "알려 주셔서 고마워요."
 

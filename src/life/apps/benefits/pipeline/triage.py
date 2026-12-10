@@ -94,7 +94,7 @@ def triage(me_conn, provider: LLMProvider, items: list[dict], profile: dict, pha
             stats["stopped"] = "budget"
             break
         try:
-            result = provider.run("triage", prompt, schema=schema, tier="fast")
+            result = provider.run("triage", prompt, schema=schema, tier="normal")
         except LLMQuotaError:
             stats["stopped"] = "quota"
             break

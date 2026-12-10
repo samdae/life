@@ -3,13 +3,18 @@
 Code: `life/core/llm/` · Tests: `tests/core/llm/`
 
 Every model call of life goes through one interface: a task name, a prompt, a JSON schema for the
-answer, a tier. Which model answers (the Codex subscription, the Claude API, the fake of the
-tests) is a setting, and a caller never knows.
+answer, a grade (고성능 `high` or 일반 `normal`). Which model answers is the router's choice
+(section 7): GPT through the Codex subscription, Claude through the API, or Gemini through the
+Antigravity CLI, by the share the admin set in 설정 > AI 모델, failing over to the others. A caller
+never knows.
 
 ```
-provider.py     the interface, the errors, the budget, routing, prompts and schemas by name
-codex_cli.py    the Codex CLI (the ChatGPT subscription): one call at a time
-claude_api.py   the Claude API
+provider.py     the interface, the errors, the budget, prompts and schemas by name
+models.py       which providers are on, their share and their model for each grade (models.json)
+router.py       RouterProvider: picks a provider for each call and fails over
+codex_cli.py    GPT: the Codex CLI (the ChatGPT subscription): one call at a time
+claude_api.py   Claude: the Claude API
+agy_cli.py      Gemini: the Antigravity CLI (Google sign-in)
 fake.py         the provider of the tests
 usage.py        what every run used (logs/llm-usage.jsonl)
 cancel.py       stopping a call that is running
@@ -56,7 +61,7 @@ class Budget:
     @property
     def tokens_left(self) -> int | None
 
-Tier = Literal["fast", "mid", "smart"]
+Tier = Literal["high", "normal"]   # 고성능, 일반; the old "smart" is read as high, "mid"/"fast" as normal
 
 @dataclass
 class LLMResult:
@@ -68,7 +73,7 @@ class LLMResult:
     workdir: Path | None
 
 class LLMProvider(Protocol):
-    def run(self, task: str, prompt: str, *, schema: dict, tier: Tier = "mid",
+    def run(self, task: str, prompt: str, *, schema: dict, tier: Tier = "normal",
             files: dict[str, str] | None = None, timeout: int = 900,
             images: list[Path] | None = None) -> LLMResult: ...
     # images: pictures sent with the prompt (only the chat passes them, chapter 41 "Attachments").
@@ -76,14 +81,9 @@ class LLMProvider(Protocol):
     # several values and would swallow the final "-"); Claude gets base64 image blocks before
     # the text (media type from the file's first bytes; another kind raises LLMError); the fake
     # provider records them in `calls[i]["images"]`. Checked on 2026-12-08: Codex in lean mode
-    # (`view_image` off) still sees a picture given with `-i` (fast tier, about 4,800 tokens).
+    # (`view_image` off) still sees a picture given with `-i` (the old fast tier, about 4,800 tokens).
 
-def get_provider() -> LLMProvider        # by settings().llm_provider, routed by claude_tasks (below)
-def claude_tasks() -> frozenset[str]     # settings().claude_tasks split on commas and spaces
-class RoutedProvider:                    # main provider, with some tasks on the Claude API
-    def __init__(self, main: LLMProvider, tasks: frozenset[str], claude: LLMProvider | None = None)
-    def provider_for(self, task: str) -> LLMProvider   # the Claude one (made on first use) for tasks
-    def run(self, task, prompt, **kwargs) -> LLMResult # provider_for(task).run(...)
+def get_provider() -> LLMProvider        # FakeProvider when llm_provider = "fake", else RouterProvider (section 7)
 def prompt_files() -> dict[str, Path]    # every prompt (.md) and schema (.json) of every domain, by file name
 def load_schema(name: str) -> dict       # <name>.json from whichever domain's prompts/ has it
 def render_prompt(name: str, **values: str) -> str
@@ -107,20 +107,15 @@ insertion order, one block per file:
 
 The caller, not the provider, calls `budget.spend()` before each `run`.
 
-Routing (2026-12-09): with `claude_tasks` set and `llm_provider` neither `claude` nor `fake`,
-`get_provider()` returns a `RoutedProvider`: the named tasks go to `ClaudeApiProvider` (section 5),
-every other task to the main provider. The real server runs `llm_provider = "codex"` with
-`claude_tasks = "build,build_screen"`: the app builder (plan and screen, chapter 42) is on
-Claude Opus (smart tier), everything else, the chat itself included, on the Codex subscription.
-The Codex lock (one call at a time) applies only to Codex calls; a build on Claude does not wait
-for it. Since settings are re-read on every call, a change to `life.toml` applies to the next
-call without a restart.
+Routing: section 7. Until 2026-12-10 `llm_provider` picked one provider and `claude_tasks` sent some
+tasks to Claude (`RoutedProvider`); both now only give the defaults when there is no `models.json`.
+Settings are re-read on every call, so a change applies to the next call without a restart.
 
 Stopping a call (2026-12-09), `cancel.py`: a worker runs its calls inside
 `cancel.watching(event)` (a thread-local `threading.Event`). `cancel.check()` raises
 `LLMCancelled("멈췄어요.")` when the event is set; `cancel.on_cancel(stop)` runs `stop` from a
 watcher thread (polling every `POLL_SECONDS = 0.5`) if the event is set while its block runs.
-Every provider calls `check()` before a call; Codex kills the process tree (`_kill_tree`, as on a
+Every provider calls `check()` before a call (the router too, before each provider it tries); Codex kills the process tree (`_kill_tree`, as on a
 timeout) and checks again after it, also while waiting for the Codex lock, with no second attempt;
 Claude, only when watched, reads the stream event by event and closes it from the watcher; the
 fake provider checks before each call. Calls outside `watching` (every worker but the chat's)
@@ -138,6 +133,9 @@ no longer exists):
    (fall back to `pwsh` when `powershell.exe` is missing)
 
 If none exists raise `LLMError` with a Korean message saying the Codex app or CLI is needed.
+
+The model and the effort of a call are `models.model_for("codex", tier)` (section 7): by default
+`gpt-6.2-astra` for 고성능 and `gpt-6.2-sol` for 일반, both at `medium`.
 
 Command (argument list, prompt on stdin as UTF-8):
 
@@ -250,11 +248,11 @@ def tokens_today(day: date | None = None) -> int
 def tokens_since(day: date) -> int                           # that day and every later day
 def by_day(days: int = 7, *, today: date | None = None) -> list[dict]
     # [{day, calls, input, cached, output, reasoning, total, usd}], newest first
-def provider_of(model: str) -> str                           # 'claude' for claude-*, else 'codex'
+def provider_of(model: str) -> str                           # 'claude' for claude-*, 'gemini' for gemini-*, else 'codex'
 PERIODS = (("오늘", 0), ("최근 7일", 6), ("이번 달", None))
 def summary(today: date | None = None) -> list[dict]
-    # [{key: 'codex'|'claude', periods: [{label, calls, tokens, usd}], models: [names]}], one per
-    # provider in the log; the settings card "모델 사용량" (chapter 46) shows it
+    # [{key: 'codex'|'claude'|'gemini', periods: [{label, calls, tokens, usd}], models: [names]}]:
+    # GPT and Claude always, Gemini once it has a row; the settings card "모델 사용량" (chapter 46)
 ```
 
 `Budget` reads the usage log so a budget also counts runs made by a sub-budget. Its cap is what
@@ -265,7 +263,7 @@ status` prints today's calls and tokens against the cap, and the cost when there
 
 ## 5. `claude_api.py`: `ClaudeApiProvider`
 
-`llm_provider = "claude"` runs every task on the Claude API through the official `anthropic`
+The router's `claude` provider runs a call on the Claude API through the official `anthropic`
 Python SDK, paid from the Console organization's API credits (a claude.ai Max, Ultra or Team
 plan can link monthly credits to one Console organization).
 
@@ -278,9 +276,10 @@ plan can link monthly credits to one Console organization).
   workspace … must include the anthropic-workspace-id header"); life sends no such header.
   (On 2026-12-09 a temporary 설정 > AI 모델 paste box put the first working key in place from a
   phone; it was removed the same day at the user's request.)
-- **Models.** `claude_model_<tier>` and `claude_effort_<tier>`: Haiku 5.5 at low effort for
-  triage, Sonnet 5.5 at high effort for extraction and resolving, Opus 5.5 at high effort for
-  judging, POINT and asks. Thinking is left to the model (adaptive is the default on all three).
+- **Models.** `models.model_for("claude", tier)` (section 7): by default Opus 5.5 at high effort
+  for 고성능 (judging, POINT, asks, the app builder) and Sonnet 5.5 at high effort for 일반
+  (triage, extraction, resolving, the chat). Thinking is left to the model (adaptive is the
+  default). Until 2026-12-10 there were three grades and triage ran on Haiku 5.5.
 - **Request.** One user message: `inline_files(prompt, files)`. `max_tokens` 128,000 (the most
   Opus, Sonnet and Haiku 5.5 write, per the Models API; it was 64,000 until 2026-12-10, when Opus
   screen designs at high effort were cut there twice, thinking included),
@@ -321,9 +320,95 @@ plan can link monthly credits to one Console organization).
 - No cross-process lock: unlike the Codex CLI, API calls do not share a local process.
 
 
-## 6. Tests
+## 7. Which provider answers: `models.py`, `router.py`
 
-`tests/core/llm/`: `test_provider.py` (budget, routing, prompts by name, `inline_files`),
+Three providers, two grades. Each provider has a model (and an effort) for each grade, of about the
+same strength across providers:
+
+| Provider (`key`, label) | How it is paid | 고성능 (`high`) | 일반 (`normal`) |
+|---|---|---|---|
+| `codex`, GPT | ChatGPT login (Codex CLI) | `gpt-6.2-astra` / medium | `gpt-6.2-sol` / medium |
+| `claude`, Claude | Claude API key | `claude-opus-5-5` / high | `claude-sonnet-5-5` / high |
+| `gemini`, Gemini | Google login (Antigravity CLI) | `gemini-4-neon-high` | `gemini-4-hydrogen-medium` |
+
+Gemini's effort is part of its model name (agy's slugs), so it has none of its own.
+
+**The setup** is `<home>/models.json`, written by 설정 > AI 모델 (chapter 46, actions `models.set`
+and `models.even`):
+
+```json
+{"providers": {"codex":  {"on": true,  "weight": 50, "high": {"model": "gpt-6.2-astra", "effort": "medium"},
+                                                     "normal": {"model": "gpt-6.2-sol", "effort": "medium"}},
+               "claude": {"on": true,  "weight": 20, ...},
+               "gemini": {"on": true,  "weight": 30, ...}}}
+```
+
+```python
+PROVIDERS = ("codex", "claude", "gemini"); LABELS; VIA; TIERS = ("high", "normal"); TIER_LABELS
+DEFAULT_MODELS; KNOWN_MODELS; EFFORTS          # the table above; what the card offers; efforts per provider
+def normalize_tier(tier) -> str                # smart → high, mid/fast → normal, anything else → normal
+@dataclass class Setup: key, on, weight (0-100), models {tier: (model, effort)}; .model(tier)
+def load() -> dict[str, Setup]                 # every provider; a missing or wrong value falls back to its default
+def save(setups) -> None                       # written to a temporary file and moved into place
+def model_for(key, tier) -> tuple[str, str]    # what codex_cli, claude_api and agy_cli run
+def claude_tasks() -> frozenset[str]           # settings().claude_tasks: tasks Claude takes first while it is on
+```
+
+Without `models.json` (`_legacy_defaults`): the provider `llm_provider` names (GPT when it names
+none of the three) is on with share 100; Claude is also on, with share 0, when `claude_tasks` is
+set or a Claude key exists. So the real server keeps what it did before: everything on GPT, the
+app builder on Claude first.
+
+**Picking** (`RouterProvider.order(task, tier, images)`):
+
+1. Off providers are never tried; Gemini is not tried for a call with pictures (`NO_IMAGES`). None
+   left → `LLMError(NONE_ON)`.
+2. A provider that is resting (below) goes to the end.
+3. First: Claude when the task is one of `claude_tasks` and Claude is on. Otherwise whose turn it
+   is by the shares: smooth weighted round robin (`models.next_turn`), kept per grade in
+   `<home>/llm-state.json`, so 50/20/30 gives 5, 2 and 3 calls out of every 10, spread out, across
+   restarts. Shares that are all 0 take turns evenly.
+4. Then the others by share, largest first. A share of 0 means "only when another fails".
+
+**Failover** (`RouterProvider.run`): the providers are tried in that order until one answers.
+`cancel.check()` before each; `LLMCancelled` is never failed over. Each result is noted in
+`llm-state.json` (`note_result`: `last_ok`, `last_error`, `last_error_at`, `rest_until`): a limit
+reached (`LLMQuotaError`) rests the provider 60 minutes (`REST_QUOTA`), any other `LLMError` 10
+minutes (`REST_ERROR`), an unusable answer (`LLMOutputError`) not at all. When every provider
+fails: `LLMOutputError` if all gave unusable answers, `LLMQuotaError` if all hit their limits, else
+`LLMError`; the message names each, `GPT: … / Claude: …`. A caller that skips an input on
+`LLMOutputError` and stops on the others (section 1) keeps working unchanged.
+
+## 8. `agy_cli.py`: `AntigravityCliProvider` (Gemini)
+
+Gemini with a personal Google account works only through Google's Antigravity CLI (`agy`); there
+is no API key path for a Google sign-in. **Google's terms do not allow other programs to use that
+sign-in, and an account found doing so may be suspended (the whole Google account).** The admin
+chose it knowing that (2026-12-10). The card says so next to the way to set it up.
+
+- Setup on the server PC, by the admin: `irm https://antigravity.google/cli/install.ps1 | iex` in
+  PowerShell (installs `%LOCALAPPDATA%\agy\bin\agy.exe`), then `agy` once to sign in with Google in
+  the browser. life never runs the installer.
+- `find_agy()`: `settings().agy_exe`, else `shutil.which("agy")`, else the install folder above;
+  none → `LLMError(NOT_FOUND)`. `installed()` says whether it is there.
+- Command: `agy --input-format stream-json --output-format stream-json --mode default --model <slug>
+  --json-schema <workdir>/schema.json --print-timeout <timeout>s`, cwd = the work folder. stdin gets
+  one user event with `INSTRUCTIONS` + `inline_files(prompt, files)` and is closed.
+- The answer is the last `result` event (`final_result`): `structured_output`, else the JSON in
+  `response` (`_answer`), checked against the schema. `usage` maps to input, cached, output and
+  reasoning (`usage_of`) and goes to `usage.record`.
+- Pictures → `LLMError` (the router never sends them here). Two attempts. A limit
+  (`_QUOTA_RE`) → `LLMQuotaError`; not signed in (`_LOGIN_RE`) → `LLMError(NOT_SIGNED_IN)`; an
+  unknown model → `LLMError` pointing to 설정 > AI 모델; a failed run → `LLMError`; a run with no
+  usable answer → `LLMOutputError`. `run.log` and `prompt.md` are kept in the work folder like
+  Codex.
+- `list_models()`: the slugs `agy models` prints.
+
+## 9. Tests
+
+`tests/core/llm/`: `test_provider.py` (budget, `get_provider`, prompts by name, `inline_files`),
+`test_router.py` (the order, shares, rests, failover and the combined errors, with stand-in
+providers), `test_agy.py` (the command, the events, the errors; no agy is run),
 `test_codex.py` (the command, the events, the errors, the lock; no Codex is run),
 `test_claude.py` (requests and errors against a stand-in client; no network), `test_fake.py`,
 `test_cancel.py`. No test calls a real model: `tests/conftest.py` sets `LIFE_LLM_PROVIDER=fake`.

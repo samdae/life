@@ -196,7 +196,7 @@ def clean_result(data, sources) -> dict   # only references that exist; an unkno
 def summarize(info, sources, provider) -> dict
 ```
 
-One call, task `stock_trend` (smart tier, so on the main provider), with `prompts/stock_trend.md`
+One call, task `stock_trend` (고성능 grade, `tier="high"`, through the router), with `prompts/stock_trend.md`
 (`{{today}}`, `{{company}}`, `{{ticker}}`, `{{sources}}`) and the sources numbered `[S1]..` (SNS, with
 the first 200 characters of each summary), `[N1]..` (news), `[C1]..` (columns, with GANT's summary,
 takeaway and watch); "(모은 자료 없음)" stands for none. The schema `stock_trend.json`: `headline`

@@ -103,7 +103,7 @@ def test_classify_tags_shown_verdicts_and_ignores_bad_rows(policy_conn, me_conn,
     n = classify.classify_shown(policy_conn, me_conn, fp, budget=Budget(5), as_of=D1)
     assert n == 2
     call = fp.calls[0]
-    assert call["tier"] == "fast"
+    assert call["tier"] == "normal"
     assert "육아" in call["prompt"]  # the interests are given
     assert "안 맞는 것" not in call["prompt"]  # only shown verdicts are sent
     saved = benefit_repo.get_match(me_conn, parking["id"], 1)["tags"]

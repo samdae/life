@@ -33,7 +33,7 @@ def test_values_need_the_owners_own_words(me_conn):
     assert [v["field"] for v in values] == ["employment_types", "region_sido"]
     assert values[0]["display"] == "프리랜서(3.3% 원천징수)" and values[0]["current"] is None
     call = fp.calls[0]
-    assert call["tier"] == "mid"
+    assert call["tier"] == "normal"
     assert "region_sido: 사는 곳(시·도)" in call["prompt"]  # asked for while it is empty
     assert profile_repo.get_profile(me_conn).get("region_sido") is None  # nothing saved before apply
 

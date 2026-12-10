@@ -50,5 +50,5 @@ def summarize(info: dict, sources: dict, provider: LLMProvider) -> dict:
     prompt = render_prompt("stock_trend", today=config.today_local().isoformat(), company=info["name"],
                            ticker=info.get("symbol") or info.get("ticker") or info["query"],
                            sources=sources_text(sources))
-    data = provider.run("stock_trend", prompt, schema=load_schema("stock_trend"), tier="smart").data
+    data = provider.run("stock_trend", prompt, schema=load_schema("stock_trend"), tier="high").data
     return clean_result(data, sources)

@@ -58,7 +58,7 @@ def _answer(ctx: Ctx, ask: dict, provider: LLMProvider) -> dict:
         "ask", today=config.today_local().isoformat(), question=ask["question"],
         focus_item=focus or "없음", profile_json=profile_json_text(profile_repo.get_profile(ctx.me)),
         source_index="\n".join(index) if index else "없음")
-    result = provider.run("ask", prompt, schema=load_schema("ask"), tier="smart", files=files)
+    result = provider.run("ask", prompt, schema=load_schema("ask"), tier="high", files=files)
     data = result.data
     citations = []
     for c in data["citations"]:

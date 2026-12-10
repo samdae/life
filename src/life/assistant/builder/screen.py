@@ -33,7 +33,7 @@ def ask_model(request: str, spec: dict, brief: str, sample: str, app: dict | Non
         "build_screen", today=config.today_local().isoformat(), request=request, history=history,
         spec=json.dumps(spec, ensure_ascii=False, indent=1), brief=brief or "없음", seed_sample=sample,
         current_screen=current[:SCREEN_IN_PROMPT_CHARS], problem=problem)
-    return provider.run("build_screen", prompt, schema=load_schema("build_screen"), tier="smart").data.get("html")
+    return provider.run("build_screen", prompt, schema=load_schema("build_screen"), tier="high").data.get("html")
 
 
 def write(request: str, spec: dict, brief: str, sample: str, app: dict | None, history: str,

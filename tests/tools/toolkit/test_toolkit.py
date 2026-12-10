@@ -197,7 +197,7 @@ def test_ai_asks_the_cheap_model_with_the_data_as_material(test_ctx, monkeypatch
     ctx = test_ctx
     assert ctx.ai("한 줄로 요약", {"sites": ["A-1", "A-2"]}) == "두 자리가 났어요."
     call = fake.calls[0]
-    assert call["task"] == "app_ai" and call["tier"] == "fast"
+    assert call["task"] == "app_ai" and call["tier"] == "normal"
     assert "캠핑 빈자리" in call["prompt"] and "한 줄로 요약" in call["prompt"] and '"sites": ["A-1", "A-2"]' in call["prompt"]
     assert call["schema"] == {"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"],
                               "additionalProperties": False}

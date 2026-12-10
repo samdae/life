@@ -11,7 +11,7 @@ import pytest
 
 from life.core.llm import claude_api, usage
 from life.core.llm.claude_api import ClaudeApiProvider
-from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError, get_provider, load_schema
+from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError, load_schema
 
 SCHEMA = {
     "type": "object",
@@ -116,7 +116,7 @@ def test_other_bad_requests_are_not_asked_again(home):
 
 def test_tiers_pick_the_claude_models_and_ask_for_the_schema(home):
     client = FakeClient(msg('{"n": 1, "word": "a"}'),
-                        msg('{"n": 2, "word": "b"}', model="claude-haiku-5-5"))
+                        msg('{"n": 2, "word": "b"}', model="claude-sonnet-5-5"))
     p = ClaudeApiProvider(client)
     result = p.run("judge", "판정해 주세요", schema=SCHEMA, tier="smart", files={"sources/1.txt": "원문"})
     assert result.data == {"n": 1, "word": "a"} and result.model == "claude-opus-5-5"
@@ -128,17 +128,19 @@ def test_tiers_pick_the_claude_models_and_ask_for_the_schema(home):
     content = smart["messages"][0]["content"]
     assert content.startswith("판정해 주세요") and "=== 파일 시작: sources/1.txt ===\n원문" in content
 
-    p.run("triage", "골라 주세요", schema=SCHEMA, tier="fast")
-    fast = client.calls[1]
-    assert not fast["beta"] and "fallbacks" not in fast
-    assert fast["model"] == "claude-haiku-5-5" and fast["output_config"]["effort"] == "low"
+    p.run("triage", "골라 주세요", schema=SCHEMA, tier="normal")
+    normal = client.calls[1]
+    assert normal["model"] == "claude-sonnet-5-5" and normal["output_config"]["effort"] == "high"
 
 
-def test_models_and_effort_follow_the_settings(home, monkeypatch):
-    monkeypatch.setenv("LIFE_CLAUDE_MODEL_MID", "claude-opus-5-5")
-    monkeypatch.setenv("LIFE_CLAUDE_EFFORT_MID", "medium")
+def test_models_and_effort_follow_the_model_setup(home):
+    from life.core.llm import models
+
+    setups = models.load()
+    setups["claude"].models["normal"] = ("claude-opus-5-5", "medium")
+    models.save(setups)
     client = FakeClient(msg('{"n": 1, "word": "a"}'))
-    ClaudeApiProvider(client).run("extract", "x", schema=SCHEMA, tier="mid")
+    ClaudeApiProvider(client).run("extract", "x", schema=SCHEMA, tier="mid")  # mid is 일반 now
     assert client.calls[0]["model"] == "claude-opus-5-5" and client.calls[0]["output_config"]["effort"] == "medium"
 
 
@@ -217,29 +219,6 @@ def test_key_comes_from_the_settings_or_the_secrets_file(home, monkeypatch):
     assert claude_api.api_key() == "sk-ant-test"
     monkeypatch.setenv("LIFE_CLAUDE_API_KEY", "sk-ant-other")
     assert claude_api.api_key() == "sk-ant-other"
-
-
-def test_claude_tasks_run_on_claude_and_the_rest_on_the_main_provider(life_home, monkeypatch):
-    from life.core.llm.codex_cli import CodexCliProvider
-    from life.core.llm.provider import RoutedProvider
-
-    monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
-    assert isinstance(get_provider(), CodexCliProvider)  # nothing named: no routing
-    monkeypatch.setenv("LIFE_CLAUDE_TASKS", "build, build_screen")
-    routed = get_provider()
-    assert isinstance(routed, RoutedProvider) and isinstance(routed.main, CodexCliProvider)
-    assert isinstance(routed.provider_for("build"), ClaudeApiProvider)
-    assert isinstance(routed.provider_for("build_screen"), ClaudeApiProvider)
-    assert routed.provider_for("chat") is routed.main and routed.provider_for("judge") is routed.main
-    client = FakeClient(msg('{"n": 1, "word": "a"}'))
-    routed = RoutedProvider(routed.main, routed.tasks, ClaudeApiProvider(client))
-    assert routed.run("build", "앱", schema=SCHEMA, tier="smart").model == "claude-opus-5-5"
-    monkeypatch.setenv("LIFE_LLM_PROVIDER", "claude")
-    assert isinstance(get_provider(), ClaudeApiProvider)
-
-
-def test_get_provider_returns_the_claude_provider(home):
-    assert isinstance(get_provider(), ClaudeApiProvider)
 
 
 def test_prompt_is_kept_in_the_work_folder_and_never_in_the_log(home):

@@ -133,26 +133,17 @@ class Settings:
     # 1 = the tunnel passes only requests that went through Cloudflare Access
     # (originRequest.access.required). A short password is then allowed (web/auth.py).
     behind_access: int = 0
-    llm_provider: str = "codex"  # 'codex' | 'claude' | 'fake'
-    # Tasks that run on the Claude API whatever llm_provider is, e.g. "build,build_screen" (the app
-    # builder on Opus, everything else on the Codex subscription). A TOML list works too.
+    # 'fake' in tests. Otherwise only the default of 설정 > AI 모델 before it is first saved
+    # (<home>/models.json): this provider takes every call ('codex' | 'claude' | 'gemini').
+    llm_provider: str = "codex"
+    # Tasks that start on Claude when it is on, e.g. "build,build_screen" (the app builder on Opus).
+    # A TOML list works too.
     claude_tasks: str = ""
     codex_exe: str | None = None
-    model_fast: str = "gpt-6-luna"
-    effort_fast: str = "low"
-    model_mid: str = "gpt-6.1-terra"
-    effort_mid: str = "medium"
-    model_smart: str = "gpt-6.2-sol"
-    effort_smart: str = "medium"
-    # Claude API (llm_provider = 'claude'). Key: claude_api_key, else secrets/anthropic.key, else
-    # ANTHROPIC_API_KEY or an `ant auth login` profile.
+    agy_exe: str | None = None  # Antigravity CLI (Gemini); otherwise PATH, then LOCALAPPDATA/agy/bin
+    # Claude API key: claude_api_key, else secrets/anthropic.key, else ANTHROPIC_API_KEY or an
+    # `ant auth login` profile. The models of each grade are in models.json (core/llm/models.py).
     claude_api_key: str | None = None
-    claude_model_fast: str = "claude-haiku-5-5"
-    claude_effort_fast: str = "low"
-    claude_model_mid: str = "claude-sonnet-5-5"
-    claude_effort_mid: str = "high"
-    claude_model_smart: str = "claude-opus-5-5"
-    claude_effort_smart: str = "high"
     max_llm_calls_per_run: int = 40
     max_llm_tokens_per_day: int = 400000  # input + output tokens of all model runs in a day; 0 = no cap
     codex_lean: int = 1  # 1 = run Codex with its built-in agent instructions and tools turned off

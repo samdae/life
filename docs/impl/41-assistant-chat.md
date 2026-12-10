@@ -94,7 +94,7 @@ they can see (their own and the shared ones). `turn.reply_to` makes the reply:
 
 - A turn with `plan_turn` is 만들기 on a 기획서 card: `build_from_plan` hands the stored plan to the
   builder (`make.from_plan`) and keeps `{build, reply}`. No chat call.
-- Otherwise one `chat` call, `tier="mid"`, with the turn's photos as `images`. Placeholders of
+- Otherwise one `chat` call, `tier="normal"`, with the turn's photos as `images`. Placeholders of
   `prompts/chat.md`:
 
 | Placeholder | From | What |
@@ -350,7 +350,7 @@ collection or app name (compared without spaces and case, NFKC).
 `run` tries up to three plans and stops at the first whose reading says `found`: as asked; every app
 with the same words and period; every record of every app. So the member is asked where it was only
 after every record was read (`NO_RECORDS`, `NOT_FOUND`). The matches go to the `lookup` prompt
-(`tier="mid"`; placeholders `today`, `mode` `답하기` | `메모하기`, `question`, `history`, `scope`,
+(`tier="normal"`; placeholders `today`, `mode` `답하기` | `메모하기`, `question`, `history`, `scope`,
 `totals`, `part`, `material`): one call when the record lines fit in `CHUNK_CHARS` 60,000, else a
 `메모하기` call per part (notes of at most `NOTES_CHARS` 4,000), condensed again when needed, then one
 `답하기` call (`MAX_PARTS` 100 is a safety stop). The answer (`lookup.json`): `reply`, `found`,
@@ -383,7 +383,7 @@ connection (`Ctx.for_member`). `registry.answer_contexts(ctx, question, subject)
 app: `{"focus": <a line on the thing the question is about, or None>, "sources": [Source, …]}`
 (`life.core.report.Source`). The sources become `files`: `items.json` (each source's `row`) and
 `sources/<n>.txt` (its `text`), with an index line `- <source.key>: sources/<n>.txt` each. It runs
-the `ask` prompt with `tier="smart"` (placeholders `today`, `question`, `focus_item`, `profile_json`,
+the `ask` prompt with `tier="high"` (placeholders `today`, `question`, `focus_item`, `profile_json`,
 `source_index`), checks every citation against the whole text behind the file it names
 (`source.full`, or `text`) and asks the source for the document a quote is from (`source.doc_of`),
 and stores `{answer, citations: [{file, quote, verified, doc_title, doc_url}], uncertain, missing,

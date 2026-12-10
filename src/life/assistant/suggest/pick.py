@@ -101,7 +101,7 @@ def pick(conn, provider: LLMProvider, today: date, name: str, kinds: list[str],
         feedback=feedback_text(conn, today), muted=", ".join(muted) or "없음",
         candidates="\n".join(f"- c{n}: [{prefs.kind_label(c['kind'])}] {c['facts']}"
                              for n, c in enumerate(found, 1)) or "없음")
-    data = provider.run("nudge", prompt, schema=load_schema("nudge"), tier="mid").data
+    data = provider.run("nudge", prompt, schema=load_schema("nudge"), tier="normal").data
     save_interests(conn, data.get("interests") or [], said_text)
 
     ideas = []

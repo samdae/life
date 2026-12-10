@@ -22,7 +22,7 @@ def test_extracts_and_marks_sections(policy_conn, mk_doc, extracted):
     assert policy_repo.get_section(policy_conn, sec["id"])["status"] == "extracted"
     assert policy_repo.get_document(policy_conn, doc["id"])["status"] == "extracted"
     call = fp.calls[0]
-    assert call["tier"] == "mid"
+    assert call["tier"] == "normal"
     assert "2025년 귀속 자료 (전년도 기준)" in call["prompt"]
     assert "세금" in call["prompt"] and "국세청" in call["prompt"] and "2026-11-01" in call["prompt"]
     assert "월세 세액공제 안내" in call["prompt"]

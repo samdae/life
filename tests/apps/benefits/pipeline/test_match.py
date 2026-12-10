@@ -106,7 +106,7 @@ def test_llm_judge_saves_everything(policy_conn, me_conn, put_item, extracted, p
     assert qs["무주택인가요?"]["field_key"] is None
     assert qs["계약서가 있나요?"]["item_id"] == item["id"] and qs["계약서가 있나요?"]["why"] == item["title"]
     call = fp.calls[0]
-    assert call["tier"] == "smart" and "sources/1.txt" in call["files"]
+    assert call["tier"] == "high" and "sources/1.txt" in call["files"]
     assert f"- {item['key']}: sources/1.txt" in call["prompt"]
     assert "total_salary" in call["prompt"] and item["key"] in call["prompt"]
     assert "없음" in call["prompt"]

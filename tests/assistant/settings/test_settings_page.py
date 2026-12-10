@@ -41,7 +41,7 @@ def test_a_section_is_drawn_at_its_place_and_left_out_with_its_script_when_it_an
 
 
 def test_model_usage_says_which_model_runs_what(life_home, monkeypatch):
-    from life.core.llm import usage
+    from life.core.llm import models, usage
 
     usage.record(task="chat", tier="mid", model="gpt-6.1-terra", seconds=30, ok=True,
                  usage={"input": 12000, "output": 500})
@@ -52,17 +52,20 @@ def test_model_usage_says_which_model_runs_what(life_home, monkeypatch):
         return {row["key"]: (row["label"], row["role"]) for row in views.model_usage_view()}
 
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
-    monkeypatch.setenv("LIFE_CLAUDE_TASKS", "build,build_screen,chat")
-    assert roles() == {"codex": ("Codex", "그 밖의 전부"), "claude": ("Claude", "앱 만들기, 채팅")}
+    monkeypatch.setenv("LIFE_CLAUDE_TASKS", "build,build_screen")
+    assert roles() == {"codex": ("GPT", "호출의 100%"), "claude": ("Claude", "다른 곳이 실패할 때만 · 앱 만들기 먼저")}
     monkeypatch.setenv("LIFE_CLAUDE_TASKS", "")
-    assert roles() == {"codex": ("Codex", "전부"), "claude": ("Claude", "쓰지 않음")}
-    monkeypatch.setenv("LIFE_LLM_PROVIDER", "claude")
-    assert roles() == {"codex": ("Codex", "쓰지 않음"), "claude": ("Claude", "전부")}
+    assert roles() == {"codex": ("GPT", "호출의 100%"), "claude": ("Claude", "쓰지 않음")}
+    setups = models.load()
+    setups["claude"].on, setups["claude"].weight, setups["codex"].weight = True, 20, 50
+    setups["gemini"].on, setups["gemini"].weight = True, 30
+    models.save(setups)
+    assert roles() == {"codex": ("GPT", "호출의 50%"), "claude": ("Claude", "호출의 20%")}  # no Gemini run yet
 
     rows = {row["key"]: row for row in views.model_usage_view()}
     assert rows["claude"]["models"] == ["claude-opus-5-5"] and rows["claude"]["periods"][0]["calls"] == 1
     assert "ChatGPT 구독" in rows["codex"]["paid_by"] and "Claude API" in rows["claude"]["paid_by"]
-    assert views.TASK_LABELS["judge"] == "판정"
+    assert {row["key"]: row["role"] for row in views.model_setup_view()}["gemini"] == "호출의 30%"
 
 
 def test_only_the_admin_gets_the_model_usage_card(client, me_conn):
@@ -70,7 +73,9 @@ def test_only_the_admin_gets_the_model_usage_card(client, me_conn):
 
     usage.record(task="chat", tier="mid", model="gpt-6.1-terra", seconds=30, ok=True,
                  usage={"input": 12000, "output": 500})
-    assert 'id="usage"' in client.get("/settings").text
+    page = client.get("/settings").text
+    assert 'id="usage"' in page and 'id="models"' in page and 'data-model-provider="gemini"' in page
     me_conn.execute("UPDATE members SET role='member' WHERE id=1")  # the same person, no longer the admin
     me_conn.commit()
-    assert 'id="usage"' not in client.get("/settings").text
+    page = client.get("/settings").text
+    assert 'id="usage"' not in page and 'id="models"' not in page

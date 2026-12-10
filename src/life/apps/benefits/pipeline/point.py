@@ -48,7 +48,7 @@ def ensure_point(me_conn, provider: LLMProvider, *, budget: Budget) -> str:
         prompt = render_prompt("point", today=config.today_local().isoformat(),
                                profile_json=profile_json_text(profile),
                                unknown_fields=unknown_fields_text(profile))
-        result = provider.run("point", prompt, schema=load_schema("point"), tier="smart")
+        result = provider.run("point", prompt, schema=load_schema("point"), tier="high")
         text = (result.data.get("point_md") or "").strip()
         if not text:
             raise LLMError("empty point")

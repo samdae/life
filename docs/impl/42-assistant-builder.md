@@ -53,7 +53,7 @@ stored 기획서 describes, with no design call: the spec is validated again, th
 
 ## 3. The design call: `plan.design`
 
-One call of the `build` prompt, `tier="smart"`. Placeholders: `today`, `request`, `current_spec` (the
+One call of the `build` prompt, `tier="high"`. Placeholders: `today`, `request`, `current_spec` (the
 app's spec as JSON, or `없음`), `money_fields` (one `- key: label` line per profile field of type
 money, for links), `history`, `may_ask` (`예` / `아니오`), `round`, `max_rounds`, `family`
 (`family_text`: "가족 1명. 혼자 쓰는 life다." or "가족 N명: <names>. 지금 요청한 사람: <name>."),
@@ -88,7 +88,7 @@ design(...) -> {"reply": str, "questions": {...} | None, "error": str | None, "d
 
 Only when the spec has code (`spec.has_code`: jobs, actions or accounts). Up to `CODE_TRIES` 3 times:
 
-1. The `build_code` prompt, `tier="mid"`: `today`, `request`, `history`, `spec` (indented JSON),
+1. The `build_code` prompt, `tier="normal"`: `today`, `request`, `history`, `spec` (indented JSON),
    `code_brief`, `seed_sample` (`material.data_sample`), `toolkit` (the whole guide,
    `life/tools/toolkit/toolkit.md`), `current_code` (the last attempt, else the app's code, else
    `없음`; cut at 60,000 characters), `problem` (what failed last time, or `없음`). The answer
@@ -129,7 +129,7 @@ section 5) checks the spec, the screen and the code again and writes them with t
 
 ## 6. The screen: `screen.write`
 
-The `build_screen` prompt, `tier="smart"`: `today`, `request`, `history`, `spec` (indented JSON),
+The `build_screen` prompt, `tier="high"`: `today`, `request`, `history`, `spec` (indented JSON),
 `brief`, `seed_sample` (up to 8 existing records and 8 starter records as `- <collection>: <JSON>`),
 `current_screen` (the app's screen when changing one, cut at 150,000 characters, or `없음`),
 `problem`. The answer (`build_screen.json`): `{html}`. It must pass

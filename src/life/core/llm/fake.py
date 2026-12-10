@@ -35,7 +35,7 @@ class FakeProvider:
         prompt: str,
         *,
         schema: dict,
-        tier: Tier = "mid",
+        tier: Tier = "normal",
         files: dict[str, str] | None = None,
         timeout: int = 900,
         images: list | None = None,

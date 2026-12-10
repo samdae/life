@@ -82,7 +82,7 @@ def test_wording_difference_decided_same(policy_conn, mk_doc, extracted):
     fp = FakeProvider(resolve_resp("same", key))
     new = extracted(benefit={"text": "월세의 15% 공제", "rate_text": "15%", "limit_text": None, "quote": None})
     stats = run(policy_conn, fp, [new], doc2, sec2, text2)
-    assert stats["verified"] == 1 and len(fp.calls) == 1 and fp.calls[0]["tier"] == "fast"
+    assert stats["verified"] == 1 and len(fp.calls) == 1 and fp.calls[0]["tier"] == "normal"
     item = policy_repo.list_items(policy_conn)[0]
     assert item["current_version"] == 1
     assert item["body"]["benefit"]["text"] == "월세액의 15% 세액공제"

@@ -128,7 +128,7 @@ and the `User-Agent` is `UA`.
 
 ### 3.4 AI
 
-- `ctx.ai(task, data, schema=None)`: the cheap model (`tier="fast"`, task `app_ai`) does `task` on
+- `ctx.ai(task, data, schema=None)`: the 일반 grade (`tier="normal"`, task `app_ai`) does `task` on
   `data` and the value comes back: a text, or the value of `schema` (a JSON schema) when one is
   given. `data` that is not a text is dumped as JSON. The prompt (`prompts/app_ai.md`) carries the
   app's name, the task (2,000 characters at most) and the data inside `<자료>`, cut at

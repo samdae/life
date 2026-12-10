@@ -20,7 +20,7 @@ import jsonschema
 from jsonschema import validators
 
 from life.core.config import home, settings, work_dir
-from life.core.llm import cancel, usage
+from life.core.llm import cancel, models, usage
 from life.core.llm.provider import (
     LLMError,
     LLMOutputError,
@@ -319,17 +319,15 @@ class CodexCliProvider:
         prompt: str,
         *,
         schema: dict,
-        tier: Tier = "mid",
+        tier: Tier = "normal",
         files: dict[str, str] | None = None,
         timeout: int = 900,
         images: list[Path] | None = None,
     ) -> LLMResult:
         global _cleaned, _lean_failed
         cfg = settings()
-        if tier not in ("fast", "mid", "smart"):
-            raise ValueError(f"unknown tier {tier!r}")
-        model = getattr(cfg, f"model_{tier}")
-        effort = getattr(cfg, f"effort_{tier}")
+        tier = models.normalize_tier(tier)
+        model, effort = models.model_for("codex", tier)
         exe = find_codex_exe()
 
         if not _cleaned:

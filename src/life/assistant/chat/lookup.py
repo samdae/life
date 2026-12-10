@@ -200,7 +200,7 @@ class _Reader:
             "lookup", today=config.today_local().isoformat(), mode=mode, question=self.question,
             history=self.history, scope=scope, totals=totals, part=part, material=material)
         self.calls += 1
-        data = self.provider.run("lookup", prompt, schema=load_schema("lookup"), tier="mid").data
+        data = self.provider.run("lookup", prompt, schema=load_schema("lookup"), tier="normal").data
         return {"reply": (data.get("reply") or "").strip(), "found": data.get("found") is True,
                 "notes": (data.get("notes") or "").strip()}
 

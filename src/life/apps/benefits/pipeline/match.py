@@ -247,7 +247,7 @@ def _judge_queue(policy_conn, me_conn, provider, queue, profile, phash, as_of, b
             stats["stopped"] = "budget"
             return
         try:
-            result = provider.run("judge", prompt, schema=schema, tier="smart", files=files)
+            result = provider.run("judge", prompt, schema=schema, tier="high", files=files)
         except LLMQuotaError:
             stats["stopped"] = "quota"
             return

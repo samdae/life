@@ -55,7 +55,7 @@ def test_process_next_answer_and_citations(policy_conn, me_conn, put_item, extra
     assert a["citations"][2]["doc_title"] is None
     assert set(a) == {"answer", "citations", "uncertain", "missing", "followups"}
     call = fp.calls[0]
-    assert call["tier"] == "smart" and "items.json" in call["files"] and "sources/1.txt" in call["files"]
+    assert call["tier"] == "high" and "items.json" in call["files"] and "sources/1.txt" in call["files"]
     assert f"- {item['key']}: sources/1.txt" in call["prompt"]
     assert "월세 세액공제 되나요" in call["prompt"] and "total_salary" in call["prompt"]
     import json

@@ -512,7 +512,7 @@ def apply(me_conn, app_id, proposal) -> bool                  # archived with th
 ```
 
 - `draft`: the numbers are worked out by code (`project.facts`), the words by the model (prompt `finish`,
-  schema `finish.json`, task `finish`, tier `mid`: the app's head and fields, the facts, every record
+  schema `finish.json`, task `finish`, tier `normal`: the app's head and fields, the facts, every record
   oldest first cut at 40,000 characters, the owner's message), and the profile values the end changes (a
   wedding done: married), each quoting the records or the owner's words (`clean_values`). It returns
   `{app_id, app_name, icon, color, title (≤ 40), summary (≤ 600), highlights (≤ 6 of ≤ 80), facts,

@@ -45,17 +45,14 @@ class Settings:
     port: int = 8054
     public_url: str | None = None          # e.g. 'https://life.example.com'
     behind_access: int = 0                 # 1 = the tunnel passes only Cloudflare Access requests (section 5)
-    llm_provider: str = "codex"            # 'codex' | 'claude' | 'fake'
-    claude_tasks: str = ""                 # tasks sent to the Claude API while llm_provider is codex,
-                                           # e.g. "build,build_screen" (chapter 11); a TOML list works too
+    llm_provider: str = "codex"            # 'fake' in tests; otherwise only the default while there is no
+                                           # models.json (chapter 11 section 7): the provider that takes every call
+    claude_tasks: str = ""                 # tasks Claude takes first while it is on, e.g. "build,build_screen"
+                                           # (chapter 11); a TOML list works too
     codex_exe: str | None = None
-    model_fast: str = "gpt-6-luna";     effort_fast: str = "low"      # Codex models
-    model_mid: str = "gpt-6.1-terra";   effort_mid: str = "medium"
-    model_smart: str = "gpt-6.2-sol";   effort_smart: str = "medium"
+    agy_exe: str | None = None             # Antigravity CLI (Gemini); otherwise PATH, then LOCALAPPDATA/agy/bin
     claude_api_key: str | None = None      # else secrets_dir()/anthropic.key, else the SDK's own lookup
-    claude_model_fast: str = "claude-haiku-5-5";   claude_effort_fast: str = "low"    # Claude API (chapter 11)
-    claude_model_mid: str = "claude-sonnet-5-5";   claude_effort_mid: str = "high"
-    claude_model_smart: str = "claude-opus-5-5";   claude_effort_smart: str = "high"
+                                           # (the models of each grade: models.json, chapter 11 section 7)
     max_llm_calls_per_run: int = 40
     max_llm_tokens_per_day: int = 400000   # input + output of all model runs in a local day; 0 = no cap
     codex_lean: int = 1                    # 1 = Codex without its agent instructions and tools (chapter 11)

@@ -54,7 +54,7 @@ def draft(me_conn, app: dict, message: str, profile: dict, provider: LLMProvider
         app="\n".join([app_head(app)] + app_body(app, [])),
         facts="\n".join(f"- {label}: {text}" for label, text in facts),
         records=record_lines, message=message)
-    data = provider.run("finish", prompt, schema=load_schema("finish"), tier="mid").data
+    data = provider.run("finish", prompt, schema=load_schema("finish"), tier="normal").data
     values = [{**v, "source": "finish"} for v in clean_values(data, profile, f"{message}\n{record_lines}")]
 
     def line(value: Any, limit: int) -> str:

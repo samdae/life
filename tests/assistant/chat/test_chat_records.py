@@ -110,7 +110,7 @@ def test_finishing_writes_a_summary_and_archives_only_when_applied(me_conn):
     app_repo.add_record(me_conn, app_id, {"title": "신혼여행", "status": "예정"}, "tasks")
     fp = FakeProvider({"chat": answer(reply="정리해 볼게요.", finish=app_id), "finish": summary()})
     turn = run_turn(me_conn, "결혼 준비 끝났어, 마무리해줘", fp)
-    assert [(c["task"], c["tier"]) for c in fp.calls] == [("chat", "mid"), ("finish", "mid")]
+    assert [(c["task"], c["tier"]) for c in fp.calls] == [("chat", "normal"), ("finish", "normal")]
     prompt = fp.calls[1]["prompt"]
     assert "- 할 일: 2건 (완료 1건)" in prompt and '"title": "예식장 계약"' in prompt
     end = turn["reply"]["finish"]

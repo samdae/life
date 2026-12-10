@@ -23,7 +23,7 @@ def test_build_plans_then_writes_the_screen_and_makes_the_app_only_when_applied(
     })
     turn = run_turn(me_conn, "결혼 준비 앱 만들어 줘. 할 일 위주로", fp)
     reply = turn["reply"]
-    assert [(c["task"], c["tier"]) for c in fp.calls] == [("chat", "mid"), ("build", "smart"), ("build_screen", "smart")]
+    assert [(c["task"], c["tier"]) for c in fp.calls] == [("chat", "normal"), ("build", "high"), ("build_screen", "high")]
     assert "되물어도 되는가: 예" in fp.calls[1]["prompt"]
     assert "첫 화면에 D-day와 이번 주 할 일." in fp.calls[2]["prompt"]  # the plan's brief goes to the screen call
     assert '"title": "상견례"' in fp.calls[2]["prompt"]  # and the starter records as a sample
@@ -215,7 +215,7 @@ def test_an_app_with_jobs_gets_its_code_written_test_run_and_fixed(me_conn):
     })
     turn = run_turn(me_conn, "캠핑장 빈자리 나면 알려 주는 앱", fp)
     tasks = [(c["task"], c["tier"]) for c in fp.calls]
-    assert tasks.count(("build_code", "mid")) == 3 and tasks[-1] == ("build_screen", "smart")
+    assert tasks.count(("build_code", "normal")) == 3 and tasks[-1] == ("build_screen", "high")
     code_calls = [c for c in fp.calls if c["task"] == "build_code"]
     assert "파이썬 문법 오류" in code_calls[1]["prompt"] and "선택자를 못 찾음" in code_calls[2]["prompt"]
     assert "ctx.store" in code_calls[0]["prompt"]  # the toolkit guide goes with it

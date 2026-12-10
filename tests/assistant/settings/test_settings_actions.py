@@ -59,3 +59,37 @@ def test_the_chat_is_offered_the_theme_with_its_three_choices(me_conn):
     assert row["label"] == "화면 테마 바꾸기" and row["confirm"] == "card" and row["help"]
     assert row["params"]["value"]["choices"] == ["system", "light", "dark"] and row["params"]["value"]["required"]
     assert "screen_only" not in row
+
+
+def test_ai_models_are_set_by_the_screen_and_by_the_chat(client, me_conn):
+    from life.core.llm import models
+
+    r = client.post("/api/settings/models", json={"provider": "gemini", "on": True, "weight": 30,
+                                                   "high_model": "gemini-4-carbon-high"}, headers=XLIFE)
+    assert r.status_code == 200 and r.json()["models"]["high"] == ["gemini-4-carbon-high", ""]
+    setups = models.load()
+    assert setups["gemini"].on and setups["gemini"].weight == 30
+
+    ctx = Ctx(me=me_conn, member_id=1, is_admin=True)
+    said = actions.describe(ctx, "models.set", {"provider": "claude", "on": True, "weight": 20})["text"]
+    assert said == "AI 모델 Claude: 켜요, 비율 20"
+    actions.run(ctx, "models.set", {"provider": "claude", "on": True, "weight": 20,
+                                    "normal_effort": "medium"}, source="chat")
+    assert models.load()["claude"].model("normal") == ("claude-sonnet-5-5", "medium")
+    assert actions.run(ctx, "models.even", {}, source="chat")["weights"] == {"codex": 33, "claude": 33, "gemini": 33}
+
+    with pytest.raises(ActionError, match="생각 깊이"):
+        actions.run(ctx, "models.set", {"provider": "gemini", "high_effort": "high"})
+    with pytest.raises(ActionError, match="모델 이름"):
+        actions.run(ctx, "models.set", {"provider": "codex", "high_model": "bad name!"})
+    for key in ("claude", "gemini"):
+        actions.run(ctx, "models.set", {"provider": key, "on": False})
+    with pytest.raises(ActionError, match="하나는"):
+        actions.run(ctx, "models.set", {"provider": "codex", "on": False})
+    r = client.post("/api/settings/models", json={"even": True}, headers=XLIFE)
+    assert r.json()["weights"] == {"codex": 100}
+
+
+def test_only_the_admin_sets_ai_models(me_conn):
+    with pytest.raises(ActionError, match="관리자"):
+        actions.run(Ctx(me=me_conn, member_id=1, is_admin=False), "models.set", {"provider": "codex", "weight": 5})

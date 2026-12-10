@@ -134,7 +134,7 @@ def resolve(policy_conn, provider: LLMProvider, items: list[dict], domain: str,
         prompt = render_prompt("resolve", pairs_json=json.dumps(pairs, ensure_ascii=False))
         by_index: dict[int, dict] = {}
         try:
-            result = provider.run("resolve", prompt, schema=load_schema("resolve"), tier="fast")
+            result = provider.run("resolve", prompt, schema=load_schema("resolve"), tier="normal")
             for d in result.data.get("decisions", []):
                 by_index[d["new_index"]] = d
         except LLMOutputError:

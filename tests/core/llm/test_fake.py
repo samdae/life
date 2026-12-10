@@ -24,7 +24,7 @@ def test_dict_response_repeats_and_records_calls():
     assert isinstance(r1, LLMResult)
     assert r1.data == {"n": 1} and r2.data == {"n": 1}
     assert (r1.tier, r1.model, r1.tokens, r1.workdir) == ("fast", "fake", None, None)
-    assert [c["tier"] for c in p.calls] == ["fast", "mid"]
+    assert [c["tier"] for c in p.calls] == ["fast", "normal"]
     assert p.calls[0] == {"task": "t", "prompt": "p", "schema": SCHEMA, "tier": "fast", "files": {"a.txt": "x"},
                           "images": []}
 

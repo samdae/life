@@ -136,7 +136,7 @@ def extract_pending(policy_conn, provider: LLMProvider, *, budget: Budget,
             section_text=read_text,
         )
         try:
-            result = provider.run("extract", prompt, schema=schema, tier="mid")
+            result = provider.run("extract", prompt, schema=schema, tier="normal")
         except LLMQuotaError:
             stats["stopped"] = "quota"
             break

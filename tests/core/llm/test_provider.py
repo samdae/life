@@ -101,17 +101,17 @@ def test_budget_without_daily_cap_has_no_token_limit(monkeypatch):
 
 
 def test_get_provider(monkeypatch, tmp_path):
+    from life.core.llm.router import RouterProvider
+
     monkeypatch.setenv("LIFE_HOME", str(tmp_path))
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
-    assert isinstance(get_provider(), CodexCliProvider)
+    router = get_provider()
+    assert isinstance(router, RouterProvider) and isinstance(router.provider("codex"), CodexCliProvider)
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "fake")
     p = get_provider()
     assert isinstance(p, FakeProvider)
     with pytest.raises(LLMError):
         p.run("anything", "x", schema={"type": "object"})
-    monkeypatch.setenv("LIFE_LLM_PROVIDER", "nope")
-    with pytest.raises(LLMError):
-        get_provider()
 
 
 @pytest.mark.parametrize("name", ["ask", "extract", "judge", "point", "resolve"])

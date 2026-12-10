@@ -84,7 +84,7 @@ class Budget:
         return max(0, self.max_calls - self.used)
 
 
-Tier = Literal["fast", "mid", "smart"]
+Tier = Literal["high", "normal"]  # 고성능, 일반 (models.TIER_LABELS); the old names still work
 
 
 @dataclass
@@ -104,59 +104,23 @@ class LLMProvider(Protocol):
         prompt: str,
         *,
         schema: dict,
-        tier: Tier = "mid",
+        tier: Tier = "normal",
         files: dict[str, str] | None = None,
         timeout: int = 900,
         images: list[Path] | None = None,  # pictures sent with the prompt (chat attachments)
     ) -> LLMResult: ...
 
 
-def claude_tasks() -> frozenset[str]:
-    return frozenset(t for t in re.split(r"[,\s]+", settings().claude_tasks) if t)
-
-
-class RoutedProvider:
-    """Tasks named in settings.claude_tasks run on the Claude API, every other task on the main
-    provider (2026-12-09: the app builder on Opus, the rest on the Codex subscription)."""
-
-    def __init__(self, main: LLMProvider, tasks: frozenset[str], claude: LLMProvider | None = None):
-        self.main, self.tasks, self._claude = main, tasks, claude
-
-    def provider_for(self, task: str) -> LLMProvider:
-        if task not in self.tasks:
-            return self.main
-        if self._claude is None:
-            from life.core.llm.claude_api import ClaudeApiProvider
-
-            self._claude = ClaudeApiProvider()
-        return self._claude
-
-    def run(self, task: str, prompt: str, **kwargs) -> LLMResult:
-        return self.provider_for(task).run(task, prompt, **kwargs)
-
-
 def get_provider() -> LLMProvider:
-    main = _named_provider(settings().llm_provider)
-    tasks = claude_tasks()
-    if tasks and settings().llm_provider not in ("claude", "fake"):
-        return RoutedProvider(main, tasks)
-    return main
-
-
-def _named_provider(name: str) -> LLMProvider:
-    if name == "codex":
-        from life.core.llm.codex_cli import CodexCliProvider
-
-        return CodexCliProvider()
-    if name == "claude":
-        from life.core.llm.claude_api import ClaudeApiProvider
-
-        return ClaudeApiProvider()
-    if name == "fake":
+    """The fake one in tests (llm_provider = "fake"); otherwise the router, which picks GPT, Claude
+    or Gemini for each call and fails over to the others (router.py, models.py)."""
+    if settings().llm_provider == "fake":
         from life.core.llm.fake import FakeProvider
 
         return FakeProvider()
-    raise LLMError(f"알 수 없는 LLM 제공자입니다: {name!r} (codex, claude 또는 fake)")
+    from life.core.llm.router import RouterProvider
+
+    return RouterProvider()
 
 
 _LIFE_DIR = _LLM_DIR.parents[1]  # src/life

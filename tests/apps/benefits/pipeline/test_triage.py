@@ -69,7 +69,7 @@ def test_triage_drops_what_plainly_does_not_apply_and_judges_the_rest(policy_con
     stats = match_all(policy_conn, me_conn, fp, budget=Budget(10), as_of=AS_OF)
     assert stats["triaged"] == 3 and stats["triaged_out"] == 1 and stats["judged"] == 2
     triage_call, judge_call = fp.calls
-    assert triage_call["tier"] == "fast" and judge_call["tier"] == "smart"
+    assert triage_call["tier"] == "normal" and judge_call["tier"] == "high"
     # most viewed first; only short text goes to the fast model
     titles = [i["title"] for i in json.loads(triage_call["prompt"].split("<자료>\n")[1].split("\n</자료>")[0])]
     assert titles == ["어업인 안전보험", "부모급여", "아동수당"]

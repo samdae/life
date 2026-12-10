@@ -200,7 +200,7 @@ def _wife_client(wife):
     return client
 
 
-def test_the_admin_sees_codex_and_claude_usage_in_the_settings(client, wife, monkeypatch):
+def test_the_admin_sees_the_model_usage_in_the_settings(client, wife, monkeypatch):
     from life.core.llm import usage
 
     monkeypatch.setenv("LIFE_LLM_PROVIDER", "codex")
@@ -211,10 +211,10 @@ def test_the_admin_sees_codex_and_claude_usage_in_the_settings(client, wife, mon
                  usage={"input": 20000, "output": 30000}, usd=0.68)
     page = client.get("/settings").text
     assert "모델 사용량" in page
-    assert "Codex <span class=\"meta-text\">· 그 밖의 전부</span>" in page
-    assert "Claude <span class=\"meta-text\">· 앱 만들기</span>" in page
+    assert "GPT <span class=\"meta-text\">· 호출의 100%</span>" in page
+    assert "Claude <span class=\"meta-text\">· 다른 곳이 실패할 때만 · 앱 만들기 먼저</span>" in page
     assert "오늘 1회 · 1.2만 토큰" in page and "오늘 1회 · 5만 토큰 · $0.68" in page
-    assert "Claude API 크레딧(월 $200) · claude-opus-5-5" in page
+    assert "Claude API 크레딧 · claude-opus-5-5" in page
     her = _wife_client(wife)
     try:
         assert "모델 사용량" not in her.get("/settings").text

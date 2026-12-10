@@ -15,7 +15,7 @@ def test_generate_and_reuse(me_conn):
     fp = FakeProvider({"point": {"point_md": "# 메모"}})
     b = Budget(3)
     assert ensure_point(me_conn, fp, budget=b) == "# 메모" and b.used == 1
-    assert fp.calls[0]["tier"] == "smart" and "birth_year" in fp.calls[0]["prompt"]
+    assert fp.calls[0]["tier"] == "high" and "birth_year" in fp.calls[0]["prompt"]
     assert ensure_point(me_conn, fp, budget=b) == "# 메모" and len(fp.calls) == 1
     profile_repo.set_profile_values(me_conn, {"birth_year": 1991})
     assert benefit_repo.get_point(me_conn, profile_repo.profile_hash(me_conn)) is None

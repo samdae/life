@@ -20,9 +20,9 @@ matches            -> brief (no model)                             -> briefing, 
 | module | job | model | public names |
 |---|---|---|---|
 | `gate.py` | what the extraction reads, decided by code | no | `reference_reason`, `line_hash`, `line_hashes`, `new_lines_view`, `compact`, `backfill_seen_lines`, `owner_terms`, `relevance`, `REFERENCE_TITLE`, `REFERENCE_SKIP_NOTE`, `SEEN_SKIP_NOTE`, `MIN_LINE_CHARS`, `PARTIAL_MAX_NEW`, `CONTEXT_LINES`, `GAP` |
-| `extract.py` | reads pending sections into extracted items | mid | `extract_pending`, `DOMAIN_LABELS` |
+| `extract.py` | reads pending sections into extracted items | normal | `extract_pending`, `DOMAIN_LABELS` |
 | `quotes.py` | checks the quotes of an extracted item; a body's quotes as evidence rows | no | `verified_copy`, `evidence_rows` |
-| `resolve.py` | which stored item an extracted item is | fast | `resolve`, `fallback_change_summary`, `MATCH_THRESHOLD`, `MAX_CANDIDATES` |
+| `resolve.py` | which stored item an extracted item is | normal | `resolve`, `fallback_change_summary`, `MATCH_THRESHOLD`, `MAX_CANDIDATES` |
 | `upsert.py` | writes extracted items: new, base, amendment | (resolve) | `upsert_extracted`, `MAX_AMENDMENTS`, `OTHER_PART_NOTE` |
 | `lifecycle.py` | statuses that follow from the calendar | no | `refresh_item_statuses`, `upcoming_dues`, `ENDED_REASON` |
 | `catalog_facts.py` | a 정부24 service's region and codes | no | `facts`, `region_map`, `sido_key`, `squash`, `split_kinds`, `SIDO`, `LOCAL_TYPES`, `GENDER`, `INCOME`, `TARGET`, `FAMILY`, `BUSINESS`, `NONE_OF_THESE`, `CODE_LABELS`, `PERSONAL_KINDS` |
@@ -30,10 +30,10 @@ matches            -> brief (no model)                             -> briefing, 
 | `catalog_screen.py` | whether a service may apply | no | `screen`, `Screen`, `dep_keys` |
 | `catalog_items.py` | a service as an item | no | `materialize`, `render_text`, `detail_url`, `change_summary`, `TEXT_PARTS`, `DETAIL_URL` |
 | `catalog.py` | the whole catalog for one member, and the decisive questions | no | `refresh`, `prefilter`, `blocking_report`, `QUESTION_TEXT`, `QUESTION_WHY`, `ENDED_REASON` |
-| `point.py` | POINT, the memo the judge reads | smart | `ensure_point`, `profile_json_text`, `unknown_fields_text`, `plain_profile_list` |
-| `triage.py` | the fast first look at catalog items | fast | `triage`, `brief_of`, `profile_lines`, `views` |
-| `match.py` | judges which items apply; opens questions | smart | `match_all`, `pending_count`, `is_valid`, `todo_out_of_date`, `source_text_for_item`, `open_questions` |
-| `classify.py` | grade facts and use pattern of a shown benefit | fast | `classify_shown`, `grade_of`, `chips_of`, `card_of`, `normalize_until`, `job_seeking`, `hidden_kinds`, `set_kind_hidden`, `interests_text`, `PATTERNS`, `BASES`, `HEALTH`, `KINDS`, `KIND_LABELS`, `HIDEABLE_KINDS`, `SHOWN_VERDICTS` |
+| `point.py` | POINT, the memo the judge reads | high | `ensure_point`, `profile_json_text`, `unknown_fields_text`, `plain_profile_list` |
+| `triage.py` | the fast first look at catalog items | normal | `triage`, `brief_of`, `profile_lines`, `views` |
+| `match.py` | judges which items apply; opens questions | high | `match_all`, `pending_count`, `is_valid`, `todo_out_of_date`, `source_text_for_item`, `open_questions` |
+| `classify.py` | grade facts and use pattern of a shown benefit | normal | `classify_shown`, `grade_of`, `chips_of`, `card_of`, `normalize_until`, `job_seeking`, `hidden_kinds`, `set_kind_hidden`, `interests_text`, `PATTERNS`, `BASES`, `HEALTH`, `KINDS`, `KIND_LABELS`, `HIDEABLE_KINDS`, `SHOWN_VERDICTS` |
 | `arrange.py` | tiers, categories, what is left out, the first button | no | `tier_of`, `category_of`, `group_by_category`, `left_out_reason`, `unsettled`, `period_end`, `period_ended`, `use_action`, `TIERS`, `TIER_IDS`, `FIELDS`, `DOMAIN_CATEGORIES`, `OTHER_CATEGORY`, `CATEGORY_ORDER`, `UNSETTLED`, `PERIOD_ENDED`, `LEFT_OUT_REASONS` |
 | `brief.py` | the daily briefing | no | `build_briefing`, `entry_order`, `wallet_ending`, `SECTIONS` |
 | `daily.py` | the daily run | | `run_daily`, `ready`, `ready_members`, `ALL_STEPS`, `MEMBER_STEPS`, `EXTRACT_SHARE` |
@@ -51,7 +51,7 @@ computed from them; `daily.py`: the steps of one run).
 
 The pipeline uses from the core (chapters 10 and 11): `life.core.llm.provider` (`LLMProvider`,
 `Budget`, `render_prompt`, `load_schema`, `LLMError`, `LLMOutputError`, `LLMQuotaError`,
-`BudgetExhausted`; the tiers `fast`, `mid`, `smart`), `life.core.evidence` (`quote_in_text`,
+`BudgetExhausted`; the grades `high` and `normal`), `life.core.evidence` (`quote_in_text`,
 `evidence_windows`), `life.core.profile.fields` and `life.core.profile.eval`
 (`evaluate_conditions`, `snapshot_deps`, `deps_unchanged`), `life.core.push`. The modules that log
 do so under `life.pipeline`.
@@ -81,7 +81,7 @@ def extract_pending(policy_conn, provider, *, budget: Budget, limit: int | None 
 
 For each section with status `pending` (only those of `document_id` when it is given), after the
 gate below: `budget.spend()`, render the `extract` prompt, run it with `schema=load_schema("extract")`
-and `tier="mid"`, call `upsert_extracted`, set the section to `extracted`, record its line hashes
+and `tier="normal"`, call `upsert_extracted`, set the section to `extracted`, record its line hashes
 with `add_seen_lines` and call `refresh_document_extraction_status`.
 
 **The gate.** Government material says the same thing many times: a booklet, its detailed edition,
@@ -189,7 +189,7 @@ Per call (the items of one section):
      texts, and the sorted lists of (condition field, op, value_json, text) and (action text, due).
    - Otherwise the item needs a decision: a 1.0 candidate whose content differs (a real change, or
      only different wording?) or candidates between 0.35 and 1.0. All such items of the call are
-     decided in **one** `resolve` run (`tier="fast"`, one `budget.spend()`). Each pair carries a
+     decided in **one** `resolve` run (`tier="normal"`, one `budget.spend()`). Each pair carries a
      compact description of both sides: title, aliases, kind, summary, status, confirmed, effective
      dates, tax_year, the benefit texts, the condition texts with their values and the action texts
      with their due dates; a candidate that has amendments also lists their `as_of` and
@@ -384,7 +384,7 @@ def plain_profile_list(profile) -> str     # "- label: value" lines of the known
 
 POINT is a memo for the judge about what to watch for this profile; the member never sees it. An
 empty profile → `""` without a call. Otherwise the stored point for the current profile hash is
-returned, or one is made with the `point` prompt (`tier="smart"`, one `budget.spend()`; placeholders
+returned, or one is made with the `point` prompt (`tier="high"`, one `budget.spend()`; placeholders
 `today`, `profile_json`, `unknown_fields`) and saved. On any `LLMError` or `BudgetExhausted` it
 returns `plain_profile_list(profile)` and does not save it.
 
@@ -439,12 +439,12 @@ quotes, sharing `max_chars` evenly between the sections.
   - otherwise it waits for the model. Items with no match for their current version go first, then
     the ones to judge again, each group by item id.
 - Items read from documents are queued as they are. Catalog items first go through `triage.triage`
-  (`tier="fast"`); the ones it keeps are queued after the document items, most viewed first. When
+  (`tier="normal"`); the ones it keeps are queued after the document items, most viewed first. When
   triage stopped with `quota` or `llm_error`, nothing is judged in this call.
 - **Packs.** The queue is judged in packs: at most `settings().judge_batch` items, and a new pack
   starts when the source windows plus the item JSON of the next item would push the pack over
   `settings().judge_batch_chars` (a pack always has at least one item). Source text is read only
-  when its pack is next. One `budget.spend()` and one `tier="smart"` run of the `judge` prompt per
+  when its pack is next. One `budget.spend()` and one `tier="high"` run of the `judge` prompt per
   pack. Placeholders: `today`; `profile_json` (`profile_json_text`); `unknown_fields`
   (`unknown_fields_text`); `answered_questions` (answered questions that have no `field_key`, newest
   30, as `- 질문: … / 답: …` lines, or `없음`); `point_md` (the stored POINT, or `없음`);
@@ -513,7 +513,7 @@ in a row. Three batches, about 160 seconds.
 ## Triage (`triage.py`): the fast first look at catalog items
 
 The screen leaves a few hundred services. Judging each in full with the smart model would cost more
-than a day's tokens, so the fast model first sees a short card per service, many at a time, and
+than a day's tokens, so the 일반-grade model first sees a short card per service, many at a time, and
 drops what plainly does not concern the household.
 
 ```python
@@ -527,7 +527,7 @@ def triage(me_conn, provider, items, profile, phash, as_of, budget, stats, *, fo
   not sent again: kept → returned; dropped → the `비해당` verdict is written again (it may have
   been cleared by an answer that did not touch the triage's deps). `force` sends every item again.
 - The rest, most viewed first, go in batches of `settings().triage_batch` to the `triage` prompt
-  (`tier="fast"`, one `budget.spend()` per batch; placeholders `today`, `profile_lines`,
+  (`tier="normal"`, one `budget.spend()` per batch; placeholders `today`, `profile_lines`,
   `items_json`). The prompt: keep what may plausibly apply, drop only what is clearly for others or
   only a procedure; an unknown value means keep; when in doubt keep.
 - Each result: `deps = snapshot_deps(used_fields ∪ catalog_screen.dep_keys(facts))`,
@@ -544,7 +544,7 @@ A drop stands until one of its deps changes or `match --force` is run.
 
 About half of what the judge shows is the same for everybody (the judge rule above gives such items
 `해당` with importance 3), and job programs pass on age alone. To sort them without judging again,
-every shown verdict gets **tags** from the fast model: facts only, from which the code computes the
+every shown verdict gets **tags** from the 일반-grade model: facts only, from which the code computes the
 grade (asking a model "is this important" drifts from call to call; facts drift less). The same
 call gives the use pattern: "applied" fits a one-off step, not a benefit that is used again and
 again for a while (parking for pregnant drivers, a train discount). The judge prompt and its output
@@ -577,7 +577,7 @@ def set_kind_hidden(me_conn, kind: str, hidden: bool) -> list[str]   # ValueErro
 
 - Candidates: current items whose current-version match is valid (`match.is_valid`), has verdict
   `해당` or `불확실`, and has no `tags`; by importance, then item id.
-- Batches of `settings().classify_batch` to the `classify` prompt (`tier="fast"`, one
+- Batches of `settings().classify_batch` to the `classify` prompt (`tier="normal"`, one
   `budget.spend()` per batch; placeholders `today`, `profile_lines` = `triage.profile_lines`,
   `interests` = `interests_text`, `items_json` = the cards). Result per item (`classify.json`):
   `item_key`, `pattern`, `how`, `until`, `until_text`, `basis` (`mine` | `anyone`), `money` (bool),
@@ -828,12 +828,12 @@ In `life/apps/benefits/prompts/`, each an `.md` (the text, with `{{name}}` place
 
 | prompt | called by | tier | placeholders | answer |
 |---|---|---|---|---|
-| `extract` | `extract.extract_pending` | mid | `doc_title`, `doc_publisher`, `doc_published_at`, `doc_basis`, `domain`, `section_heading`, `today`, `field_dictionary`, `section_text` | `items[]` (`title`, `aliases`, `kind`, `summary`, `audience`, `status`, `confirmed`, `effective_from`, `effective_to`, `tax_year`, `conditions`, `benefit`, `actions`, `changes`, `source_note`), `notes` |
-| `resolve` | `resolve.resolve` | fast | `pairs_json` | `decisions[]` (`new_index`, `relation`, `match_key`, `change_summary`) |
-| `point` | `point.ensure_point` | smart | `today`, `profile_json`, `unknown_fields` | `point_md` |
-| `triage` | `triage.triage` | fast | `today`, `profile_lines`, `items_json` | `results[]` (`item_key`, `keep`, `why`, `used_fields`) |
-| `judge` | `match.match_all` | smart | `today`, `profile_json`, `unknown_fields`, `answered_questions`, `point_md`, `source_index`, `items_json`; files `sources/<n>.txt` | `results[]` (`item_key`, `verdict`, `headline`, `why`, `importance`, `used_fields`, `todo`, `missing`, `quotes`) |
-| `classify` | `classify.classify_shown` | fast | `today`, `profile_lines`, `interests`, `items_json` | `results[]` (`item_key`, `basis`, `money`, `health`, `kind`, `interest`, `pattern`, `how`, `until`, `until_text`) |
+| `extract` | `extract.extract_pending` | normal | `doc_title`, `doc_publisher`, `doc_published_at`, `doc_basis`, `domain`, `section_heading`, `today`, `field_dictionary`, `section_text` | `items[]` (`title`, `aliases`, `kind`, `summary`, `audience`, `status`, `confirmed`, `effective_from`, `effective_to`, `tax_year`, `conditions`, `benefit`, `actions`, `changes`, `source_note`), `notes` |
+| `resolve` | `resolve.resolve` | normal | `pairs_json` | `decisions[]` (`new_index`, `relation`, `match_key`, `change_summary`) |
+| `point` | `point.ensure_point` | high | `today`, `profile_json`, `unknown_fields` | `point_md` |
+| `triage` | `triage.triage` | normal | `today`, `profile_lines`, `items_json` | `results[]` (`item_key`, `keep`, `why`, `used_fields`) |
+| `judge` | `match.match_all` | high | `today`, `profile_json`, `unknown_fields`, `answered_questions`, `point_md`, `source_index`, `items_json`; files `sources/<n>.txt` | `results[]` (`item_key`, `verdict`, `headline`, `why`, `importance`, `used_fields`, `todo`, `missing`, `quotes`) |
+| `classify` | `classify.classify_shown` | normal | `today`, `profile_lines`, `interests`, `items_json` | `results[]` (`item_key`, `basis`, `money`, `health`, `kind`, `interest`, `pattern`, `how`, `until`, `until_text`) |
 
 A prompt's text changes what the model does: move it freely, reword it only on purpose.
 

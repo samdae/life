@@ -1,4 +1,4 @@
-/* 설정: the sections this domain owns (화면 테마, 알림). Every other section's script comes with the
+/* 설정: the sections this domain owns (화면 테마, 알림, AI 모델). Every other section's script comes with the
    domain that brings the section (registry.add_settings_section(..., script=...)).
 
    The listeners sit on the page (root) and find a card's elements when something in it is pressed,
@@ -110,14 +110,52 @@
     }, "보내는 중…");
   }
 
+  /* ---- AI 모델 (the admin): a row is saved as soon as something in it changes ---- */
+  function modelsError(message) {
+    var panel = page && page.querySelector("[data-models-panel]");
+    if (panel) Life.showError(panel.querySelector("[data-error]"), message);
+  }
+
+  async function saveModels(body) {
+    modelsError("");
+    try {
+      await Life.api("POST", "/api/settings/models", body);
+    } catch (e) {
+      modelsError(e.message);
+      return;
+    }
+    Life.toast("바꿨어요.");
+    Life.refresh(); /* the shares and roles of every row follow */
+  }
+
+  function modelRow(row) {
+    var body = { provider: row.getAttribute("data-model-provider") };
+    var on = row.querySelector("input[name=model_on]");
+    var weight = row.querySelector("input[name=model_weight]");
+    body.on = on.checked;
+    if (weight.value !== "") body.weight = parseInt(weight.value, 10);
+    ["high_model", "high_effort", "normal_model", "normal_effort"].forEach(function (name) {
+      var field = row.querySelector("[name=" + name + "]");
+      if (field) body[name] = field.value;
+    });
+    return body;
+  }
+
   /* ---- the page ---- */
 
   function onChange(event) {
     var radio = event.target.closest("input[name=theme]");
     if (radio && radio.closest("[data-theme-panel]")) chooseTheme(radio);
+    var row = event.target.closest("[data-model-provider]");
+    if (row && row.closest("[data-models-panel]")) saveModels(modelRow(row));
   }
 
   function onClick(event) {
+    var even = event.target.closest("[data-models-even]");
+    if (even) {
+      saveModels({ even: true });
+      return;
+    }
     var button = event.target.closest("[data-push-on], [data-push-off], [data-push-test]");
     if (!button) return;
     if (button.matches("[data-push-on]")) turnOn(button);

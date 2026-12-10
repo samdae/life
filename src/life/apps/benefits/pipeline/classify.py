@@ -230,7 +230,7 @@ def classify_shown(policy_conn, me_conn, provider: LLMProvider, *, budget: Budge
         stop = None
         try:
             budget.spend()
-            result = provider.run("classify", prompt, schema=schema, tier="fast")
+            result = provider.run("classify", prompt, schema=schema, tier="normal")
         except BudgetExhausted:
             stop = "budget"
         except LLMQuotaError:

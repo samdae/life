@@ -67,7 +67,7 @@ def write(me_conn, request: str, spec: dict, code_brief: str, seed: list[dict], 
             spec=json.dumps(spec, ensure_ascii=False, indent=1), code_brief=code_brief or "없음",
             seed_sample=material.data_sample(seed, []), toolkit=material.toolkit_text(),
             current_code=(code or current or "없음")[:CODE_IN_PROMPT_CHARS], problem=problem)
-        code = (provider.run("build_code", prompt, schema=load_schema("build_code"), tier="mid").data.get("code") or "")
+        code = (provider.run("build_code", prompt, schema=load_schema("build_code"), tier="normal").data.get("code") or "")
         cancel.check()
         try:
             compile(code, "app.py", "exec")

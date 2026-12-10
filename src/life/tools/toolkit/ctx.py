@@ -90,7 +90,7 @@ class Ctx:
         prompt = render_prompt("app_ai", app=self.app["name"], task=str(task)[:2000],
                                data=_clip(text, EXTRACT_CHARS))
         self.log(f"AI: {str(task)[:60]}")
-        return get_provider().run("app_ai", prompt, schema=wrapped, tier="fast").data.get("result")
+        return get_provider().run("app_ai", prompt, schema=wrapped, tier="normal").data.get("result")
 
     def extract(self, page: Any, what: str, schema: dict | None = None) -> Any:
         """Read `what` out of a page (html or text) with AI; a list of items when no schema is given."""
