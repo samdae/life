@@ -1,4 +1,4 @@
-"""Looking up app records beyond the chat prompt (pipeline/lookup.py): every record of every app the
+"""Looking up app records beyond the chat prompt (life.assistant.chat.lookup): every record of every app the
 member sees, in any state, counted in code, read in parts, searched wider before asking."""
 
 from __future__ import annotations

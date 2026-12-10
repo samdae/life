@@ -79,7 +79,7 @@ def create_chat_turn(conn, message: str, attachments: list[dict] | None = None, 
                      skip_wait: bool = False, plan_turn: int | None = None) -> int:
     """A new turn. It waits for the member's earlier unfinished turns (it then sees their
     answers), unless `skip_wait`: then it is answered alongside them. `plan_turn`: the turn whose
-    기획서 this one builds (no chat call; life.assistant.chat.chat)."""
+    기획서 this one builds (no chat call; life.assistant.chat.turn.build_from_plan)."""
     from life.core.db.conn import OWNER_ID
 
     cur = conn.execute(

@@ -1,5 +1,4 @@
-"""Files sent with a chat message: photos and documents. See docs/IMPLEMENTATION.md section 8.14
-("Attachments").
+"""Files sent with a chat message: photos and documents. docs/impl/41-assistant-chat.md section 6
 
 A photo goes to the model as an image (the phone shrinks it to a JPEG first, which also drops
 its location data). A document (PDF, 한글 HWP/HWPX, Word DOCX, plain text) is read into text here,

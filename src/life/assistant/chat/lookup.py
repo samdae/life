@@ -1,5 +1,4 @@
-"""Looking up app records beyond what the chat prompt shows. See docs/IMPLEMENTATION.md 8.14
-"Lookup".
+"""Looking up app records beyond what the chat prompt shows. docs/impl/41-assistant-chat.md section 7
 
 The chat prompt carries only the newest records of the active apps. When a question needs more
 (older records, totals over a period, an archived or deleted app), the chat model asks for a

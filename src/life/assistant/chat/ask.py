@@ -1,4 +1,5 @@
-"""Free-form questions about the collected items. See docs/IMPLEMENTATION.md section 8.8."""
+"""물어보기: free-form questions about the collected items, answered from the sources with quotes.
+docs/impl/41-assistant-chat.md section 8"""
 
 from __future__ import annotations
 

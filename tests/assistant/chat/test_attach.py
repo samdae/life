@@ -1,4 +1,4 @@
-"""Files sent with a chat message (pipeline/attach.py) and how the chat uses them."""
+"""Files sent with a chat message (life.assistant.chat.attach) and how the chat uses them."""
 
 from __future__ import annotations
 
