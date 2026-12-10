@@ -76,6 +76,29 @@ def test_chips_and_until():
     assert classify.normalize_until("내년") is None
 
 
+def test_picked_focus_areas_make_their_categories_of_interest():
+    from life.core.profile import fields
+    assert set(classify.FOCUS_CATEGORIES) == set(fields.FOCUS_AREAS) - {"노후·연금", "없음"}
+    profile = {"focus_areas": ["육아·보육", "세금·절세"]}
+    plain = tags(basis="mine")
+    assert classify.grade_of(plain, profile, category="보육·교육") == 1
+    assert classify.grade_of(plain, profile, category="세금") == 1
+    assert classify.grade_of(plain, profile, category="보건·의료") == 2
+    assert classify.grade_of(plain, {}, category="보육·교육") == 2
+    assert classify.grade_of(tags(), profile, category="보육·교육") == 2  # interest alone
+    assert classify.chips_of(plain, profile, "보육·교육") == ["내 조건", "관심사"]
+    assert classify.chips_of(plain, profile) == ["내 조건"]
+    text = classify.interests_text({"focus_areas": ["건강·의료", "없음"], "focus_note": "러닝"})
+    assert text == "- 관심 분야: 건강·의료" + chr(10) + "- 그 밖의 관심사: 러닝"
+    assert classify.interests_text({"focus_areas": ["없음"]}) == "없음"
+
+
+def test_focus_areas_are_no_condition_of_a_benefit():
+    from life.apps.benefits.pipeline.triage import profile_lines
+    lines = profile_lines({"birth_year": 1990, "focus_areas": ["건강·의료"], "focus_note": "러닝"}, D1)
+    assert "focus" not in lines and "birth_year" in lines
+
+
 # --- the fast-model pass -------------------------------------------------------------------------
 
 

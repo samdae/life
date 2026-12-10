@@ -63,10 +63,12 @@ def pending_count(policy_conn, me_conn) -> int:
 
 
 def make_grader(me):
-    """(grade_of(tags), chips_of(tags)) with the hidden kinds and profile of now."""
+    """(grade_of(tags, category), chips_of(tags, category)) with the hidden kinds and profile of
+    now (its 관심 분야 make a benefit of those categories one of interest)."""
     profile = profile_repo.get_profile(me)
     hidden = classify.hidden_kinds(me)
-    return (lambda tags: classify.grade_of(tags, profile, hidden)), classify.chips_of
+    return ((lambda tags, category=None: classify.grade_of(tags, profile, hidden, category)),
+            (lambda tags, category=None: classify.chips_of(tags, profile, category)))
 
 
 MARK_LABELS = {"done": "신청함", "using": "쓰는 중"}
@@ -125,8 +127,8 @@ def briefing_view(policy, me, briefing: dict) -> dict:
             entry["others"] = marks.get(entry.get("item_id"), [])
             if grader is not None:
                 grade_of, chips_of = grader
-                entry["grade"] = grade_of(entry.get("tags"))
-                entry["chips"] = chips_of(entry.get("tags"))
+                entry["grade"] = grade_of(entry.get("tags"), entry["category"])
+                entry["chips"] = chips_of(entry.get("tags"), entry["category"])
             level = arrange.tier_of(entry.get("verdict"), entry.get("grade"))
             if level != "reference":
                 due = entry.get("due")
@@ -262,7 +264,8 @@ def item_view(policy, me, item: dict) -> dict:
     hidden_kinds: list[str] = []
     grader = make_grader(me)
     if grader is not None and tags:
-        grade, chips = grader[0](tags), grader[1](tags)
+        category = arrange.category_of(item)
+        grade, chips = grader[0](tags, category), grader[1](tags, category)
         hidden_kinds = classify.hidden_kinds(me)
     return {"item": item, "body": body, "amendments": amendments, "evidence": evidence, "sources": sources,
             "versions": policy_repo.list_versions(policy, item_id), "match": match,

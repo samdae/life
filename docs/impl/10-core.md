@@ -322,6 +322,12 @@ for the whole family) and `PERSONAL_FIELDS` (the rest), `validate_value(key, val
 enough}` with `enough` from `BENEFIT_MIN_SHARE` = 0.3: under 30% of the personal part, benefits
 are not searched for that member (DESIGN 4 "가족").
 
+The group 관심사 (`focus`) has `focus_areas` (관심 분야, a multichoice of `FOCUS_AREAS`: 일자리·취업,
+창업·사업, 주거·내 집 마련, 결혼·임신·출산, 육아·보육, 교육·자기계발, 건강·의료, 부모님·가족 돌봄, 노후·연금,
+생활비 지원, 세금·절세, 금융·저축·대출, 문화·여가, 환경·에너지, 안전·법률, 농어촌·귀농, 없음) and `focus_note`
+(그 밖의 관심사, text, for what the list does not have). The benefits app ties each area to its
+categories (chapter 32, `classify.FOCUS_CATEGORIES`).
+
 `repo.py`: table `profile(key, value_json, source, updated_at)` in the member's file, `household`
 in the family's.
 

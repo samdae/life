@@ -49,6 +49,10 @@ INCOME_BANDS = ("기준 중위소득 50% 이하", "51~75%", "76~100%", "101~200%
 EMPLOYEE_TYPES = ("정규직 근로자", "계약직·일용직 근로자")
 FREELANCER_TYPE = "프리랜서(3.3% 원천징수)"
 BUSINESS_OWNER_TYPES = ("개인사업자", "법인 대표")
+# What the member cares about, picked from a list (the benefits app ties them to its categories)
+FOCUS_AREAS = ("일자리·취업", "창업·사업", "주거·내 집 마련", "결혼·임신·출산", "육아·보육", "교육·자기계발",
+               "건강·의료", "부모님·가족 돌봄", "노후·연금", "생활비 지원", "세금·절세", "금융·저축·대출",
+               "문화·여가", "환경·에너지", "안전·법률", "농어촌·귀농", "없음")
 
 FIELDS: tuple[Field, ...] = (
     # --- basic ---
@@ -177,7 +181,8 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field("planned_events_note", "시기와 내용 메모", "events", "text"),
     # --- focus ---
-    Field("focus_note", "요즘 중요하게 생각하는 영역", "focus", "text", help="자유롭게 적기"),
+    Field("focus_areas", "관심 분야", "focus", "multichoice", FOCUS_AREAS, help="여러 개 골라도 돼요"),
+    Field("focus_note", "그 밖의 관심사", "focus", "text", help="목록에 없는 것을 자유롭게 적기"),
     # --- derived (computed by derive) ---
     Field("age", "연말 기준 만 나이", "basic", "int", derived=True),
     Field("has_spouse", "배우자 유무", "household", "bool", derived=True),

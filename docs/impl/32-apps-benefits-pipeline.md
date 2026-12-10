@@ -518,7 +518,8 @@ drops what plainly does not concern the household.
 
 ```python
 def brief_of(item: dict) -> dict      # {key, title, agency, type?, summary (120 chars), for? (지원대상, 160 chars)}
-def profile_lines(profile, as_of) -> str   # known values only, one `- key: value` line each (no memo fields)
+def profile_lines(profile, as_of) -> str   # known values only, one `- key: value` line each (no memo fields,
+                                           # no focus_areas: what one cares about is no condition)
 def views(item: dict) -> int               # body.catalog.views
 def triage(me_conn, provider, items, profile, phash, as_of, budget, stats, *, force=False) -> list[dict]
 ```
@@ -561,7 +562,8 @@ def card_of(item: dict, match: dict) -> dict
     #  benefit (body.benefit.text, 400), apply (the body.actions texts with their due_text,
     #  joined with " / ", 300), mine (match.headline)}
 def interests_text(profile: dict) -> str
-    # the profile's focus_note, planned_events and planned_events_note as lines, or 없음
+    # the profile's focus_areas (관심 분야, 없음 left out), focus_note, planned_events and
+    # planned_events_note as lines, or 없음
 def normalize_until(value: str | None) -> str | None
     # 'YYYY-MM-DD' kept when it is a real date, 'YYYY-MM' -> the last day of that month, else None
 def classify_shown(policy_conn, me_conn, provider, *, budget: Budget, as_of: date | None = None,
@@ -569,8 +571,14 @@ def classify_shown(policy_conn, me_conn, provider, *, budget: Budget, as_of: dat
 def job_seeking(profile: dict) -> bool | None
     # True when employment_types has "무직·구직 중" or planned_events has "이직·퇴사";
     # None when employment_types is unknown; else False
-def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = ()) -> int | None
-def chips_of(tags: dict | None) -> list[str]     # ["내 조건", "돈", "건강", "관심사"], those that hold
+def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = (),
+             category: str | None = None) -> int | None
+def chips_of(tags: dict | None, profile: dict | None = None,
+             category: str | None = None) -> list[str]  # ["내 조건", "돈", "건강", "관심사"], those that hold
+FOCUS_CATEGORIES: dict[str, tuple[str, ...]]     # 관심 분야 → the categories (arrange.category_of) it takes in
+def focus_categories(profile: dict) -> set[str]  # the categories of the profile's focus_areas
+def interest_of(tags: dict, profile: dict | None, category: str | None) -> bool
+    # tags.interest, or `category` is one of focus_categories(profile)
 def hidden_kinds(me_conn) -> list[str]          # kv 'hidden_kinds' (a JSON list), unknown kinds dropped
 def set_kind_hidden(me_conn, kind: str, hidden: bool) -> list[str]   # ValueError unless in HIDEABLE_KINDS
 ```
@@ -587,7 +595,8 @@ def set_kind_hidden(me_conn, kind: str, hidden: bool) -> list[str]   # ValueErro
   only condition. `money`: money changes hands (a grant, an allowance, a reduction, a discount, a
   deduction, a refund, a tax to file or pay). `health`: `benefit` for a health service the person
   receives (a check-up, a vaccination, help with medical costs), `desk` for a health counselling or
-  information desk. `interest`: it ties in with the profile's `focus_note` or `planned_events`.
+  information desk. `interest`: it ties in with the profile's `focus_areas`, `focus_note` or
+  `planned_events`.
 - Pattern: `once` one application or filing and it is over; `repeat` registered or issued once,
   then received each time it is used for a period (a discount, reserved parking, priority use);
   `ongoing` applied for once, then received regularly while eligible (an allowance, a standing
@@ -608,7 +617,11 @@ def set_kind_hidden(me_conn, kind: str, hidden: bool) -> list[str]   # ValueErro
 - `None` when `tags` is `None`.
 - 3 when `tags.kind` is in `hidden`, or `tags.kind == "job"` and `job_seeking(profile)` is `False`
   (unknown does not lower it).
-- `mine = basis == "mine"`; `strong = money or health == "benefit" or interest`.
+- `mine = basis == "mine"`; `strong = money or health == "benefit" or interest_of(tags, profile,
+  category)`: a benefit whose category (`arrange.category_of(item)`, given by the callers) is one the
+  member's 관심 분야 take in is of interest whatever the model said, so picking a 관심 분야 raises
+  those benefits at once, with no new model call. 노후·연금 takes in no category (the model reads it).
+  `chips_of` puts 관심사 by the same rule.
 - 1 when `mine and strong`; 2 when `mine or strong`; else 3.
 
 ## Layout (`arrange.py`): tiers, categories, what is left out, the first button
@@ -715,7 +728,7 @@ Entry:
   `category` = `arrange.category_of(item)`. Briefings built before these keys existed are read
   (`views.briefing_view`) with `fresh = section == 'new'`, `changed = section == 'changed'`.
 - `tags` are the match's tags, or `null` when it has none yet; `grade` is
-  `classify.grade_of(tags, profile, hidden_kinds)` (`null` without tags).
+  `classify.grade_of(tags, profile, hidden_kinds, arrange.category_of(item))` (`null` without tags).
 - `wallet`: the number of items in state `using`, and those of them whose `until_day` is between
   today and `settings().wallet_notice_days` days ahead (`wallet_ending`).
 - `todo` = the steps of the verdict, without the dated steps whose date has passed. When that would

@@ -306,7 +306,7 @@ def question_cards(policy, me) -> list[dict]
 def filtered_view(policy, me) -> dict
 def related_benefits(policy, me, spec: dict) -> list[dict]
 def pending_count(policy_conn, me_conn) -> int
-def make_grader(me)                                            # (grade_of(tags), chips_of(tags))
+def make_grader(me)                         # (grade_of(tags, category), chips_of(tags, category))
 def others_marks(me_conn) -> dict[int, list[dict]]
 def match_is_stale(me_conn, match: dict | None, item: dict) -> bool
 def app_links(ctx, app_row: dict) -> list[dict]                # registered, below

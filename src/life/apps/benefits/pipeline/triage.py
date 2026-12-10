@@ -56,7 +56,8 @@ def _value(value) -> str:
 def profile_lines(profile: dict, as_of: date) -> str:
     """Known values only, one short line each: the prompt is paid for on every call."""
     rows = fields.profile_for_llm(profile, as_of=as_of)
-    skip = {"dependents_note", "planned_events_note", "focus_note", "other_income_note"}
+    # what the member cares about is not a condition of any benefit: classify reads it (interests_text)
+    skip = {"dependents_note", "planned_events_note", "focus_areas", "focus_note", "other_income_note"}
     lines = [f"- {r['key']}: {_value(r['value'])}" for r in rows if r["key"] not in skip]
     return "\n".join(lines) if lines else "없음"
 

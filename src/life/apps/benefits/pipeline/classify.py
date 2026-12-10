@@ -81,8 +81,31 @@ def job_seeking(profile: dict) -> bool | None:
     return False
 
 
-def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = ()) -> int | None:
-    """1 (mine and money/health/interest), 2 (one of them), 3 (the rest); None without tags."""
+# The profile's 관심 분야 (fields.FOCUS_AREAS) and the benefit categories (arrange.category_of) they
+# take in: a benefit in one of them is of interest, whatever the model said.
+FOCUS_CATEGORIES = {
+    "일자리·취업": ("고용·창업",), "창업·사업": ("고용·창업", "사업자"),
+    "주거·내 집 마련": ("주거·자립", "부동산·대출"), "결혼·임신·출산": ("임신·출산",),
+    "육아·보육": ("보육·교육",), "교육·자기계발": ("보육·교육",), "건강·의료": ("보건·의료",),
+    "부모님·가족 돌봄": ("보호·돌봄",), "생활비 지원": ("생활안정",), "세금·절세": ("세금",),
+    "금융·저축·대출": ("부동산·대출",), "문화·여가": ("문화·환경",), "환경·에너지": ("문화·환경",),
+    "안전·법률": ("행정·안전",), "농어촌·귀농": ("농림축산어업",),
+}
+
+
+def focus_categories(profile: dict) -> set[str]:
+    return {c for area in profile.get("focus_areas") or [] for c in FOCUS_CATEGORIES.get(area, ())}
+
+
+def interest_of(tags: dict, profile: dict | None, category: str | None) -> bool:
+    """The model tied it to what the member cares about, or it is in a 관심 분야 they picked."""
+    return bool(tags.get("interest")) or bool(category and profile and category in focus_categories(profile))
+
+
+def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = (),
+             category: str | None = None) -> int | None:
+    """1 (mine and money/health/interest), 2 (one of them), 3 (the rest); None without tags.
+    `category`: the benefit's (arrange.category_of), for the profile's 관심 분야."""
     if not tags:
         return None
     kind = tags.get("kind")
@@ -91,7 +114,8 @@ def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = ()) -> in
     if kind == "job" and job_seeking(profile) is False:
         return 3
     mine = tags.get("basis") == "mine"
-    strong = bool(tags.get("money")) or tags.get("health") == "benefit" or bool(tags.get("interest"))
+    strong = (bool(tags.get("money")) or tags.get("health") == "benefit"
+              or interest_of(tags, profile, category))
     if mine and strong:
         return 1
     if mine or strong:
@@ -99,7 +123,7 @@ def grade_of(tags: dict | None, profile: dict, hidden: Iterable[str] = ()) -> in
     return 3
 
 
-def chips_of(tags: dict | None) -> list[str]:
+def chips_of(tags: dict | None, profile: dict | None = None, category: str | None = None) -> list[str]:
     if not tags:
         return []
     out = []
@@ -109,7 +133,7 @@ def chips_of(tags: dict | None) -> list[str]:
         out.append("돈")
     if tags.get("health") == "benefit":
         out.append("건강")
-    if tags.get("interest"):
+    if interest_of(tags, profile, category):
         out.append("관심사")
     return out
 
@@ -174,8 +198,11 @@ def card_of(item: dict, match: dict) -> dict:
 
 def interests_text(profile: dict) -> str:
     parts = []
+    areas = [a for a in profile.get("focus_areas") or [] if a != "없음"]
+    if areas:
+        parts.append(f"- 관심 분야: {', '.join(areas)}")
     if profile.get("focus_note"):
-        parts.append(f"- 요즘 중요하게 생각하는 영역: {_cut(profile['focus_note'], INTEREST_CHARS)}")
+        parts.append(f"- 그 밖의 관심사: {_cut(profile['focus_note'], INTEREST_CHARS)}")
     planned = [p for p in profile.get("planned_events") or [] if p != "없음"]
     if planned:
         parts.append(f"- 예정된 일: {', '.join(planned)}")
