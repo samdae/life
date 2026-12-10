@@ -1,61 +1,36 @@
-/* Chat home: send a message, wait for the reply (and an ask's answer), apply what was ticked. */
+/* The chat page, its conversation: send a message (with files) and wait for the reply (and an
+   ask's answer). The cards under a reply are chat-cards.js, the assistant's own messages
+   chat-nudges.js: each is a part of the page "chat".
+   Everything one showing holds is inside show(root): its listeners sit on root, and what show
+   returns takes them off and stops the polling. */
 (function () {
   "use strict";
 
   var Life = window.Life;
-  var form = document.querySelector("[data-chat-form]");
-  var input = document.getElementById("chat-input");
-  var end = document.getElementById("chat-end");
-
-  var LifeUI = window.LifeUI;
-  /* a push about one turn (an app build) opens the chat at that turn */
-  var aimed = /^#turn-\d+$/.test(location.hash) ? document.getElementById(location.hash.slice(1)) : null;
-  if (aimed) {
-    aimed.scrollIntoView({ block: "start" });
-  } else if (end && document.querySelector(".bubble-me")) {
-    end.scrollIntoView({ block: "end" });
-  }
-
-  function reloadAtEnd() {
-    location.replace(location.pathname + "#chat-end");
-    location.reload();
-  }
-
-  /* ---- files to send with the message ---- */
   var MAX_FILES = 4;
   var PHOTO_SIDE = 1600; /* longest side of a photo sent to the model */
-  var picked = [];
-  var fileInput = document.querySelector("[data-attach-input]");
-  var fileList = document.querySelector("[data-attach-list]");
-  var attachButton = document.querySelector("[data-attach-button]");
+  var POLL_MS = 2000;
+
+  /* What the page's parts share. It holds nothing. */
+  var LifeChat = (window.LifeChat = {
+    /* Show the chat again from its end (what was just sent or answered), not at ?say= or #turn-N. */
+    refreshAtEnd: function () {
+      history.replaceState(history.state, "", location.pathname + "#chat-end");
+      Life.refresh();
+    },
+    /* Put words in the input; `now` sends them as they are. */
+    say: function (root, text, now) {
+      var input = root.querySelector("#chat-input");
+      var form = root.querySelector("[data-chat-form]");
+      if (!input || (now && !form)) return;
+      input.value = text;
+      if (now) form.requestSubmit();
+      else input.focus();
+    },
+  });
 
   function sizeText(bytes) {
     return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(bytes / 1024)) + "KB";
-  }
-
-  function drawPicked() {
-    fileList.textContent = "";
-    picked.forEach(function (file, i) {
-      var li = document.createElement("li");
-      var name = document.createElement("span");
-      name.className = "attach-name";
-      name.textContent = (/^image\//.test(file.type) ? "🖼️ " : "📄 ") + file.name;
-      var size = document.createElement("span");
-      size.className = "meta-text";
-      size.textContent = sizeText(file.size);
-      var drop = document.createElement("button");
-      drop.type = "button";
-      drop.setAttribute("aria-label", file.name + " 빼기");
-      drop.textContent = "✕";
-      drop.addEventListener("click", function () {
-        picked.splice(i, 1);
-        drawPicked();
-      });
-      li.append(name, size, drop);
-      fileList.appendChild(li);
-    });
-    fileList.hidden = picked.length === 0;
-    attachButton.classList.toggle("is-on", picked.length > 0);
   }
 
   /* A photo goes as a JPEG at most PHOTO_SIDE on its longest side: smaller to send and to read,
@@ -83,9 +58,101 @@
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
   }
 
-  if (fileInput && attachButton) {
-    attachButton.addEventListener("click", function () { fileInput.click(); });
-    fileInput.addEventListener("change", function () {
+  /* Resolves "now", "after" or null (closed). */
+  function chooseWhen() {
+    var body = document.createElement("div");
+    [["답 받고 보내기", "앞 답이 나온 뒤에 그 내용까지 보고 이어서 답해요."],
+     ["지금 보내기", "앞 답을 기다리지 않고 바로 답해요. 앞 답 내용은 모르고 답해요."]].forEach(function (pair) {
+      var p = document.createElement("p");
+      var strong = document.createElement("strong");
+      strong.textContent = pair[0];
+      p.append(strong, " " + pair[1]);
+      body.appendChild(p);
+    });
+    return window.LifeUI.sheet({
+      title: "아직 앞 답을 만드는 중이에요",
+      body: body,
+      actions: [{ label: "지금 보내기", value: "now" },
+                { label: "답 받고 보내기", kind: "btn-primary", value: "after" }],
+    }).closed;
+  }
+
+  /* ---- an app build's progress bar ---- */
+  function drawStage(wait, stage) {
+    var box = wait.querySelector("[data-build-progress]");
+    if (!box || !stage) return;
+    box.hidden = false;
+    var bar = box.querySelector(".build-bar");
+    bar.dataset.percent = stage.percent;
+    bar.setAttribute("aria-valuenow", String(Math.round(stage.percent)));
+    bar.firstElementChild.style.width = stage.percent + "%";
+    box.querySelectorAll("[data-step]").forEach(function (el) {
+      var n = Number(el.dataset.step);
+      el.classList.toggle("is-done", n < stage.step);
+      el.classList.toggle("is-now", n === stage.step);
+    });
+    var elapsed = box.querySelector("[data-build-elapsed]");
+    if (elapsed) elapsed.textContent = stage.elapsed_text || "";
+  }
+
+  /* One showing of the page. Returns what ends it. */
+  function show(root) {
+    var picked = []; /* files to send with the message */
+    var timer = null;
+    var gone = false; /* the page has left: an answer still on its way changes nothing */
+    var offs = [];
+
+    function find(selector) { return root.querySelector(selector); }
+    function on(type, handler) {
+      root.addEventListener(type, handler);
+      offs.push(function () { root.removeEventListener(type, handler); });
+    }
+    function refreshAtEnd() {
+      if (!gone) LifeChat.refreshAtEnd();
+    }
+
+    /* a push about one turn (an app build) opens the chat at that turn */
+    var aimed = /^#turn-\d+$/.test(location.hash) ? find(location.hash) : null;
+    var end = find("#chat-end");
+    if (aimed) {
+      aimed.scrollIntoView({ block: "start" });
+    } else if (end && find(".bubble-me")) {
+      end.scrollIntoView({ block: "end" });
+    }
+
+    /* ---- files to send with the message ---- */
+    function drawPicked() {
+      var list = find("[data-attach-list]");
+      var button = find("[data-attach-button]");
+      if (!list || !button) return;
+      list.textContent = "";
+      picked.forEach(function (file, i) {
+        var li = document.createElement("li");
+        var name = document.createElement("span");
+        name.className = "attach-name";
+        name.textContent = (/^image\//.test(file.type) ? "🖼️ " : "📄 ") + file.name;
+        var size = document.createElement("span");
+        size.className = "meta-text";
+        size.textContent = sizeText(file.size);
+        var drop = document.createElement("button");
+        drop.type = "button";
+        drop.setAttribute("aria-label", file.name + " 빼기");
+        drop.textContent = "✕";
+        drop.addEventListener("click", function () {
+          picked.splice(i, 1);
+          drawPicked();
+        });
+        li.append(name, size, drop);
+        list.appendChild(li);
+      });
+      list.hidden = picked.length === 0;
+      button.classList.toggle("is-on", picked.length > 0);
+    }
+
+    on("change", function (event) {
+      var fileInput = event.target;
+      var form = find("[data-chat-form]");
+      if (!fileInput.matches("[data-attach-input]") || !form) return;
       var errorBox = form.querySelector("[data-error]");
       Life.showError(errorBox, "");
       Array.prototype.forEach.call(fileInput.files, function (file) {
@@ -95,11 +162,10 @@
       fileInput.value = "";
       drawPicked();
     });
-  }
 
-  if (form) {
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
+    /* ---- the message ---- */
+    function send(form) {
+      var input = find("#chat-input");
       var text = input.value.trim();
       var errorBox = form.querySelector("[data-error]");
       Life.showError(errorBox, "");
@@ -109,9 +175,9 @@
       }
       var button = form.querySelector("button[type=submit]");
       /* an answer still on its way: send this one now (answered alongside it) or after it */
-      var asked = document.querySelector("[data-turn-wait]") ? chooseWhen() : Promise.resolve("after");
+      var asked = find("[data-turn-wait]") ? chooseWhen() : Promise.resolve("after");
       asked.then(function (when) {
-        if (!when) return;
+        if (!when || gone) return;
         var now = when === "now";
         Life.busy(button, async function () {
           try {
@@ -133,286 +199,123 @@
           }
           input.value = "";
           picked = [];
-          reloadAtEnd();
+          refreshAtEnd();
         }); /* an icon button: the spinner alone says it is sending */
       });
+    }
+
+    on("submit", function (event) {
+      if (!event.target.matches("[data-chat-form]")) return;
+      event.preventDefault();
+      send(event.target);
     });
-    input.addEventListener("keydown", function (event) {
+    on("keydown", function (event) {
+      if (event.target.id !== "chat-input") return;
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        form.requestSubmit();
+        var form = find("[data-chat-form]");
+        if (form) form.requestSubmit();
       }
     });
-  }
 
-  /* Resolves "now", "after" or null (closed). */
-  function chooseWhen() {
-    var body = document.createElement("div");
-    [["답 받고 보내기", "앞 답이 나온 뒤에 그 내용까지 보고 이어서 답해요."],
-     ["지금 보내기", "앞 답을 기다리지 않고 바로 답해요. 앞 답 내용은 모르고 답해요."]].forEach(function (pair) {
-      var p = document.createElement("p");
-      var strong = document.createElement("strong");
-      strong.textContent = pair[0];
-      p.append(strong, " " + pair[1]);
-      body.appendChild(p);
-    });
-    return LifeUI.sheet({
-      title: "아직 앞 답을 만드는 중이에요",
-      body: body,
-      actions: [{ label: "지금 보내기", value: "now" },
-                { label: "답 받고 보내기", kind: "btn-primary", value: "after" }],
-    }).closed;
-  }
-
-  document.addEventListener("click", function (event) {
-    var resend = event.target.closest("[data-resend]");
-    if (resend && input && form) {
-      input.value = resend.dataset.resend;
-      form.requestSubmit();
-      return;
-    }
-    var example = event.target.closest("[data-say]");
-    if (!example || !input) return;
-    input.value = example.dataset.say;
-    input.focus();
-  });
-
-  /* ---- 기획서 card: 만들기 starts a turn that makes the app ---- */
-  document.addEventListener("click", function (event) {
-    var button = event.target.closest("[data-plan-build]");
-    if (!button) return;
-    var card = button.closest(".plan-card");
-    var errorBox = card && card.querySelector("[data-error]");
-    Life.busy(button, async function () {
-      try {
-        await Life.api("POST", "/api/chat/" + encodeURIComponent(button.dataset.turnId) + "/plan/build");
-      } catch (e) {
-        if (errorBox) Life.showError(errorBox, e.message);
-        return;
-      }
-      reloadAtEnd();
-    }, "시작하는 중…");
-  });
-
-  /* ---- 먼저 말 거는 비서: answers to its messages ---- */
-  document.addEventListener("click", async function (event) {
-    var react = event.target.closest("[data-nudge-react]");
-    var level = event.target.closest("[data-nudge-level]");
-    var less = event.target.closest("[data-nudge-less]");
-    if (!react && !level && !less) return;
-    var bubble = event.target.closest("[data-nudge]");
-    if (!bubble) return;
-    event.preventDefault();
-    var outside = react && react.dataset.nudgeReact === "acted" && /^https?:/.test(react.getAttribute("href") || "");
-    if (outside) window.open(react.getAttribute("href"), "_blank", "noopener");
-    try {
-      if (react) {
-        var item = react.closest("[data-nudge-item]");
-        var kind = react.dataset.nudgeReact;
-        await Life.api("POST", "/api/nudges/items/" + encodeURIComponent(item.dataset.nudgeItem) + "/react",
-          { reaction: kind });
-        if (kind === "acted") {
-          if (react.dataset.sayNow && input && form) {
-            input.value = react.dataset.sayNow;
-            form.requestSubmit();
-          } else if (outside) {
-            /* a news article: opened outside life above, before the await (popup blockers) */
-          } else if (react.getAttribute("href")) {
-            location.href = react.getAttribute("href");
-          }
-        } else if (kind === "liked") {
-          react.setAttribute("aria-pressed", "true");
-          Life.toast("좋아요. 이런 걸 더 찾아올게요.");
-        } else {
-          item.classList.add("is-dismissed");
-          var actions = item.querySelector(".nudge-actions");
-          if (actions) actions.remove();
-          var note = document.createElement("p");
-          note.className = "meta-text";
-          note.textContent = "알겠어요. 한 달 동안 이런 건 가져오지 않을게요.";
-          item.appendChild(note);
-        }
-      } else if (level) {
-        await Life.api("POST", "/api/prefs/nudge",
-          { level: level.dataset.nudgeLevel, nudge_id: Number(bubble.dataset.nudge) });
-        var box = level.closest("[data-nudge-intro]");
-        var done = document.createElement("p");
-        done.className = "meta-text";
-        done.textContent = level.dataset.nudgeLevel === "off"
-          ? "알겠어요. 먼저 말 걸지 않을게요. 설정의 '비서'에서 다시 켤 수 있어요."
-          : "고마워요. 쓸모 있는 게 있을 때만 찾아올게요.";
-        box.replaceWith(done);
-      } else {
-        var result = await Life.api("POST", "/api/nudges/" + encodeURIComponent(bubble.dataset.nudge) + "/less");
-        Life.toast("알겠어요. 덜 자주 올게요 (일주일에 " + result.cap + "번까지).");
-      }
-    } catch (e) {
-      Life.toast(e.message || "보내지 못했어요.");
-    }
-  });
-
-  /* ---- 멈추기: a waiting answer ends now (an app build asks first: minutes of work go) ---- */
-  document.querySelectorAll("[data-turn-stop]").forEach(function (button) {
-    button.addEventListener("click", async function () {
+    /* ---- 멈추기: a waiting answer ends now (an app build asks first: minutes of work go) ---- */
+    async function stopTurn(button) {
       var wait = button.closest("[data-turn-wait]");
       var building = wait && !wait.querySelector("[data-build-progress]").hidden;
-      if (building && !(await LifeUI.confirm("지금까지 만든 것은 남지 않아요.",
+      if (building && !(await window.LifeUI.confirm("지금까지 만든 것은 남지 않아요.",
           { title: "앱 만들기를 멈출까요?", ok: "멈추기", cancel: "계속 만들기", danger: true }))) return;
       Life.busy(button, async function () {
         try {
           await Life.api("POST", "/api/chat/" + encodeURIComponent(button.dataset.turnId) + "/stop");
         } catch (e) {
-          /* finished meanwhile: the reload shows the answer */
+          /* finished meanwhile: the refresh shows the answer */
         }
-        reloadAtEnd();
+        refreshAtEnd();
       }, "멈추는 중…");
-    });
-  });
+    }
 
-  /* ---- 만들기 취소: drop the proposed app and its preview ---- */
-  document.querySelectorAll("[data-discard]").forEach(function (button) {
-    button.addEventListener("click", async function () {
-      var card = button.closest("[data-apply]");
-      var what = button.dataset.change ? "고치기" : "만들기";
-      if (!(await LifeUI.confirm("미리보기도 지워져요. 다시 만들려면 채팅으로 다시 말하면 돼요.",
-          { title: (button.dataset.name || "앱") + " " + what + "를 취소할까요?", ok: what + " 취소",
-            cancel: "그대로 두기", danger: true }))) return;
-      var errorBox = card.querySelector("[data-error]");
-      Life.showError(errorBox, "");
-      Life.busy(button, async function () {
-        try {
-          await Life.api("POST", "/api/chat/" + encodeURIComponent(card.dataset.turnId) + "/discard");
-        } catch (e) {
-          Life.showError(errorBox, e.message);
+    var CLICKS = [
+      ["[data-attach-button]", function () {
+        var fileInput = find("[data-attach-input]");
+        if (fileInput) fileInput.click();
+      }],
+      ["[data-resend]", function (el) { LifeChat.say(root, el.dataset.resend, true); }],
+      ["[data-say]", function (el) { LifeChat.say(root, el.dataset.say, false); }],
+      ["[data-turn-stop]", stopTurn],
+    ];
+    on("click", function (event) {
+      for (var i = 0; i < CLICKS.length; i++) {
+        var el = event.target.closest(CLICKS[i][0]);
+        if (el && root.contains(el)) {
+          CLICKS[i][1](el);
           return;
-        }
-        reloadAtEnd();
-      }, "취소하는 중…");
-    });
-  });
-
-  /* ---- an app build's progress bar ---- */
-  function drawStage(wait, stage) {
-    var box = wait.querySelector("[data-build-progress]");
-    if (!box || !stage) return;
-    box.hidden = false;
-    var bar = box.querySelector(".build-bar");
-    bar.dataset.percent = stage.percent;
-    bar.setAttribute("aria-valuenow", String(Math.round(stage.percent)));
-    bar.firstElementChild.style.width = stage.percent + "%";
-    box.querySelectorAll("[data-step]").forEach(function (el) {
-      var n = Number(el.dataset.step);
-      el.classList.toggle("is-done", n < stage.step);
-      el.classList.toggle("is-now", n === stage.step);
-    });
-    var elapsed = box.querySelector("[data-build-elapsed]");
-    if (elapsed) elapsed.textContent = stage.elapsed_text || "";
-  }
-  document.querySelectorAll(".build-bar[data-percent]").forEach(function (bar) {
-    var fill = bar.firstElementChild; /* CSP: no inline style in the page, so the width is set here */
-    fill.style.transition = "none"; /* where it is now, not grown from 0 */
-    fill.style.width = bar.dataset.percent + "%";
-    void fill.offsetWidth;
-    fill.style.transition = "";
-  });
-
-  /* ---- wait for a reply or for an ask's answer ---- */
-  var waits = [];
-  document.querySelectorAll("[data-turn-wait]").forEach(function (el) {
-    waits.push({ url: "/api/chat/" + encodeURIComponent(el.dataset.turnId), el: el });
-  });
-  document.querySelectorAll("[data-ask-wait]").forEach(function (el) {
-    waits.push({ url: "/api/ask/" + encodeURIComponent(el.dataset.askId), el: el });
-  });
-  if (waits.length) {
-    var timer = setInterval(async function () {
-      for (var i = 0; i < waits.length; i++) {
-        try {
-          var row = await Life.api("GET", waits[i].url);
-          if (row.status === "done" || row.status === "error") {
-            clearInterval(timer);
-            reloadAtEnd();
-            return;
-          }
-          var line = waits[i].el.querySelector("[data-turn-progress]") || waits[i].el;
-          if (row.progress && line.textContent !== row.progress) {
-            line.textContent = row.progress; /* an app build says what it is doing */
-          }
-          if (row.stage) drawStage(waits[i].el, row.stage);
-        } catch (e) {
-          /* keep polling: a short network gap should not stop the page */
         }
       }
-    }, 2000);
+    });
+
+    /* the bar of a build under way: where it is now, not grown from 0 */
+    root.querySelectorAll(".build-bar[data-percent]").forEach(function (bar) {
+      var fill = bar.firstElementChild; /* CSP: no inline style in the page, so the width is set here */
+      fill.style.transition = "none";
+      fill.style.width = bar.dataset.percent + "%";
+      void fill.offsetWidth;
+      fill.style.transition = "";
+    });
+
+    /* ---- wait for a reply or for an ask's answer ---- */
+    function waits() {
+      var list = [];
+      root.querySelectorAll("[data-turn-wait]").forEach(function (el) {
+        list.push({ url: "/api/chat/" + encodeURIComponent(el.dataset.turnId), el: el });
+      });
+      root.querySelectorAll("[data-ask-wait]").forEach(function (el) {
+        list.push({ url: "/api/ask/" + encodeURIComponent(el.dataset.askId), el: el });
+      });
+      return list;
+    }
+    if (waits().length) {
+      timer = setInterval(async function () {
+        var list = waits();
+        for (var i = 0; i < list.length; i++) {
+          try {
+            var row = await Life.api("GET", list[i].url);
+            if (gone) return;
+            if (row.status === "done" || row.status === "error") {
+              clearInterval(timer);
+              timer = null;
+              refreshAtEnd();
+              return;
+            }
+            var line = list[i].el.querySelector("[data-turn-progress]") || list[i].el;
+            if (row.progress && line.textContent !== row.progress) {
+              line.textContent = row.progress; /* an app build says what it is doing */
+            }
+            if (row.stage) drawStage(list[i].el, row.stage);
+          } catch (e) {
+            /* keep polling: a short network gap should not stop the page */
+          }
+        }
+      }, POLL_MS);
+    }
+
+    return function () {
+      gone = true;
+      if (timer) clearInterval(timer);
+      timer = null;
+      offs.forEach(function (off) { off(); });
+      picked = [];
+    };
   }
 
-  /* ---- apply the ticked proposals of a turn ---- */
-  document.querySelectorAll("[data-apply]").forEach(function (card) {
-    card.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var body = { fields: [], questions: [], records: [], build: card.hasAttribute("data-build"), seed: false,
-                   finish: false };
-      card.querySelectorAll("input[type=checkbox]:checked").forEach(function (box) {
-        var kind = box.dataset.kind;
-        if (kind === "field") body.fields.push(box.value);
-        else if (kind === "question") body.questions.push(Number(box.value));
-        else if (kind === "record") body.records.push(Number(box.value));
-        else if (kind === "seed") body.seed = true;
-        else if (kind === "finish") body.finish = true;
-      });
-      var sharedBox = card.querySelector("input[data-kind=shared]");
-      if (sharedBox) body.shared = sharedBox.checked;
-      var errorBox = card.querySelector("[data-error]");
-      Life.showError(errorBox, "");
-      var button = card.querySelector("button[type=submit]");
-      Life.busy(button, async function () {
-        try {
-          var result = await Life.api("POST", "/api/chat/" + encodeURIComponent(card.dataset.turnId) + "/apply", body);
-          if (result.app_id && body.build) {
-            location.assign("/apps/" + encodeURIComponent(result.app_id) + (card.hasAttribute("data-needs-accounts") ? "#accounts" : ""));
-            return;
-          }
-          if (result.finished) {
-            location.assign("/apps/" + encodeURIComponent(result.finished));
-            return;
-          }
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
-        }
-        reloadAtEnd();
-      }, body.build ? "만드는 중…" : "적용하는 중…");
-    });
-  });
-
-  /* ---- answer the questions asked before an app is made: they go back as one message ---- */
-  document.querySelectorAll("[data-clarify]").forEach(function (card) {
-    card.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var lines = [card.dataset.request];
-      card.querySelectorAll("[data-q]").forEach(function (q) {
-        var picked = [];
-        if (q.dataset.kind === "text") {
-          var input = q.querySelector("[data-q-text]");
-          if (input && input.value.trim()) picked.push(input.value.trim());
-        } else {
-          q.querySelectorAll("input:checked").forEach(function (box) { picked.push(box.value); });
-        }
-        lines.push("- " + q.dataset.text + " " + (picked.length ? picked.join(", ") : "(넘김)"));
-      });
-      var extra = card.querySelector("[data-extra]");
-      if (extra && extra.value.trim()) lines.push("- 더 바라는 것: " + extra.value.trim());
-      var errorBox = card.querySelector("[data-error]");
-      Life.showError(errorBox, "");
-      Life.busy(card.querySelector("button[type=submit]"), async function () {
-        try {
-          await Life.api("POST", "/api/chat", { message: lines.join("\n").slice(0, 2000) });
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
-        }
-        reloadAtEnd();
-      }, "보내는 중…");
-    });
+  /* previews of a proposed app: appframe.js (loaded before this script) attaches them itself */
+  var leave = null; /* ends the showing on screen; nothing else is kept from one showing to the next */
+  Life.page("chat", {
+    mount: function (root) {
+      leave = show(root);
+    },
+    unmount: function () {
+      if (leave) leave();
+      leave = null;
+    },
   });
 })();
