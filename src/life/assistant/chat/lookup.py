@@ -21,6 +21,10 @@ from typing import Any, Callable
 
 from life.core import config
 from life.tools.appkit import spec as app_spec
+from life.tools.appkit.describe import GROUP_LINES, record_day, summary_lines  # noqa: F401
+from life.tools.appkit.describe import day_of as _day
+from life.tools.appkit.describe import grouped as _grouped
+from life.tools.appkit.describe import sums_text as _sums_text
 from life.core import family as family_repo
 from life.tools.appkit import repo as app_repo
 from life.core.llm.provider import LLMProvider, load_schema, render_prompt
@@ -31,7 +35,6 @@ CHUNK_CHARS = 60_000  # record lines (or notes) per model call
 MAX_PARTS = 100  # a safety stop, about six million characters of records
 LINE_CHARS = 600  # one record line
 NOTES_CHARS = 4_000  # what one part hands on
-GROUP_LINES = 24  # months or choices shown per collection
 CHOICE_GROUPS = 3  # choice fields grouped per collection
 MAX_WORDS = 8
 NONE = "없음"
@@ -47,15 +50,6 @@ NOT_FOUND = ("앱 기록을 모두 찾아봤지만 맞는 것을 못 찾았어�
 
 def _norm(s: Any) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(s)).lower())
-
-
-def _day(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return date.fromisoformat(value.strip()).isoformat()
-    except ValueError:
-        return None
 
 
 def clean_request(raw: Any) -> dict | None:
@@ -91,13 +85,6 @@ def _collections(app: dict) -> dict[str, dict]:
 def _coll_of(app: dict, rec: dict) -> dict:
     key = rec.get("collection") or app_spec.MAIN
     return _collections(app).get(key) or {"key": key, "label": key, "fields": [], "single": False}
-
-
-def record_day(coll: dict, rec: dict) -> str | None:
-    """The record's date: its date field, else the day it was written."""
-    key = app_spec.date_field(coll) if coll.get("fields") else None
-    value = (rec.get("values") or {}).get(key) if key else None
-    return _day(value) or _day((rec.get("created_at") or "")[:10])
 
 
 def _pairs(coll: dict, rec: dict) -> list[tuple[str, str]]:
@@ -156,59 +143,6 @@ def search(me_conn, app_ids: list[int], words: list[str], start: str | None, end
 
 
 # --- what code counts --------------------------------------------------------------------------------
-
-
-def _num(value: Any) -> int | float | None:
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def _sums_text(coll: dict, recs: list[dict]) -> str:
-    bits = []
-    for f in coll.get("fields") or []:
-        if f["type"] in ("money", "number"):
-            nums = [n for n in ((r.get("values") or {}).get(f["key"]) for r in recs) if _num(n) is not None]
-            if nums:
-                bits.append(f"{f['label']} {app_spec.display(f, sum(nums))}({len(nums)}건)")
-    return ", ".join(bits)
-
-
-def _grouped(coll: dict, recs: list[dict], key_of: Callable[[dict], str | None], newest_first: bool) -> list[str]:
-    groups: dict[str, list[dict]] = defaultdict(list)
-    for rec in recs:
-        key = key_of(rec)
-        if key:
-            groups[key].append(rec)
-    if newest_first:
-        order = sorted(groups, reverse=True)
-    else:
-        order = sorted(groups, key=lambda k: (-len(groups[k]), k))
-    lines = []
-    for key in order[:GROUP_LINES]:
-        sums = _sums_text(coll, groups[key])
-        lines.append(f"{key} {len(groups[key])}건" + (f" {sums}" if sums else ""))
-    if len(order) > GROUP_LINES:
-        lines.append(f"(그 밖에 {len(order) - GROUP_LINES}개 묶음)")
-    return lines
-
-
-SUMMARY_MONTHS = 3
-
-
-def summary_lines(coll: dict, recs: list[dict]) -> list[str]:
-    """For the chat prompt: the sums over every record of a collection and its newest months,
-    counted in code, so totals are right however many records there are."""
-    if len(recs) < 2:
-        return []
-    out = []
-    sums = _sums_text(coll, recs)
-    if sums:
-        out.append(f"전체 합계(코드가 셈, {len(recs):,}건): {sums}")
-    if app_spec.date_field(coll):
-        months = _grouped(coll, recs, lambda r: (record_day(coll, r) or "")[:7] or None, True)
-        months = [m for m in months if not m.startswith("(")][:SUMMARY_MONTHS]
-        if len(months) > 1 or (months and sums):
-            out.append("최근 달마다(코드가 셈): " + " | ".join(months))
-    return out
 
 
 def totals_text(found: dict) -> str:

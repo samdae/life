@@ -540,7 +540,7 @@ def _clip(text: Any, n: int) -> str:
 
 def _model_pick(conn, provider: LLMProvider, today: date, name: str, kinds: list[str],
                 found: list[dict]) -> tuple[list[dict], str | None]:
-    from life.assistant.chat.chat import _profile_lines  # the chat's own profile lines
+    from life.core.profile.text import profile_lines as _profile_lines
 
     said_rows = _said(conn, today)
     said = "\n".join(said_rows)

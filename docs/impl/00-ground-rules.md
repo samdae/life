@@ -1,0 +1,185 @@
+# 00. Ground rules
+
+The rules every domain follows. Read this before changing anything; then read only the chapter of
+the domain you work in ([index](../IMPLEMENTATION.md)). What life is and why: [PRODUCT.md](../PRODUCT.md),
+[DESIGN.md](../DESIGN.md).
+
+## 1. The layers
+
+life is a personal assistant (비서 = 마스터) that does things (apps) with tools, on common ground.
+
+```
+assistant   life/assistant/   briefing, chat, builder, suggest, profile, family, settings
+   ↓        sees every app, but only through the registry
+apps        life/apps/        benefits (정부 혜택), stocks (주식칼럼): same depth, same shape
+   ↓        do not know each other
+tools       life/tools/       ui (부품 모음), toolkit (서버 코드 도구), appkit (앱 규격)
+   ↓        used by the apps and the assistant
+core        life/core/        config, db, llm, web shell, auth, push, family, profile data,
+                              registry, actions, report, events
+```
+
+- **Imports go downward only.** `core` imports nothing above it. One app never imports another.
+- **The assistant does not reach into an app.** An app registers what it offers (section 3) and the
+  assistant asks the registry. Adding an app must not need a change in the assistant.
+- **Shared data lives in `core`.** Profile values and members are read and written through
+  `life.core.profile` and `life.core.family`. The screens and talk that fill them are the assistant's.
+- **Assembly is one place.** `life/boot.py` (the web app) and `life/cli.py` (commands) name every
+  domain. They are the only files outside the rule.
+- **A test keeps it.** `tests/test_layers.py` reads every import and every template's
+  `extends/include/from`. What is still wrong is listed there in `KNOWN` with how it ends; a new
+  crossing fails, and so does a `KNOWN` line that no longer happens (delete it then).
+- The apps a member made in the chat live outside the repository (`~/.life/apps/<id>/`), with the same
+  shape (spec, screen, `app.py`, records). The app kit (`life/tools/appkit`) stands for all of them.
+
+## 2. The shape of a domain
+
+```
+<domain>/
+  __init__.py    one line: what this is, and its chapter file
+  routes.py      the front door: `router = APIRouter()` with its pages and API, and everything it
+                 registers when imported (section 3). boot.py imports this file and nothing else.
+  app.py         (apps) only `APP = registry.register(registry.App(...))`: who it is
+  actions.py     what can be done here, once, for the screen and the chat (section 4)
+  report.py      (apps) what it tells the assistant (section 5)
+  repo.py        the tables this domain owns (a folder repo/ when there are several)
+  *.py           the work. Split a file that passes about 400 lines.
+  templates/     its pages and partials        static/   its JS and CSS
+  prompts/       its prompts (.md) and schemas (.json)
+```
+
+- **Found by name.** Templates (`server.render(request, "item.html")`), static files
+  (`/static/questions.js`, `{{ static_url('questions.js') }}`) and prompts (`render_prompt("judge")`,
+  `load_schema("judge")`) are looked up by file name across every domain's folder. A name used twice
+  stops the server at start (`server.check_unique()`) or fails the prompt test. Partials start with `_`.
+- **Addresses do not change.** Page and API paths, `/static/<name>`, CLI commands, table and file names
+  stay as they are (the installed PWA, push links and scheduled tasks depend on them).
+- Call across modules through the module (`views.pending_count(...)`, not a name imported from it), so a
+  test can replace one attribute.
+- A domain's own tests live in `tests/<layer>/<domain>/` (section 9).
+
+## 3. The registry (`life.core.registry`)
+
+How a domain offers things without being imported. Registered at import of its `routes.py`.
+
+| What | Call | Who asks |
+|---|---|---|
+| a built-in app (key, name, icon, color, url, order) | `registry.register(registry.App(...))` in `app.py` | the home's icons, the briefing |
+| its report | `APP.report = report.build` (or `registry.add_report_provider(fn)` for many apps at once) | `registry.reports(ctx)` |
+| what it knows for a question | `APP.answer_context = fn(ctx, question, subject)` | `registry.answer_contexts(...)` (물어보기) |
+| a background worker | `registry.add_worker(start)` | boot, once (not when `LIFE_DISABLE_WORKER=1`) |
+| a start-up repair | `registry.on_startup(fn)` | boot, before the workers |
+| a card of 설정 | `registry.add_settings_section(key, order, template, context)` | the 설정 page; `context(ctx, request)` returns the names its partial uses, `None` hides it |
+| lines in a built app's menu | `registry.add_app_links(fn(ctx, app_row))` | the app kit's app bar |
+
+`Ctx` (`life.core.context`): who is asking. `Ctx.of(request, me, policy=None)` in a route,
+`Ctx.for_member(member_id)` in a worker (close it). Fields: `me` (the member's connection, the family
+file attached), `member_id`, `is_admin`, `today`, `policy` (opened on first use).
+
+## 4. Actions (`life.core.actions`): every feature also through the chat
+
+Whatever a button does, the chat must be able to do, with the same checks. So the thing is written
+once, as a function of `(ctx, **args)` in the domain's `actions.py`:
+
+```python
+@action("app.purge", label="앱 완전히 지우기", confirm="type_name",
+        params={"app_id": Param("int", "지울 앱")},
+        describe=lambda ctx, a: "...", confirm_name=lambda ctx, a: app_name)
+def purge_app(ctx, app_id: int) -> dict:
+    ...   # checks who may (ActionError(403, ...)), does it, returns a dict
+```
+
+- The screen's API route keeps its address and answer and calls `actions.run(ctx, key, args, typed=...)`.
+  A new button may call the generic `POST /api/actions/{key}` (`Life.act(key, args, typed)`).
+- The chat lists `actions.catalog(ctx)` to the model, shows a card from `actions.describe(ctx, key, args)`
+  for the one it picked, and runs it with `source="chat"` when the member presses 적용.
+- The function never trusts its caller: ownership ("나만" apps, the maker only), state and limits are
+  checked inside. A refusal is `ActionError(status, message)` with words the member can read; the shell
+  turns it into the usual `{"error": message}` answer.
+- `confirm`: `"none"` (reading, opening), `"card"` (적용 on a card), `"type_name"` (the member types
+  `confirm_name(ctx, args)`, e.g. the app's name).
+- `secret=True` (passwords, an app's account values): never through the chat or a prompt; the chat
+  gives the screen's link (`where`). `chat=False`: needs the member's own device (push subscription).
+- Keys are `<domain>.<verb>`: `app.finish`, `app.purge`, `benefit.state`, `stocks.trend`, `prefs.theme`.
+- Test each action twice: through its screen route and through `actions.run(..., source="chat")`.
+
+## 5. The report (`life.core.report`): one shape for every app
+
+An app does not draw its part of the home, the briefing or a push. Its `report.py` returns a `Report`
+(`tiles`, `coming`, `notices`, `progress`, `ideas`, `context`, `badge`) and the assistant's templates
+(chapter 40) draw every app alike. The apps a member made are reported by `life.tools.appkit.report`.
+
+## 6. Events (`life.core.events`)
+
+`events.publish("profile.changed", member_id=1, keys=[...])`, `events.on(kind, fn)`. In this process
+only; for one domain to *do* something when another changed, without importing it. What the pages show
+does not depend on it: the live refresh watches the databases (chapter 12).
+
+## 7. Pages
+
+- Server-rendered Jinja templates. Every page extends `base.html` and is drawn with
+  `server.render(request, "name.html", tab=..., **context)`; the page's name (the template's) is on
+  `<main id="main" data-page="name">`.
+- **No inline script or style** (CSP `default-src 'self'`). Data for a page's JS goes in `data-*`.
+- **Page JS** registers itself and keeps nothing between showings:
+  ```js
+  Life.page("questions", {
+    mount: function (root) { /* find elements under root, add listeners */ },
+    unmount: function () { /* stop timers, close streams */ },
+  });
+  ```
+  Not `DOMContentLoaded`, not code that runs at load and assumes its page is there.
+- After a change: `Life.refresh()`, never `location.reload()`. To another page: `Life.go(url)`, never
+  `location.assign()`. The shell redraws only what changed and swaps pages without a full load
+  (chapter 12); a page that follows these rules gets both for free.
+- `Life.api(method, url, body)` for requests (adds the `X-Life` header, throws with the server's
+  message); `Life.busy(button, fn)`, `Life.showError(box, text)`, `Life.errorBox(el)`, `Life.toast`,
+  `Life.confirm`. Components and their classes: the UI kit (chapter 20, `/settings/ui`).
+- CSS: shared rules are in `core/web/static/style.css` and the kit's `life-ui.css`. A domain's own
+  rules go in its `static/<domain>.css`, added with `server.add_stylesheet("<domain>.css")` in its
+  `routes.py`. Move a block out of `style.css` only when you change it.
+- User-facing text is Korean. Identifiers, comments and logs are English.
+
+## 8. Code
+
+- Python 3.12, type hints, stdlib `sqlite3` (no ORM), `pathlib`. Windows 11; the repository path has
+  spaces and Korean characters: never build shell strings, pass argument lists to `subprocess`.
+- UTF-8 everywhere: `encoding="utf-8"` on every text `open`, `read_text`, `write_text`, `subprocess`.
+- Runtime data is never in the repository: everything is under `LIFE_HOME` (default
+  `%USERPROFILE%\.life`). Never write test data into the real home.
+- Timestamps are UTC ISO-8601 with `Z` (`config.now_iso()`); dates `YYYY-MM-DD`; today is the local
+  date in Asia/Seoul (`config.today_local()`).
+- Dependencies are those in `requirements.txt`. Need another: say so, do not add it.
+- Prompt texts change model behaviour: move them freely, reword them only on purpose.
+- Secrets live only in `<life home>\secrets\`: never in chat, URLs, logs, prompts, docs or tests.
+
+## 9. Tests
+
+- `tests/` mirrors `src/life/`: `tests/core`, `tests/tools/appkit`, `tests/apps/benefits/pipeline`,
+  `tests/assistant/chat`, ... `tests/web` checks every domain's pages and API together and belongs to
+  the shell. Fixtures used by more than one domain are plugins in `tests/support/` (`web.py`: `client`,
+  `seeded`; `pipeline.py`: `mk_doc`, `put_item`; `collect.py`: file factories), loaded by
+  `tests/conftest.py`. Import helpers as `from tests.support.web import XLIFE`.
+- No network and no real model: `FakeProvider` and saved fixtures. Each test gets its own `LIFE_HOME`.
+- Run: `python scripts/partest.py -n 10` (every test, about two minutes; arguments go to pytest),
+  or `python -m pytest tests/apps/benefits -q`. `python scripts/names.py` lists names used but never
+  bound (after moving code). The venv has no pip; run with `%USERPROFILE%\.life\venv\Scripts\python.exe`.
+- A change is done when the whole suite passes, not only the domain's.
+
+## 10. Running and deploying
+
+- The package is not installed: `PYTHONPATH=src`, `python -X utf8 -m life <command>` (`scripts\life.ps1`).
+  `life serve` is the web app (`life.boot:create_app`), `life run-daily` the daily job.
+- The real server runs from the `main` checkout's `src` (scheduled task "Life Server", port 8054).
+  Work happens on a branch in a worktree; `main` changes only at deploy.
+- Deploy: (1) no `chat_turns` row is queued or running; (2) back up the databases when a migration is
+  included; (3) stop the python processes whose command line has `-m life serve`; (4) merge into `main`;
+  (5) `Start-ScheduledTask 'Life Server'`; (6) `GET http://127.0.0.1:8054/healthz` answers 200.
+- Trying a change: a scratch server with its own `LIFE_HOME` and port. Never the real home.
+
+## 11. Leave alone
+
+- `docs/BUILD_PROMPT.md` (brought up to date only when the user asks).
+- GANT (`TradingAgents-V4`) code: life only reads its API.
+- Scheduled tasks, the Cloudflare tunnel, global installs: the user's.
+- Another domain's files. Needing a change there: write it down in your report; the shell's owner fits it.

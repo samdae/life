@@ -47,6 +47,17 @@ from life.core.llm.provider import LLMCancelled, LLMProvider, get_provider, load
 from life.assistant.chat import attach, lookup
 from life.core.evidence import quote_in_text
 from life.core.profile import fields
+from life.core.profile.text import NOTE_KEYS as _NOTE_KEYS  # noqa: F401
+from life.core.profile.text import clean_values as _clean_values
+from life.core.profile.text import dictionary_text, display_value  # noqa: F401
+from life.core.profile.text import parse_json as _parse_json
+from life.core.profile.text import profile_lines as _profile_lines
+from life.core.profile.text import quote_source as _quote_source
+from life.tools.appkit import finish as app_finish
+from life.tools.appkit.describe import APP_TEXT_CHARS, RECORDS_IN_PROMPT, apps_text  # noqa: F401
+from life.tools.appkit.describe import app_body as _app_body
+from life.tools.appkit.describe import app_head as _app_head
+from life.tools.appkit.describe import cut_app as _cut_app
 
 log = logging.getLogger("life.pipeline")
 
@@ -54,10 +65,6 @@ MAX_MESSAGE_CHARS = 2000
 MAX_ANSWER_CHARS = 2000
 MAX_RECORDS = 30  # a pasted schedule or estimate can hold many
 RECORD_ACTIONS = ("add", "change", "remove")
-FINISH_RECORD_CHARS = 40_000
-SUMMARY_HIGHLIGHTS = 6
-RECORDS_IN_PROMPT = 30  # newest records of each collection the chat sees
-APP_TEXT_CHARS = 12000  # per app, so one big app cannot crowd out the rest of the prompt
 MAX_QUESTIONS = 4
 MAX_ROUNDS = 3  # rounds of questions before a new app's 기획서 (docs/APP_CONTAINER.md 5.2)
 SKIP_QUESTIONS = "이대로 만들어 줘"
@@ -93,7 +100,6 @@ TARGET_HINTS = {"briefing": "모든 앱을 모아 보는 오늘 브리핑", "ben
                 "profile": "내 정보 (프로필)", "apps": "앱 서랍", "settings": "설정",
                 "stocks": "주식칼럼 앱 · 메르 컬럼과 GANT 해석 (찾기·태그)",
                 "stocks_ticker": "주식칼럼 앱 · 티커를 넣으면 SNS·뉴스·컬럼을 모아 동향을 정리"}
-_NOTE_KEYS = {"dependents_note", "planned_events_note", "focus_note", "other_income_note"}
 
 assert all(k in fields.FIELD_BY_KEY and not fields.FIELD_BY_KEY[k].derived for k in PRIORITY_FIELDS)
 
@@ -152,41 +158,6 @@ def family_text(me_conn) -> str:
 # --- prompt material ---------------------------------------------------------------------------
 
 
-def display_value(field: fields.Field, value: Any) -> str:
-    """A profile value as the owner reads it."""
-    if isinstance(value, bool):
-        return "예" if value else "아니오"
-    if isinstance(value, list):
-        return ", ".join(str(v) for v in value) if value else "없음"
-    if field.type == "money" and isinstance(value, int):
-        return f"{value:,}원"
-    return f"{value}{field.unit}" if field.unit and isinstance(value, int) else str(value)
-
-
-def dictionary_text() -> str:
-    lines = []
-    for f in fields.INPUT_FIELDS:
-        parts = [f"- {f.key} ({f.type}): {f.label}"]
-        if f.options:
-            parts.append("선택지: " + ", ".join(f.options))
-        if f.unit:
-            parts.append("단위: " + f.unit)
-        if f.help:
-            parts.append(f.help)
-        lines.append(" | ".join(parts))
-    return "\n".join(lines)
-
-
-def _profile_lines(profile: dict) -> str:
-    lines = []
-    for f in fields.INPUT_FIELDS:
-        if f.key in profile:
-            value = profile[f.key]
-            text = json.dumps(value, ensure_ascii=False) if f.key in _NOTE_KEYS else display_value(f, value)
-            lines.append(f"- {f.key}: {text}")
-    return "\n".join(lines) if lines else "없음"
-
-
 def _wanted(me_conn, profile: dict) -> str:
     lines = []
     for q in reversed(benefit_repo.list_questions(me_conn, status="open")):  # oldest first
@@ -196,45 +167,6 @@ def _wanted(me_conn, profile: dict) -> str:
         if key not in profile:
             lines.append(f"- {key}: {fields.FIELD_BY_KEY[key].label}")
     return "\n".join(lines) if lines else "없음"
-
-
-def _app_head(app: dict) -> str:
-    s = app["spec"]
-    head = f"- [앱 {app['id']}] {s.get('icon') or ''} {s['name']}"
-    return head + (f": {s['description']}" if s.get("description") else "")
-
-
-def _app_body(app: dict, rows: list[dict]) -> list[str]:
-    """Collections, fields and the newest records of each collection."""
-    lines = []
-    for c in app["spec"]["collections"]:
-        kind = "한 건" if c["single"] else "여러 건"
-        lines.append(f"  - 묶음 {c['key']} ({kind}): {c['label']}")
-        for f in c["fields"]:
-            opts = f": {'/'.join(f['options'])}" if f["options"] else ""
-            need = ", 필수" if f["required"] else ""
-            lines.append(f"    - {f['key']} ({f['type']}{opts}{need}): {f['label']}")
-        mine = [r for r in rows if (r.get("collection") or app_spec.MAIN) == c["key"]]
-        lines += [f"    {line}" for line in lookup.summary_lines(c, mine)]
-        if mine:
-            lines.append(f"    기록 {len(mine)}건" + (f" 중 최근 {RECORDS_IN_PROMPT}건" if len(mine) > RECORDS_IN_PROMPT else "")
-                         + ":")
-            for r in mine[:RECORDS_IN_PROMPT]:
-                lines.append(f"    · #{r['id']} {json.dumps(r.get('values') or {}, ensure_ascii=False)}")
-    return lines
-
-
-def _cut_app(text: str) -> str:
-    if len(text) > APP_TEXT_CHARS:
-        text = text[:APP_TEXT_CHARS] + "\n    (기록이 많아 뒤는 줄였어요)"
-    return text
-
-
-def apps_text(apps: list[dict], records: dict[int, list[dict]] | None = None) -> str:
-    """The owner's apps for the chat prompt: collections, fields and the newest records."""
-    blocks = [_cut_app("\n".join([_app_head(app)] + _app_body(app, (records or {}).get(app["id"]) or [])))
-              for app in apps]
-    return "\n".join(blocks) if blocks else "없음"
 
 
 def past_apps_text(me_conn, apps: list[dict], talk: str) -> str:
@@ -303,52 +235,6 @@ def _earlier_turns(me_conn, turn_id: int) -> list[dict]:
 
 
 # --- cleaning the answer ---------------------------------------------------------------------------
-
-
-def _parse_json(raw: Any) -> Any:
-    if not isinstance(raw, str):
-        return raw
-    try:
-        return json.loads(raw)
-    except ValueError:
-        return raw
-
-
-def _quote_source(quote: str, said: str, photos: bool) -> str | None:
-    """'words' when the quote is in what the member wrote or in the documents they sent;
-    'photo' when it is not but the message came with photos (then it is what the model read in
-    them, which code cannot check: the card marks it so the member looks); else None (dropped)."""
-    if quote_in_text(quote, said):
-        return "words"
-    if photos and len(quote.strip()) >= 2:
-        return "photo"
-    return None
-
-
-def _clean_values(data: dict, profile: dict, said: str, photos: bool = False) -> list[dict]:
-    kept: dict[str, dict] = {}
-    for v in data.get("values") or []:
-        f = fields.FIELD_BY_KEY.get(v.get("field") or "")
-        if f is None or f.derived:
-            continue
-        try:
-            value = fields.validate_value(f.key, _parse_json(v.get("value_json")))
-        except (ValueError, KeyError):
-            log.info("chat: dropped a %s value that does not fit the field", f.key)
-            continue
-        if value is None or profile.get(f.key) == value:
-            continue
-        quote = (v.get("quote") or "").strip()
-        source = _quote_source(quote, said, photos)
-        if source is None:
-            log.info("chat: dropped a %s value whose quote is not in the owner's words", f.key)
-            continue
-        current = profile.get(f.key)
-        kept[f.key] = {"field": f.key, "label": f.label, "value": value, "display": display_value(f, value),
-                       "current": None if current is None else display_value(f, current), "quote": quote}
-        if source == "photo":
-            kept[f.key]["from_photo"] = True
-    return list(kept.values())
 
 
 def _clean_answers(data: dict, me_conn, said: str, photos: bool = False) -> list[dict]:
@@ -456,46 +342,11 @@ def _clean_records(data: dict, apps: dict[int, dict], said: str, me_conn, photos
     return out
 
 
-def _records_for_finish(app: dict, records: list[dict]) -> str:
-    colls = {c["key"]: c for c in app["spec"]["collections"]}
-    lines = []
-    for r in reversed(records):  # oldest first
-        coll = colls.get(r.get("collection") or app_spec.MAIN)
-        label = coll["label"] if coll else (r.get("collection") or "")
-        lines.append(f"- [{label}] {json.dumps(r.get('values') or {}, ensure_ascii=False)}")
-    text = "\n".join(lines)
-    if len(text) > FINISH_RECORD_CHARS:
-        text = text[:FINISH_RECORD_CHARS] + "\n(기록이 많아 뒤는 줄였어요)"
-    return text or "없음"
-
-
 def _finish(me_conn, turn_id: int, app: dict, message: str, profile: dict, provider: LLMProvider) -> dict:
-    """The summary of a project the owner is finishing: numbers worked out by code, words by the
-    model, and the profile values the end of it changes (e.g. a wedding done: married), each
-    quoting the records or the owner's words. Nothing is stored until the owner applies it."""
+    """The summary of a project the owner is finishing (life.tools.appkit.finish). Nothing is stored
+    until the owner applies it."""
     chat_repo.set_chat_progress(me_conn, turn_id, PROGRESS_FINISH)
-    today = config.today_local()
-    records = app_repo.list_records(me_conn, app["id"])
-    facts = project.facts(app, records, today)
-    spec = app["spec"]
-    records_text = _records_for_finish(app, records)
-    prompt = render_prompt(
-        "finish", today=today.isoformat(), dictionary=dictionary_text(), profile_lines=_profile_lines(profile),
-        app="\n".join([_app_head(app)] + _app_body(app, [])),
-        facts="\n".join(f"- {label}: {text}" for label, text in facts),
-        records=records_text, message=message)
-    data = provider.run("finish", prompt, schema=load_schema("finish"), tier="mid").data
-    values = [{**v, "source": "finish"} for v in _clean_values(data, profile, f"{message}\n{records_text}")]
-
-    def line(value: Any, limit: int) -> str:
-        s = value.strip() if isinstance(value, str) else ""
-        return s if len(s) <= limit else s[:limit - 1] + "…"
-
-    highlights = [line(h, 80) for h in data.get("highlights") or [] if line(h, 80)][:SUMMARY_HIGHLIGHTS]
-    return {"app_id": app["id"], "app_name": spec["name"], "icon": spec.get("icon") or "",
-            "color": spec.get("color") or "green", "title": line(data.get("title"), 40) or spec["name"],
-            "summary": line(data.get("summary"), 600), "highlights": highlights, "facts": facts,
-            "written_on": today.isoformat(), "values": values}
+    return app_finish.draft(me_conn, app, message, profile, provider)
 
 
 def _clean_questions(raw: Any) -> list[dict]:
@@ -1034,12 +885,8 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
 
     finished = None
     end = reply.get("finish")
-    if finish and end:
-        app = app_repo.get_app(me_conn, end["app_id"])
-        if app is not None and app["status"] == "active":
-            app_repo.finish_app(me_conn, app["id"], {k: end[k] for k in
-                                                     ("title", "summary", "highlights", "facts", "written_on")})
-            finished = app["id"]
+    if finish and end and app_finish.apply(me_conn, end["app_id"], end):
+        finished = end["app_id"]
 
     app_id = None
     seeded = 0
