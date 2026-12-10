@@ -27,7 +27,7 @@ from life.tools.appkit import repo as app_repo
 
 router = APIRouter()
 
-server.template_globals(STEP_LABELS=views.STEP_LABELS, RUN_STEPS=views.RUN_STEPS, DOMAIN_LABELS=views.DOMAIN_LABELS,
+server.template_globals(DOMAIN_LABELS=views.DOMAIN_LABELS,
                         USE_LABELS=views.USE_LABELS, USE_BADGES=views.USE_BADGES, AGAIN_DAYS=views.AGAIN_DAYS,
                         use_action=arrange.use_action)
 

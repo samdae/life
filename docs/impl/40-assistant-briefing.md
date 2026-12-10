@@ -14,7 +14,7 @@ actions.py    prefs.home, coming.seen, prefs.app_order
 remind.py     the morning push and the weekly push, and their worker
 templates/    home.html, briefing.html, _report.html (every app drawn alike), _briefing.html (coming_row),
               _settings_home.html (설정 > 첫 화면)
-static/       home.js (the app grid), home-prefs.js (설정 > 첫 화면)
+static/       home.js (the app grid), coming.js (다가오는 일 ✓), home-prefs.js (설정 > 첫 화면)
 ```
 
 ## 1. What an app hands over
@@ -98,8 +98,12 @@ chapter 43).
   `report_section`, `report_card`, `report_widget`, `banners_of`. A new app gets its part of both
   pages by returning a `Report`: no template of its own.
 - 다가오는 일 rows (`_briefing.html` `coming_row`, `li.drow.coming-row[data-coming][data-date]`): the
-  link, then ✓ `[data-coming-seen]`. `app.js` posts `/api/coming/seen`, folds the row away and
-  offers 되돌리기.
+  link, then ✓ `[data-coming-seen]`. `coming.js` (a part of the pages `home` and `briefing`) posts
+  `/api/coming/seen`, folds the row away and offers 되돌리기 in a toast (`{undo: true}`; the row is
+  put back when its list is still on screen, else the page is refreshed).
+- `home-prefs.js` (a part of `settings`): the choice of the first screen, saved at once
+  (`/api/prefs/home`). Like every part of 설정 it listens on the page's root and has `update`, so the
+  page is redrawn in place.
 - `home.js` (`Life.page("home")`): a 450 ms hold on an icon makes the grid `.is-editing` (the icons
   wiggle, `.grid-edit-bar` shows 완료); a drag moves the icon and the others slide out of its way;
   drop, 완료, a tap outside or Esc save the order (`Life.act("prefs.app_order")`). Arrow keys move the

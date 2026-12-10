@@ -34,7 +34,7 @@ What other domains use:
 | `life.tools.toolkit`: `Ctx`, `Http`, `ToolkitError`, `AccountMissing`, and the limits `HTTP_TIMEOUT`, `HOST_GAP_SECONDS`, `RETRIES`, `UA`, `EXTRACT_CHARS`, `DIFF_KEEP`, `MAX_AI_CALLS`, `MAX_NOTIFICATIONS` | `run.py`; tests |
 | `life.toolkit`: `AccountMissing`, `ToolkitError` (the same classes) | app code: `toolkit.md` tells the model to write `from life.toolkit import AccountMissing`. Code already written is kept in the data home, so this path stays |
 | `life.tools.toolkit.sources.google_news` | `ctx.sources`; `assistant/suggest/nudge.py` (news on a member's interests) |
-| `toolkit.md`, by path | `assistant/chat/chat.py` (`_toolkit_text`): the whole file goes into the `build_code` prompt, and the part before the heading `## 도구` (its first 3,000 characters) into the `build` prompt. The file keeps its name and place, and that heading |
+| `toolkit.md`, by path | the builder (`assistant/builder/material.py`, `toolkit_text`): the whole file goes into the `build_code` prompt, and the part before the heading `## 도구` (its first `TOOLKIT_SHORT_CHARS`, 3,000 characters) into the `build` prompt. The file keeps its name and place, and that heading |
 
 Rules of this domain:
 
@@ -61,7 +61,7 @@ The request: `{app: {id, name, spec}, member_id, func, kind, args, test, code_pa
 `main(request_path)`:
 
 1. makes the `Ctx` (section 3) from the request;
-2. loads the code file as a module (`life_app_<id>`, `life_app_test` without an id), with standard
+2. loads the code file as a module (`life_app_<id>`, or with `test` in place of the id), with standard
    output going to the log: every line the code prints becomes a `ctx.log` line;
 3. calls `func(ctx)` for a job, `func(ctx, args)` for an action (`{}` when there are none). A name
    that is missing or not a function is `ToolkitError("앱 코드에 '<func>' 함수가 없어요.")`;
@@ -170,9 +170,10 @@ A record is `{id, collection, values, created_at, updated_at}`.
   `spec.SpecError` (a `ValueError`) with a Korean message. A collection the spec does not have raises
   it too.
 - A real run uses `records.DbRecords`: the member's database (`connect_member(member_id)`), through
-  `appkit.store` and `appkit.repo`. It reads and writes this app's records only (`remove` refuses
-  another app's: `ToolkitError("기록을 찾지 못했어요.")`); an app that is gone is
-  `ToolkitError("앱을 찾지 못했어요.")`.
+  `appkit.store` and `appkit.repo`. It reads and writes this app's records only: `update` and
+  `remove` take a record through `_own`, which refuses another app's, an unknown one and an id that
+  is no number (`ToolkitError("기록을 찾지 못했어요.")`); an app that is gone is
+  `ToolkitError("앱을 찾지 못했어요.")` (its connection is closed first).
 - A test run uses `records.MemoryRecords`: the seed's records that pass the spec (the others are
   left out), then what the code writes, checked the same way. `dump()` is what goes back as
   `records` in the answer.

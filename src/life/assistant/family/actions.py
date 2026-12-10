@@ -195,14 +195,14 @@ def change_password(ctx, passwords: dict | None = None) -> dict:
 
     The two passwords come in one object so that they arrive as they were typed (a str argument is
     trimmed). Wrong guesses of the present password count against the member, and against the
-    address the request came from when routes.py put it on its Ctx (`ctx.address`; nothing a caller
-    sends is taken for it): five in 15 minutes and the door stays shut, as at the login.
+    address the request came from (`ctx.address`, which Ctx.of reads from the request; nothing a
+    caller sends is taken for it): five in 15 minutes and the door stays shut, as at the login.
     """
     passwords = passwords if isinstance(passwords, dict) else {}
     current, new = passwords.get("current"), passwords.get("password")
     if not isinstance(current, str) or not isinstance(new, str):
         raise ActionError(400, CHECK_REQUEST)
-    doors = [door for door in (getattr(ctx, "address", None), f"member:{ctx.member_id}") if door]
+    doors = [door for door in (ctx.address, f"member:{ctx.member_id}") if door]
     if any(auth.is_locked_out(door) for door in doors):
         raise ActionError(429, LOCKED_OUT)
     if not auth.check_password(ctx.me, current, ctx.member_id):

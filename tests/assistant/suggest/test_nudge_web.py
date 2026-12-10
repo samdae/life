@@ -26,16 +26,40 @@ OLD_FINISH = {"kind": "app_care", "topic": "care:finish:2", "title": "'여행 �
               "say": "여행 준비 마무리해 줘", "score": 0.65}
 
 
-def test_the_chat_shows_the_message_with_its_buttons_and_it_counts_as_seen(client, me_conn):
+def test_the_chat_shows_the_message_with_its_buttons_and_the_page_says_it_was_seen(client, me_conn):
     nudge_id = bundle(me_conn, IDEA, SHARED)
     home = client.get("/apps").text
     assert "data-nudge-notice" in home and f"/chat#nudge-{nudge_id}" in home
     page = client.get("/chat").text
-    assert f'id="nudge-{nudge_id}"' in page and "비서가 먼저 찾아왔어요" in page
+    assert f'id="nudge-{nudge_id}" data-key="nudge-{nudge_id}" data-nudge="{nudge_id}" data-unseen>' in page
+    assert "비서가 먼저 찾아왔어요" in page
     assert 'data-say-now="장보기 앱 만들어줘"' in page and 'href="/apps/1" data-nudge-react="acted"' in page
     assert "장보기를 두 번 부탁하셔서" in page and "data-nudge-less" in page
-    assert nudge.get_nudge(me_conn, nudge_id)["seen_at"]
-    assert "data-nudge-notice" not in client.get("/apps").text
+    # drawing the page marked nothing (it is fetched ahead of a click too): the notice is still there
+    assert nudge.get_nudge(me_conn, nudge_id)["seen_at"] is None
+    assert "data-nudge-notice" in client.get("/apps").text
+    # the page's script says so once it is on screen (chat-nudges.js)
+    for bad in (None, {}, {"ids": []}, {"ids": "1"}, {"ids": [True]}, {"ids": ["1"]}, {"ids": list(range(101))}):
+        assert client.post("/api/nudges/seen", json=bad, headers=XLIFE).status_code == 400, bad
+    assert nudge.get_nudge(me_conn, nudge_id)["seen_at"] is None
+    assert client.post("/api/nudges/seen", json={"ids": [nudge_id, 999]}, headers=XLIFE).json() == {"ok": True}
+    first = nudge.get_nudge(me_conn, nudge_id)["seen_at"]
+    assert first and "data-nudge-notice" not in client.get("/apps").text
+    assert f'data-nudge="{nudge_id}">' in client.get("/chat").text  # no longer marked as new
+    client.post("/api/nudges/seen", json={"ids": [nudge_id]}, headers=XLIFE)
+    assert nudge.get_nudge(me_conn, nudge_id)["seen_at"] == first  # said again: nothing changes
+
+
+def test_the_chat_script_says_what_was_seen_when_the_page_is_shown_and_when_it_is_redrawn():
+    from pathlib import Path
+
+    import life.assistant.chat as chat_pkg
+
+    script = (Path(chat_pkg.__file__).parent / "static" / "chat-nudges.js").read_text(encoding="utf-8")
+    assert '"/api/nudges/seen"' in script and "[data-nudge][data-unseen]" in script
+    shown = script[script.index("function show(root)"):script.index("var shown = null")]
+    assert "\n    seen();\n" in shown                                          # when the page is shown
+    assert "if (shown) shown.seen();" in script[script.index("update: function () {"):]  # and redrawn
 
 
 def test_a_message_sent_before_the_two_kinds_went_still_draws_and_answers(client, me_conn):

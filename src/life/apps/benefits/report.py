@@ -16,7 +16,7 @@ from life.apps.benefits.app import APP
 from life.apps.benefits.repo import member as benefit_repo
 from life.core import config
 from life.core.profile import view as profile_view
-from life.core.push import briefing_lines
+from life.apps.benefits.pushes import briefing_lines
 from life.core.report import AppRef, Coming, Digest, Notice, Question, Report, Tile
 
 VERDICT_BADGES = {"해당": ("해당", "ok"), "불확실": ("불확실", "warn"), "정보부족": ("정보 부족", "warn"),

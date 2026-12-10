@@ -1,9 +1,11 @@
-"""Web push: VAPID keys and sending. See docs/IMPLEMENTATION.md section 9.3.
+"""Web push: VAPID keys and sending. docs/impl/10-core.md section 6
 
-A payload says what the briefing holds: a count line, then a few short lines (the records due
-and the benefits to check), as the owner asked on 2026-12-08 ("push 알림에 내용이 안뜸"). Web
-push encrypts the payload end to end (RFC 8291, aes128gcm), so the push service carries it
-without reading it; whether it shows on the lock screen is the phone's setting.
+A payload says what there is, not only that there is something: a count line, then a few short
+lines (the owner asked on 2026-12-08: "push 알림에 내용이 안뜸"). What the lines say is each
+sender's own (the morning push: life.assistant.briefing.remind; an app's: its own module); here are
+the sizes they keep to (PUSH_LINES, clip, dday_label). Web push encrypts the payload end to end
+(RFC 8291, aes128gcm), so the push service carries it without reading it; whether it shows on the
+lock screen is the phone's setting.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 from life.core import config
@@ -25,7 +27,6 @@ PRIVATE_KEY_FILE = "vapid_private.pem"
 PUSH_TTL_SECONDS = 24 * 3600
 PUSH_LINES = 4          # lines under the count line (a phone shows them when the notice is opened)
 PUSH_LINE_CHARS = 40
-_PUSHED_SECTIONS = {"urgent": None, "new": "새로", "changed": "바뀜"}  # None: the due day is the label
 
 
 def clip(text: str, limit: int = PUSH_LINE_CHARS) -> str:
@@ -35,33 +36,6 @@ def clip(text: str, limit: int = PUSH_LINE_CHARS) -> str:
 
 def dday_label(days: int) -> str:
     return "오늘" if days == 0 else "내일" if days == 1 else f"D-{days}" if days > 0 else f"{-days}일 지남"
-
-
-def briefing_lines(briefing: dict | None, limit: int = PUSH_LINES) -> list[str]:
-    """The benefits a briefing pushes, one short line each: the entries that counted toward its
-    notify_count (grade 1, or not graded yet) in the due-soon, new and changed parts."""
-    body = (briefing or {}).get("body") or {}
-    try:
-        day = date.fromisoformat(body.get("day") or "")
-    except ValueError:
-        day = None
-    out: list[str] = []
-    for section in body.get("sections") or []:
-        if section.get("id") not in _PUSHED_SECTIONS:
-            continue
-        for e in section.get("entries") or []:
-            if e.get("grade") not in (1, None):
-                continue
-            label = _PUSHED_SECTIONS[section["id"]]
-            if label is None:
-                try:
-                    label = dday_label((date.fromisoformat(e.get("due") or "") - day).days) if day else "기한"
-                except ValueError:
-                    label = "기한"
-            out.append(clip(f"{label} · {e.get('headline') or e.get('title') or ''}"))
-            if len(out) >= limit:
-                return out
-    return out
 
 
 # --- the morning push ---------------------------------------------------------------------------
@@ -202,10 +176,3 @@ def send_push(me_conn, payload: dict) -> dict:
         mark_subscription_result(me_conn, sub["endpoint"], ok=True)
         result["sent"] += 1
     return result
-
-
-def send_briefing_push(me_conn, briefing: dict) -> dict:
-    count = int(briefing.get("notify_count") or 0)
-    lines = [f"확인할 혜택 {count}건"] + briefing_lines(briefing)
-    payload = {"title": "오늘 브리핑", "body": "\n".join(lines), "url": "/briefing", "tag": "briefing"}
-    return send_push(me_conn, payload)

@@ -158,7 +158,9 @@ changed, and a comment every 20 s so nothing in between closes it.
   the members with an open page (their own, the family's, the policy database); a stream only
   waits for its member's number, so it costs the event loop nothing. Pages of one member share a
   `Watch`; it closes with the last page.
-- `app.js` on `change`: refresh, unless the page says `live: false` (it keeps itself current) or
+- `app.js` on `change`: refresh, unless the page says `live: false` (it keeps itself current; a
+  part may give `live` as a getter, which is asked at every change: the benefits pages are not live
+  while a card shows its 되돌리기 note) or
   the member is in the middle of something: a sheet or dialog is open, a text field has the focus,
   something is `.is-busy` or `.is-editing`. Then it tries again shortly. A change that changed
   nothing on this page makes the next ones wait longer (2 s up to 60 s) until the member does
@@ -181,12 +183,14 @@ async def stream(member_id, gone, ...) -> AsyncIterator[str]
   `quiet_on` skips a notice about a page that is open in front). It caches nothing.
 - `style.css`: the shared rules (shell, tab bar, cards, rows, motion). A domain's own rules go in its
   own file (`server.add_stylesheet`).
-- `app.js` also carries, for every page: 다가오는 일 ✓ (`[data-coming-seen]`), the item state buttons
-  (`[data-set-state]`) and "이런 종류는 참고로만" (`[data-kind-hide]`).
+- `app.js` is the shell alone. It holds no page's and no app's buttons: 다가오는 일 ✓ is the
+  briefing's `coming.js` (chapter 40), the benefit cards' buttons are `benefits.js` (chapter 30).
 
 ## 8. Tests
 
-`tests/web/` (every domain's pages and API together), `tests/core/test_live.py` (the watch across
+`tests/web/` (every domain's pages and API together; `test_reading.py`: no GET writes;
+`test_page_scripts.py`: every domain's page scripts keep to the contract above),
+`tests/core/test_live.py` (the watch across
 connections, the stream's lines), `tests/core/test_auth.py` (the gate). The shell's behaviour in a
 browser is checked by hand on a scratch server (its own `LIFE_HOME` and port): swap, back, scroll,
 a change made by another process showing up in place.

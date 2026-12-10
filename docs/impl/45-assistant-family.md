@@ -112,10 +112,11 @@ devices and item marks are deleted; their file and their apps stay.
   passwords travel in one object, not as `str` arguments, because `life.core.actions` trims a `str`
   and a password must arrive as typed.
 - **Wrong guesses** of the present password are counted like login failures (`auth.record_failure`,
-  five in 15 minutes, then 429): against the member (`member:<id>`) and, when the route put it on its
-  `Ctx` (`ctx.address = auth.client_address(request)`), against the address too, which is the login's
-  own counter. A caller of the generic `POST /api/actions/family.password` cannot name an address,
-  so it cannot get around the limit or shut someone else's address.
+  five in 15 minutes, then 429): against the member (`member:<id>`) and against the address the
+  request came from (`ctx.address`, which `Ctx.of` reads from the request: chapter 10), which is the
+  login's own counter. The address is not an argument, so a caller of the generic
+  `POST /api/actions/family.password` cannot name one: it cannot get around the limit or shut
+  someone else's address. Outside a request (a worker, a command) only the member is counted.
 - After the change every session of the member ends (`session_epoch`). The screen's route sets a new
   cookie for the device that asked; the generic address does not, so that device logs in again.
 - The invitation link is in the action's result and nowhere else. For the chat the action has an

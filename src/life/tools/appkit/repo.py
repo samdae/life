@@ -35,20 +35,32 @@ def _seen_by(conn) -> tuple[str, tuple]:
     return "(shared=1 OR owner_id=?)", (member,)
 
 
+KV_LAST_ID = "apps_last_id"  # the family's kv: the highest id of an app that was removed for good
+
+
+def _family_kv(conn) -> str:
+    """The family's kv table as this connection names it (a member's connection has a kv of its own)."""
+    return "kv" if member_of(conn) is None else "family.kv"
+
+
 def create_app(conn, spec: dict, screen: str | None = None, *, shared: bool = False) -> int:
     """A new app owned by the connection's member, shared with the family or theirs alone.
 
-    An id comes again once the app that had it is removed for good (purge_app), so whatever was left
-    under the new id goes first: runs of code here, the folder and account values in
-    life.tools.appkit.code.remove_all. A new app starts with nothing of another."""
+    Its id is one no app ever had: apps.id is a plain rowid, which SQLite would give again once the
+    newest app is removed for good, and a chat turn, a push or a link that names the old app must not
+    reach a new one. So the id is counted on from the highest there is or was (purge_app notes the
+    ids that went). Whatever is still under the id goes first all the same (an id used before this
+    rule): runs of code here, the folder and account values in life.tools.appkit.code.remove_all."""
     from life.core.db.conn import OWNER_ID
     from life.tools.appkit.code import remove_all  # files only; imported here to keep the repo light
 
     now = now_iso()
     cur = conn.execute(
-        """INSERT INTO apps (name, icon, spec_json, screen_html, created_at, updated_at, owner_id, shared)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (spec["name"], spec.get("icon") or "", _dumps(spec), screen, now, now,
+        f"""INSERT INTO apps (id, name, icon, spec_json, screen_html, created_at, updated_at, owner_id, shared)
+            VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM apps),
+                        (SELECT COALESCE(MAX(CAST(v AS INTEGER)), 0) FROM {_family_kv(conn)} WHERE k=?)) + 1,
+                    ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (KV_LAST_ID, spec["name"], spec.get("icon") or "", _dumps(spec), screen, now, now,
          member_of(conn) or OWNER_ID, 1 if shared else 0))
     app_id = cur.lastrowid
     conn.execute("DELETE FROM job_runs WHERE app_id=?", (app_id,))
@@ -136,8 +148,18 @@ def purge_app(conn, app_id: int) -> int:
     n = conn.execute("DELETE FROM app_records WHERE app_id=?", (app_id,)).rowcount
     conn.execute("DELETE FROM job_runs WHERE app_id=?", (app_id,))
     conn.execute("DELETE FROM apps WHERE id=?", (app_id,))
+    kv = _family_kv(conn)  # the id is never given again (create_app)
+    last = conn.execute(f"SELECT v FROM {kv} WHERE k=?", (KV_LAST_ID,)).fetchone()
+    if last is None or int(last[0]) < app_id:
+        conn.execute(f"INSERT INTO {kv} (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                     (KV_LAST_ID, str(int(app_id))))
     conn.commit()
     return n
+
+
+def app_ids(conn) -> set[int]:
+    """The id of every app there is, whoever sees it and whatever its state."""
+    return {row[0] for row in conn.execute("SELECT id FROM apps")}
 
 
 def _deleted_sql(deleted: bool | None) -> str:

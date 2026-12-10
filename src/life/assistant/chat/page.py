@@ -20,7 +20,8 @@ NUDGES_SHOWN = 30
 
 def nudges_among(me, turns: list[dict]) -> tuple[dict[int, list[dict]], list[dict]]:
     """The assistant's messages among the chat's turns, by time (each before the first turn
-    sent after it), from the first turn shown (or the last 14 days); they count as seen."""
+    sent after it), from the first turn shown (or the last 14 days). Drawing them marks nothing:
+    the page says which ones were seen once it is on screen (POST /api/nudges/seen)."""
     since = (turns[0]["created_at"] if turns
              else (datetime.now(timezone.utc) - timedelta(days=NUDGE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     shown = list(reversed(nudge.list_nudges(me, since=since, limit=NUDGES_SHOWN)))
@@ -32,7 +33,6 @@ def nudges_among(me, turns: list[dict]) -> tuple[dict[int, list[dict]], list[dic
             after.append(n)
         else:
             before.setdefault(turn["id"], []).append(n)
-    nudge.mark_seen(me, [n["id"] for n in shown if not n["seen_at"]])
     return before, after
 
 

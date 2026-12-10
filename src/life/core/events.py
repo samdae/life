@@ -11,6 +11,8 @@ another process shows too. Use an event when another domain must *do* something 
 Known kinds (add a line here when a domain starts publishing one):
 - "action"            an action ran (life.core.actions.run): key
 - "profile.changed"   a member's profile values changed: keys
+- "app.purged"        an app was removed for good (the app kit's app.purge): app_id, name. Its id is
+                      never given to another app, so what is kept under that id can go at any time
 """
 
 from __future__ import annotations

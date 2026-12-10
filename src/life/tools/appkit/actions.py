@@ -179,10 +179,26 @@ def purge(ctx, app_id: int) -> dict:
     except app_runner.Running:
         raise ActionError(409, "이 앱의 자동 작업이나 기능이 지금 실행되고 있어요. 끝난 뒤에 다시 해 주세요.") from None
     if not clean:
-        log.warning("app %s is purged, but some of its files are held open: they go when its id is used again",
+        log.warning("app %s is purged, but some of its files are held open: they go when life starts again",
                     app_id)
     events.publish("app.purged", member_id=ctx.member_id, app_id=app_id, name=row["name"])
     return _done(row, removed=removed)
+
+
+def sweep_purged() -> list[int]:
+    """At the server's start: what a purge could not remove then (a file some program held open) goes
+    now. Only what is under the id of no app at all is touched. Returns the ids cleaned."""
+    from life.core.db import conn as db_conn
+
+    family = db_conn.connect_family()
+    try:
+        ids = app_repo.app_ids(family)
+    finally:
+        family.close()
+    swept = app_code.sweep(ids)
+    if swept:
+        log.info("removed what was left of purged apps: %s", swept)
+    return swept
 
 
 # --- 같이 쓰기, 날짜 알림, 되돌리기 ---------------------------------------------------------------------

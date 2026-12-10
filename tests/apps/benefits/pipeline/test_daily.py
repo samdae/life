@@ -43,10 +43,10 @@ def fakes(monkeypatch):
     monkeypatch.setattr(sources, "seed_sources", lambda conn: calls.append("seed"))
     monkeypatch.setattr(run, "collect_all", lambda conn, **kw: calls.append("collect") or {"new_documents": 2})
     monkeypatch.setattr(parse, "parse_pending", lambda conn: calls.append("parse") or {"parsed": 1})
-    push = types.ModuleType("life.core.push")
+    push = types.ModuleType("life.apps.benefits.pushes")
     push.sent = []
     push.send_briefing_push = lambda conn, briefing: push.sent.append(briefing["id"]) or {"sent": 1, "removed": 0, "failed": 0}
-    monkeypatch.setitem(sys.modules, "life.core.push", push)
+    monkeypatch.setitem(sys.modules, "life.apps.benefits.pushes", push)
     monkeypatch.setattr(daily.push, "digest_pending", lambda conn, now: False)  # the run pushes on its own
     return types.SimpleNamespace(calls=calls, push=push)
 
@@ -90,7 +90,7 @@ def test_already_running(me_conn, fakes):
 
 
 def test_missing_packages_are_skipped(policy_conn, me_conn, put_item, monkeypatch):
-    for name in ("life.apps.benefits.collect.run", "life.apps.benefits.collect.parse", "life.core.push"):
+    for name in ("life.apps.benefits.collect.run", "life.apps.benefits.collect.parse", "life.apps.benefits.pushes"):
         monkeypatch.setitem(sys.modules, name, None)
     put_item()
     profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})

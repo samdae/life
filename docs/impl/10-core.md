@@ -467,7 +467,8 @@ def digest_pending(me_conn, now) -> bool         # it is still to come: it will 
   `mark_subscription_result(ok=False)`.
 - Who pushes what: the morning and weekly pushes (chapter 40), suggestions (chapter 43), a
   finished chat turn (chapter 41), and 정부 혜택's own nightly run when the morning push has already
-  gone (`briefing_lines`, `send_briefing_push`: chapter 30).
+  gone (chapter 30). What a push says is its sender's: this module has no app's words, only the
+  sizes they keep to (`PUSH_LINES`, `clip`, `dday_label`).
 - The device's part (`push.on`, `push.off`, `push.test`) is in the web shell (chapter 12).
 
 ## 7. Quotes (`evidence.py`)
@@ -554,6 +555,7 @@ class Ctx:
     member_id: int
     is_admin: bool = False
     today: date             # config.today_local() unless given (tests, a push for another day)
+    address: str | None     # where the request came from (auth.client_address); None outside a request
     policy                  # the policy database, opened on first use
     Ctx.of(request, me, policy=None)               # for a logged-in request, from the route's connections
     Ctx.for_member(member_id, is_admin=False)      # for a worker or a command: opens the connection
@@ -561,7 +563,9 @@ class Ctx:
 ```
 
 Everything an action, a report or an app's answer needs to know about its caller. A function
-that takes a `Ctx` never opens the member's connection itself.
+that takes a `Ctx` never opens the member's connection itself. `address` is read from the request
+by `Ctx.of`, never from what a caller sends: an action that counts wrong guesses (the password)
+counts them against it as the login does.
 
 ### `registry.py`: what there is
 
@@ -658,8 +662,9 @@ def publish(kind, *, member_id=None, **data) -> Event
 def on(kind, fn) -> stop; subscribe(fn, kind=None) -> stop
 ```
 
-In this process only. Kinds: `action` (key), `profile.changed` (keys). Add a kind to the list in
-the module when a domain starts publishing one.
+In this process only. Kinds: `action` (key), `profile.changed` (keys), `app.purged` (app_id, name:
+an app was removed for good; its id is never given to another app). Add a kind to the list in the
+module when a domain starts publishing one.
 
 ## 11. The command line (`life/cli.py`)
 

@@ -15,7 +15,7 @@ and runs them. Nothing here knows a particular app: one kit stands for all of th
 |---|---|---|
 | `routes.py` | the front door: the app's page, its frame, the JSON API (section 11); registers the two 설정 sections, the jobs worker and the report provider | none (`boot.py` imports it) |
 | `actions.py` | what is done to an app as a whole, once for the screen and the chat (section 10) | the keys `app.*` through `life.core.actions` |
-| `report.py` | what the member's apps tell the assistant (`life.core.report`). The shell's file, empty for now: the briefing still reads the records itself (chapter 40) | `build_all` |
+| `report.py` | what the member's apps tell the assistant (`life.core.report`): one `Report` an app in use, registered with `registry.add_report_provider` | `build_all`, `build` |
 | `repo.py` | the tables `apps`, `app_records`, `job_runs` (section 2) | `list_apps`, `get_app`, `create_app`, `update_app`, `update_app_spec`, `finish_app`, `list_records`, `get_record`, `add_record`, `update_record`, `delete_record`, `count_records` |
 | `spec.py` | a spec: validation, readers, the spec in words; a record against its collection (section 3) | `validate_spec`, `upgrade_spec`, `SpecError`, `collection`, `date_field`, `color_pair`, `has_code`, `clean_record`, `clean_seed`, `clean_keywords`, `describe`, `display`, `MAIN`, `COLORS`, `EVERY`, `EVERY_LABELS`, the limits |
 | `values.py` | the field types: one value cleaned on its way in, shown as text | through `spec` (`spec.SpecError`, `spec.display`, `spec.FIELD_TYPES`) |
@@ -85,7 +85,8 @@ def set_app_remind(conn, app_id, on) -> None
 def finish_app(conn, app_id, summary) -> None         # archived, finished_at now, the summary kept
 def delete_app(conn, app_id) -> int                   # deleted_at now (stays archived); the records kept
 def restore_deleted_app(conn, app_id) -> None         # deleted_at NULL: back in the archive
-def purge_app(conn, app_id) -> int                    # the app, its records and its job_runs, in one commit
+def purge_app(conn, app_id) -> int                    # the app, its records and its job_runs, in one commit; notes the id
+def app_ids(conn) -> set[int]                         # every app there is, whoever sees it, whatever its state
 # deleted: False = not deleted (the default everywhere), True = only deleted, None = either
 def get_app(conn, app_id, *, deleted=False) -> dict | None
 def list_apps(conn, *, status="active", deleted=False) -> list[dict]    # by id; status None = any
@@ -107,11 +108,16 @@ def list_job_runs(conn, app_id, job_key=None, *, limit=10) -> list[dict]        
 - **The states of an app.** In use (`status='active'`); archived (`'archived'`: by 보관하기, or by 마무리
   with `finished_at` and a summary); deleted (archived with `deleted_at`: out of every list and page, its
   records still found by the chat); purged (nothing left). The jobs of an app run only while it is in use.
-- **An id comes again.** `apps.id` is a plain `INTEGER PRIMARY KEY`, so after the app with the highest id
-  is purged, the next new app gets that id. `create_app` therefore removes whatever was left under the
-  new id (`job_runs` rows, the folder, account values: `code.remove_all`) before it returns, and
-  `purge_app` removes the `job_runs` itself (they have no foreign key). What other domains keep by app id is not the kit's to
-  clean: the action publishes `app.purged` (section 9) for them.
+- **An id is never given again.** `apps.id` is a plain `INTEGER PRIMARY KEY`, which SQLite gives again
+  once the app with the highest id is purged; a chat turn, a push or a link that names the old app must
+  not reach a new one. So `purge_app` notes the id in the family's `kv` (`KV_LAST_ID`, `apps_last_id`:
+  the highest id that went; `family.kv` on a member's connection) and `create_app` counts on from the
+  highest id there is or was (one `INSERT`, so two members making an app at once get two ids). No
+  schema change: a database from before this rule has no mark and may give one old id again, which is
+  why `create_app` still removes whatever is under the new id (`job_runs` rows, the folder, account
+  values: `code.remove_all`) before it returns. `purge_app` removes the `job_runs` itself (they have no
+  foreign key). What other domains keep by app id points at nothing after a purge; the action
+  publishes `app.purged` (section 9) for one that wants to clean up.
 
 ## 3. Spec and records
 
@@ -385,6 +391,8 @@ def delete_account(member_id, app_id, key) -> bool
 def accounts_view(member_id, app) -> list[dict]   # [{key, label, fields, filled}]: never the values
 def account_dirs(app_id) -> list[Path]            # every member's folder for the app's accounts
 def remove_all(app_id) -> bool                    # the folder and every member's account values, for good
+def left_ids() -> set[int]                        # the ids with a folder or account values
+def sweep(keep) -> list[int]                      # remove_all for every such id not in `keep`; the ids now clean
 
 # runner.py
 ACTION_TIMEOUT = 60
@@ -542,12 +550,14 @@ toast and the home. What the action does, in order:
    while its code runs; no run of it starts until the end;
 3. `repo.purge_app`: the records, the `job_runs` and the app row, in one commit;
 4. `code.remove_all`: the folder (code, the one before it, files, state, logs) and every member's
-   account values for the app. A file some program holds open stays (logged) and goes when the id is
-   used again (`create_app`). Nothing of another app is touched;
+   account values for the app. A file some program holds open stays (logged) and goes when life
+   starts again (below). Nothing of another app is touched;
 5. `events.publish("app.purged", member_id, app_id, name)`, for domains that keep something by app id.
 
-There is no sweep at start-up for leftovers: step 3 is one transaction, and step 4 is repeated by
-`create_app` for a reused id.
+Step 3 is one transaction. Step 4 is repeated at the server's start: `actions.sweep_purged`
+(`registry.on_startup`) removes the folder and the account values under every id that is the id of no
+app at all (`code.sweep(repo.app_ids(family))`), so account values never outlive a purge for long.
+Only ids without an app row are touched: an archived or deleted app keeps everything.
 
 ## 10. Actions
 
@@ -728,11 +738,9 @@ other domains: `tests/web` (the shell's).
 
 - APP_CONTAINER.md 3.2: the app store and copying an app (`apps.listed`, `origin_id`, `origin_version`,
   `/apps/store`), the storage page (`/apps/storage`); 4.2: `ctx.browser`. Not started.
-- `report.py` is empty: the briefing reads the apps' records itself (chapter 40) until the report
-  contract takes over.
 - 되돌리기 (`app.undo`) does not swap the app's code with `app.prev.py`.
 - The frame bridge has no page-to-frame message, so an open screen does not follow records that change
   elsewhere until it reads again.
-- An app's id is used again after a purge (section 2). The kit starts the new app clean; references by
-  id that other domains keep (chat cards, push links, the home's icon order) are theirs to drop, on the
-  event `app.purged`.
+- References by app id that other domains keep (chat cards, push links, the home's icon order) are
+  not removed with the app: they point at nothing (ids are never given again, section 2), and a domain
+  that wants them gone listens to `app.purged`.

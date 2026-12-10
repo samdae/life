@@ -3,7 +3,7 @@
 {% block title %}life{% endblock %}
 {% block content %}
 {% macro nudge_bubble(n) %}
-<div class="bubble bubble-bot nudge" id="nudge-{{ n.id }}" data-key="nudge-{{ n.id }}" data-nudge="{{ n.id }}">
+<div class="bubble bubble-bot nudge" id="nudge-{{ n.id }}" data-key="nudge-{{ n.id }}" data-nudge="{{ n.id }}"{% if not n.seen_at %} data-unseen{% endif %}>
   <p class="nudge-from"><span aria-hidden="true">✨</span> 비서가 먼저 찾아왔어요</p>
   <p class="prewrap">{{ n.intro }}</p>
   {% if n.kind == 'intro' %}

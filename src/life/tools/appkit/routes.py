@@ -313,4 +313,5 @@ def _settings(ctx, request) -> dict:
 registry.add_settings_section("archived", 100, "_settings_archived.html", _settings)
 registry.add_settings_section("deleted", 110, "_settings_deleted.html", script="apps-settings.js")
 registry.add_worker(app_jobs.start_worker)
+registry.on_startup(app_actions.sweep_purged)
 registry.add_report_provider(app_report.build_all)

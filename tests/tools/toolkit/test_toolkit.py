@@ -273,7 +273,12 @@ def test_a_real_run_writes_the_apps_records_and_pushes_under_its_name(life_home,
             ctx.store("found", {"day": "2026-12-24"})
         with pytest.raises(toolkit.ToolkitError, match="기록을 찾지 못했어요."):
             ctx.remove(foreign)                                   # another app's record
-        assert app_repo.get_record(me_conn, foreign) is not None
+        with pytest.raises(toolkit.ToolkitError, match="기록을 찾지 못했어요."):
+            ctx.update({"id": foreign}, {"site": "내 것으로"})      # nor is it changed
+        assert app_repo.get_record(me_conn, foreign)["values"] == {"site": "남의 것"}
+        for gone in (999_999, None, "1"):                         # a record that is not there, or no number
+            with pytest.raises(toolkit.ToolkitError, match="기록을 찾지 못했어요."):
+                ctx.update({"id": gone}, {"site": "없는 것"})
         ctx.remove(first)
         assert ctx.records("found") == [] and ctx.dump_records() is None
 

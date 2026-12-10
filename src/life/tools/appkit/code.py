@@ -160,7 +160,24 @@ def account_dirs(app_id: int) -> list[Path]:
 def remove_all(app_id: int) -> bool:
     """Remove what an app keeps outside the database, for good: its folder (the code and the one before
     it, files, state, logs) and every member's values for its accounts. Nothing of another app is
-    touched. True when nothing is left: a file some program holds open stays, and goes when the next
-    app with this id is made (life.tools.appkit.repo.create_app)."""
+    touched. True when nothing is left: a file some program holds open stays, and goes when life
+    starts again (sweep)."""
     gone = [_remove_tree(path) for path in (app_dir(app_id, make=False), *account_dirs(app_id))]
     return all(gone)
+
+
+def left_ids() -> set[int]:
+    """The app ids that have something outside the database: a folder, or a member's account values."""
+    folders = [apps_root()]
+    members = config.secrets_dir() / "members"
+    if members.is_dir():
+        folders += [member / "apps" for member in members.iterdir()]
+    return {int(path.name) for folder in folders if folder.is_dir()
+            for path in folder.iterdir() if path.is_dir() and path.name.isdigit()}
+
+
+def sweep(keep) -> list[int]:
+    """Remove what is left of apps that are gone for good (a purge whose files some program held open
+    then): the folder and the account values under every id that is not in `keep`, the ids of the apps
+    there are. Returns the ids that are clean now."""
+    return [app_id for app_id in sorted(left_ids() - set(keep)) if remove_all(app_id)]

@@ -22,8 +22,7 @@ from life.tools.appkit.spec import validate_spec
 
 PAGES = ["/", "/apps", "/briefing", "/benefits", "/questions", "/profile", "/ask", "/filtered", "/wallet",
          "/settings", "/settings/ui", "/stocks/ticker",
-         # the chat still marks the assistant's messages as seen while it is being read
-         pytest.param("/chat", marks=pytest.mark.xfail(strict=True, reason="GET /chat marks nudges seen"))]
+         "/chat"]  # its script says which of the assistant's messages were seen (POST /api/nudges/seen)
 
 
 def _field(key, label, type_, *, options=(), required=False):

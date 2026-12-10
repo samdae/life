@@ -48,6 +48,20 @@ def nudge_less(nudge_id: int, request: Request, me=Depends(me_db)):
         return actions.run(ctx, "nudge.less", {"nudge_id": nudge_id})
 
 
+@router.post("/api/nudges/seen")
+def nudges_seen(payload: Any = Body(default=None), me=Depends(me_db)):
+    """{ids: [message id]}: the messages the chat page has on screen count as seen (the notice on
+    the home goes). The page says so itself once it is shown: looking at a page changes nothing
+    (GET /chat is fetched ahead of a click, and again under a change). Not an action: it is not
+    something a member asks for."""
+    ids = (as_dict(payload) or {}).get("ids")
+    if (not isinstance(ids, list) or not 0 < len(ids) <= repo.MAX_SEEN
+            or any(not isinstance(i, int) or isinstance(i, bool) for i in ids)):
+        return bad_request("요청 내용을 확인해 주세요.")
+    repo.mark_seen(me, ids)
+    return {"ok": True}
+
+
 def _settings(ctx, request) -> dict:
     """설정 > 비서: the member's choice and the week's cap as it stands."""
     return {"assistant": {"level": prefs.level_of(ctx.me), "levels": list(prefs.LEVEL_LABELS.items()),

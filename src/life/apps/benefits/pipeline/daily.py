@@ -112,7 +112,7 @@ def _step_push(ctx: _Ctx) -> dict:
     if briefing is None or briefing["notify_count"] <= 0 or briefing.get("pushed_at"):
         return {"skipped": "nothing_to_send"}
     try:
-        from life.core.push import send_briefing_push
+        from life.apps.benefits.pushes import send_briefing_push
     except ImportError:
         return dict(_NOT_AVAILABLE)
     # Before the morning push has gone, it carries the new benefits with the day's to-dos in one

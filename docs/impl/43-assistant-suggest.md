@@ -129,14 +129,17 @@ In the member's `kv`: `nudge_level`, `nudge_kinds` (a JSON list), `nudge_less`, 
   script asks for no redraw: the shell shows the page again by itself once the choice is saved, and
   the week's cap in the card follows.
 - The message itself is drawn by the chat (`nudge_bubble` in `chat.html`, chapter 41) from
-  `nudge.list_nudges`; opening the chat marks it seen. The home and the briefing show a notice for
-  `nudge.unseen` (chapter 40).
+  `nudge.list_nudges`. Drawing it marks nothing (a GET changes no database): a message not seen yet
+  carries `data-unseen`, and the chat's script posts those ids once the page is on screen
+  (`POST /api/nudges/seen`). The home and the briefing show a notice for `nudge.unseen` (chapter 40)
+  until then.
 
 | Address | Body | Answer |
 |---|---|---|
 | `POST /api/prefs/nudge` | `{level?, kinds?, nudge_id?}` | `{ok, level, kinds}`. With `nudge_id` and `level` it answers that intro. 400 "바꿀 것이 없어요." with neither, 400 "비서 설정을 알 수 없어요." for an unknown level or kind |
 | `POST /api/nudges/items/{id}/react` | `{reaction: acted\|liked\|dismissed}` | `{ok, reaction}`. 400 "반응을 알 수 없어요.", 404 "찾지 못했어요." |
 | `POST /api/nudges/{id}/less` | | `{ok, cap}`: 덜 자주, the week's cap after it. 404 "찾지 못했어요." |
+| `POST /api/nudges/seen` | `{ids: [message id]}` (1 to `repo.MAX_SEEN` 100 numbers) | `{ok}`: those messages of the member count as seen (`repo.mark_seen`; one seen before keeps its time, an unknown id is ignored). 400 "요청 내용을 확인해 주세요." Not an action: nobody asks for it, the chat page says it of itself |
 
 Each address calls its action and answers with the action's result. A route checks only what would
 otherwise be refused in the general words of `life.core.actions` ("요청 내용을 확인해 주세요.") rather

@@ -36,7 +36,9 @@ A member's marks, answers and verdicts are in that member's own file; the items 
 | `views.py` | what the pages show, worked out from the tables | below ("Views") |
 | `actions.py` | what a member does, once for the screen and the chat | `set_state`, `hide_kind`, `answer_question`, `dismiss_question`, `run_now`, `CLEAR` |
 | `runner.py` | the daily run started by hand (one background thread) | `start`, `thread`, `run_daily` |
-| `report.py` | what the app tells the assistant | `build` (returns `None`: not filled yet, see "Left for the shell") |
+| `report.py` | what the app tells the assistant (`life.core.report`): the briefing's rows, numbers, dates, the morning push's part, the open questions, the lines for the chat | `build`, `NO_BRIEFING`, `NOTHING_TO_CHECK`, `CONTEXT_HEAD`, `CONTEXT_USING`, `CONTEXT_ROWS` |
+| `ask.py` | what the app hands over for 물어보기: the items a question is about with their source text | `context`, `subjects`, `rank_for_question`, `search_words`, `QUESTION_TERMS` |
+| `pushes.py` | the words of the app's push: which benefits of a briefing are named, and the app's own push | `briefing_lines`, `send_briefing_push`, `PUSHED_SECTIONS` |
 | `repo/policy.py` | `policy.db` under one name | every function of the three modules below, and `CURRENT_STATUSES` |
 | `repo/documents.py` | sources, documents, sections, the lines already read | below |
 | `repo/items.py` | items, versions, evidence, item sources, the search by name | below |
@@ -540,12 +542,18 @@ replaces what runs.
 
 At import of `routes.py` (the only file `boot.py` names):
 
-- **`APP`** (`app.py`), and `APP.report = report.build`.
+- **`APP`** (`app.py`: `registry.App(key="benefits", name="정부 혜택", url="/benefits", order=10,
+  pages=[...])`; `pages` are the screens the chat can open: `benefits`, `wallet`, `questions`,
+  `filtered`), and what it offers:
+  - `APP.report = report.build` (below);
+  - `APP.answer_context = ask.context`, `APP.subjects = ask.subjects` (물어보기, below);
+  - `APP.frame = views.frame`: the assistant's page `ask` is drawn inside this app's frame
+    (`sysapp.html`, under its 물어보기 tab; `views.HOSTED`).
 - **The actions**: importing `actions.py` registers the five.
 - **Lines in a built app's menu**: `registry.add_app_links(views.app_links)` gives every app the
   member made a line `{label: "관련 혜택", url: "/apps/<id>/benefits", count}` (`count`: the number of
   `related_benefits`).
-- **Two cards of 설정** (`registry.add_settings_section(key, order, template, context)`):
+- **Two cards of 설정** (`registry.add_settings_section(key, order, template, context, script)`):
   - `runs`, order 70, `_settings_runs.html`, `views.settings_runs` → `{runs, running}`: 최근 실행
     (`id="runs"`): "평일 새벽 3시에 새 자료를 모아 읽고, 5시에 혜택을 판정해요(PC가 꺼져 있었으면 켤
     때). 판정은 이때만 해서 낮에는 채팅이 기다리지 않아요. 아침 알림은 8시에 가요." (plus "지금 실행
@@ -553,12 +561,90 @@ At import of `routes.py` (the only file `boot.py` names):
     (`RUN_STATUS_LABELS`: 실행 중, 완료, 일부만 완료, 오류), when it started, the error, and the stats
     as JSON under 자세히. It has no button (the "지금 실행" button was removed on 2026-12-08).
   - `kinds`, order 90, `_settings_kinds.html`, `views.settings_kinds` → `{hidden_kinds: [(kind,
-    label)]}`: 참고로만 보는 종류: a "<label> 다시 보기" button per hidden kind (`data-kind-hide`,
-    `data-hidden="0"`), or "없어요. 항목 화면에서 '이런 종류는 참고로만'을 누르면 여기에 생겨요.".
+    label)]}`, with the script `benefits.js`: 참고로만 보는 종류: a "<label> 다시 보기" button per
+    hidden kind (`data-kind-hide`, `data-hidden="0"`), or "없어요. 항목 화면에서 '이런 종류는 참고로만'을
+    누르면 여기에 생겨요.".
 - **Template globals** (`server.template_globals`): `DOMAIN_LABELS`, `USE_LABELS`, `USE_BADGES`,
-  `AGAIN_DAYS` and `use_action` (`arrange.use_action`), which the macros of `_benefits.html` need
-  wherever they are drawn (the briefing's pages too), and `STEP_LABELS` and `RUN_STEPS`, which no
-  template uses since the "지금 실행" button went.
+  `AGAIN_DAYS` and `use_action` (`arrange.use_action`), which the macros of `_benefits.html` need.
+
+The assistant imports nothing of this app (`tests/test_layers.py`): what it shows, pushes, asks and
+answers of 정부 혜택 comes through these registrations.
+
+## What the app tells the assistant (`report.py`)
+
+`build(ctx) -> Report`, called by `registry.reports(ctx)` for the home, the briefing, the pushes and
+the chat (chapter 40 says what each field becomes):
+
+| field | from |
+|---|---|
+| `tiles` | "확인할 혜택" with the briefing's `notify_count` (`sub`: "질문 N개 기다림", or the app's name and the number of rows); "질문" when questions are open |
+| `notices` | a banner for items not judged yet (`views.pending_count`, only with enough of a profile); a callout for open questions; a row per entry of the briefing's unfolded tiers (`title` the headline, `body` the item's title, `due`, `badge` and `tone` from the section and the verdict); a note when a benefit in use needs a look |
+| `facts` | 기한 가까움, 새로, 바뀜 with their counts |
+| `coming` | the entries with a due day (`key` `i<item>-due-<day>`, source "정부 혜택 · 신청 기한") and the benefits in use that end within `wallet_notice_days` (`i<item>-end-<day>`, "정부 혜택 · 쓰는 기간 끝남") |
+| `count`, `note`, `empty` | the number of rows; the note of an older briefing shown in place of today's; `NO_BRIEFING` or `NOTHING_TO_CHECK` |
+| `digest` | its part of the morning push until the day's briefing was pushed: `Digest(head="확인할 혜택 N건", lines=pushes.briefing_lines(briefing), sent=...)`; `sent()` marks the briefing pushed |
+| `badge`, `badge_label` | the open questions, on the app's icon |
+| `questions` | `Question(id, text, field_key, "benefit.answer")` for each open question: the chat reads them and answers one through that action |
+| `context` | what the chat is told (below); `None` with nothing to name |
+
+**For the chat** (`_context`): one line on how to use the rest (`CONTEXT_HEAD`: for "신청했어", "받는
+중이야", "관심 없어", "나중에" pick `benefit.state` with the N of `[혜택 N]` as `item_id`; for what a
+benefit is or asks, use `ask`), then the rows of the briefing, first to last, at most
+`CONTEXT_ROWS` (20):
+
+```
+- [혜택 <item id>] <headline> (<title>) | <verdict> | <due>까지
+- 그 밖에 <n>건 (정부 혜택 화면에 있다)
+쓰는 중이라고 표시한 혜택(내 혜택):
+- [혜택 <item id>] <title> | <until>까지
+```
+
+`(<title>)` only when it differs from the headline, `| <due>까지` and `| <until>까지` only with a
+day; the part about benefits in use (`CONTEXT_USING`) only when there are any. So a sentence in the
+chat can mark a benefit, as the buttons of a card do.
+
+## 물어보기 (`ask.py`)
+
+The asking is the chat's (chapter 41, section 8); this app hands over what there is to read.
+
+```python
+def context(ctx, question, subject=None) -> dict | None    # APP.answer_context
+def subjects(ctx, ids) -> dict[int, dict]                  # APP.subjects: {item id: {"title", "url"}}
+def rank_for_question(policy_conn, question, *, limit) -> list[dict]
+def search_words(question) -> str        # the question widened with official names (QUESTION_TERMS)
+```
+
+`context`: the item the question was asked about (`subject = {"item_id": n}`), then the ranked ones
+(`settings().ask_items`), each as a `life.core.report.Source`: `key` the item's key, `row` its line
+of `items.json` (its fields and `my_verdict` from the member's match), `text` the source text the
+model reads (`match.source_text_for_item`, `settings().ask_source_chars`, three times that for the
+item asked about), `full` the whole text a quote is checked against, `doc_of(quote)` the title and
+address of the document the quote is from. `focus` is a line on the item asked about, or None.
+`None` when there is no item to hand over.
+
+`rank_for_question` scores every current item in pure Python. With `bg(x)` the set of character
+bigrams of the normalised text and `n(s)` the size of a set:
+
+- `name` = the best, over the title and the aliases, of `n(bg(name) ∩ bg(q)) / n(bg(name))`;
+- `text` = `n(bg(q) ∩ bg(t)) / n(bg(q))`, where `t` is the summary joined with the audience, the
+  benefit text and the condition and action texts;
+- `score = 0.6 * name + 0.4 * text`; kept from 0.1, best first, at most `limit` items.
+
+## The push words (`pushes.py`)
+
+```python
+PUSHED_SECTIONS = {"urgent": None, "new": "새로", "changed": "바뀜"}   # None: the due day is the label
+def briefing_lines(briefing, limit=push.PUSH_LINES) -> list[str]
+def send_briefing_push(me_conn, briefing) -> dict     # life.core.push.send_push's {sent, removed, failed}
+```
+
+`briefing_lines`: the entries that counted toward the briefing's `notify_count` (grade 1, or not
+graded yet) in the due-soon, new and changed parts, a short line each (`push.clip`): "D-2 ·
+<headline>" (`push.dday_label`; "기한" when the day cannot be read), "새로 · …", "바뀜 · …". Two pushes
+carry them: the assistant's morning push takes them from the report's `digest`, and the nightly run
+sends the app's own (`send_briefing_push`: title "오늘 브리핑", the line "확인할 혜택 N건" and the lines,
+`url` `/briefing`, `tag` `briefing`) when the morning push has already gone (chapter 32, the `push`
+step). The words were in `life/core/push.py` before the refactor; the core now only sends.
 
 ## Templates and scripts
 
@@ -577,10 +663,11 @@ At import of `routes.py` (the only file `boot.py` names):
 | `chips(list)` | the grade chips |
 | `use_button(u)` | the first state button of a card (`use_action`) |
 
-`home.html` and `briefing.html` (the briefing, chapter 40) import `pending_banner` and `entry_row`,
-and `ask.html` (the chat) extends `sysapp.html`: keep these names and arguments.
+No template outside this app reads these: the home and the briefing draw the app from its report
+(chapter 40), and the chat's `ask.html` extends whatever `APP.frame` names (`sysapp.html`, whose
+body is `{% block page %}`).
 
-`static/questions.js` is the only script of the app. It is the page script of `/questions`
+`static/questions.js` is the page script of `/questions`
 (`<main data-page="questions">`), written to the page rules (ground rules, section 7):
 
 ```js
@@ -623,31 +710,38 @@ steps, amendments, quotes, sources, versions) have none either: nothing is kept 
 change only with a new version of the item. Inside a question card the profile's input already has
 a `data-key` of its own, the field's key (`_profile.html`).
 
-The other pages have no script of their own. The state buttons (`[data-set-state]` inside an
-element with `data-item-id`: the cards and the item page's panel) and the kind buttons
-(`[data-kind-hide]`) are handled by the shell's `app.js` (chapter 12), which posts the two routes
-above; the app's pages only carry the attributes: `data-set-state` (`done`, `using`, `ignored`,
-`later`, `clear`), `data-again-days`, `data-done-note`, `data-note`, `data-until-from` (the id of
-the date input), `data-kind-hide` with `data-hidden` (`1` or `0`).
+`static/benefits.js` is the script of the cards' buttons: one part each for the pages `benefits`,
+`wallet`, `item` and `settings` (`[...].forEach(function (name) { Life.page(name, part()); })`), with
+its listeners (`click`, `submit`) on the page's root and an empty `update`. Before the refactor these
+buttons were in the shell's `app.js`.
+
+- **The state buttons** (`[data-set-state]` inside an element with `data-item-id`: the cards and the
+  item page's panel; `data-set-state` is `done`, `using`, `ignored`, `later` or `clear`, with
+  `data-again-days`, `data-done-note`, `data-note`, `data-until-from` (the id of the date input)):
+  `POST /api/items/<id>/state` with `{state, snooze_days?, again_days?, until?}`. A card of the
+  briefing (`[data-entry]`) then shows what was done in place of itself: the note, 되돌리기
+  (`data-set-state="clear"`) and an error box, with `data-handled` on the card; its former children
+  are kept (a `WeakMap`), and 되돌리기 puts them back before the page is refreshed. Anywhere else the
+  page is refreshed (`Life.refresh()`) once the button is no longer busy.
+- **`live` is a getter**: the part is not live while a card with `data-handled` is on screen. The
+  server's list no longer has that card, so a refresh under the member's hand would take the note
+  and its 되돌리기 away.
+- **"이런 종류는 참고로만"** and 다시 보기 (`[data-kind-hide]`, `data-hidden` `1` or `0`): `POST
+  /api/kinds/<kind>` `{hidden}`, then the page again.
+- **The item page's 물어보기 box** (`form[data-ask-form]`): posts `/api/ask` `{question, item_id}` and
+  opens `/ask` (`Life.go`), where the answer arrives. (Before the refactor the form had no script on
+  this page and did nothing.)
 
 ## Prompts
 
 `prompts/`: `extract`, `resolve`, `point`, `triage`, `judge`, `classify` (an `.md` and a `.json`
 schema each). They are the pipeline's: chapter 32.
 
-## Left for the shell
+## Left over
 
-- `report.py` is a stub. The briefing and the home still read this app themselves
-  (`life.assistant.briefing.hub` and `remind`: `views.latest_briefing`, `briefing_view`,
-  `wallet_cards`, `pending_count`, `related_benefits`, and `repo.member`), the chat's 물어보기 reads
-  `repo.member`, `repo.policy`, `pipeline.match` (`_read_section`, `source_text_for_item`) and
-  `pipeline.point.profile_json_text` and draws inside `views.sys_page`, and 먼저 말 거는 비서 reads
-  `repo.member`. These crossings are the `KNOWN` lines "assistant.briefing -> apps.benefits",
-  "assistant.chat -> apps.benefits" and "assistant.suggest -> apps.benefits" of
-  `tests/test_layers.py`; they end with the report contract and `answer_context`.
-- The words of the benefits push (`briefing_lines`, `send_briefing_push`) are in `life/core/push.py`.
-- The item page's 물어보기 form has no script on that page (`ask.js` is loaded by `/ask` only), so
-  the form does nothing there. It was so before the refactor.
+- The styles of the app's pages are still a block of the shell's `core/web/static/style.css`
+  (ground rules, section 7: a block moves out when it is changed).
+- `pipeline.catalog.blocking_report` has no caller (it was for a status command).
 
 ## Tests
 
@@ -657,8 +751,12 @@ schema each). They are the pipeline's: chapter 32.
   action's route and the way the chat runs it (`actions.run(..., source="chat")`), with what is
   stored afterwards; the catalog and the card's line.
 - `test_repo_policy.py`: the policy repo through `repo/policy.py`: sources, documents and their
-  versions, sections, items with their versions and evidence, the key, the search; also the
-  connection set-up and the migration of a version 1 database.
+  versions, sections, items with their versions and evidence, the key, the search.
+- `test_report.py`: the report: rows, numbers and dates of today's briefing, an older one marked,
+  its part of the morning push until it was pushed, what waits for the member, and the lines for the
+  chat with each benefit's number.
+- `test_ask.py`: what is handed over for a question (the ranking, the sources, the subjects).
+- `test_pushes.py`: the lines of the push and the app's own push.
 - `test_page_keys.py`: the `data-key` of question cards, of what is drawn for an item on `/benefits`,
   `/wallet` and `/filtered`, and of the rows of the two 설정 cards.
 - `collect/` and `pipeline/`: chapters 31 and 32.

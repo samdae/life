@@ -464,7 +464,7 @@ do nothing.
 |---|---|
 | `static/chat.js` | The conversation: in `mount`, scrolls to the row the address names (`#turn-N` from a build's push, `#nudge-N` from the assistant's push and the notice on the home) or else to the end; the composer (Ctrl/⌘+Enter sends; the paperclip, up to 4 files, each photo re-drawn at most 1600 px as JPEG before sending); 답 받고 보내기 / 지금 보내기 while an answer is on its way; `data-say` and `data-resend` buttons; 멈추기; polls `GET /api/chat/{id}` and `GET /api/ask/{id}` every 2 seconds while something waits and draws the progress line and bar. Defines `window.LifeChat = {refreshAtEnd(), say(root, text, now)}` for the other parts |
 | `static/chat-cards.js` | The cards: 적용 (collects the ticks, the action cards with what was typed), the questions before an app is made (one message back), 만들기 on a 기획서, 만들기 취소 |
-| `static/chat-nudges.js` | The assistant's own messages: 해 줘 / 열기, 좋아요, 관심 없어요, 덜 자주, the three levels of its first message |
+| `static/chat-nudges.js` | The assistant's own messages: 해 줘 / 열기, 좋아요, 관심 없어요, 덜 자주, the three levels of its first message; and which of them were seen: `GET /chat` marks nothing (a page is fetched ahead of a click and again under a change), a message not seen yet is drawn with `data-unseen`, and the part posts those ids to `POST /api/nudges/seen` (chapter 43) in `mount` and in `update`, each once |
 
 After something changed they call `LifeChat.refreshAtEnd()`: the address becomes `/chat#chat-end`
 (`history.replaceState`, so neither `?say=` nor `#turn-N` comes back) and `Life.refresh()` shows the

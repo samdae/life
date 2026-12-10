@@ -10,10 +10,11 @@ import stat
 
 import pytest
 
-from life.core import actions, auth, events
+from life.core import actions, auth, events, registry
 from life.core import family as family_repo
 from life.core.actions import ActionError
 from life.core.context import Ctx
+from life.tools.appkit import actions as app_actions
 from life.tools.appkit import code as app_code
 from life.tools.appkit import jobs as app_jobs
 from life.tools.appkit import repo as app_repo
@@ -354,17 +355,51 @@ def test_no_run_starts_for_an_app_that_is_being_removed_or_is_gone(ctx, me_conn)
     assert not app_code.app_dir(app_id, make=False).exists()  # and asking makes no folder again
 
 
-def test_a_new_app_starts_with_nothing_of_one_that_had_its_id(me_conn, wife, ctx, monkeypatch, caplog):
+def test_the_id_of_a_purged_app_is_never_given_again(me_conn, wife, ctx):
+    from life.core.db import conn as db_conn
+
+    first = app_repo.create_app(me_conn, watch_spec(name="캠핑 빈자리"), None)
+    newest = app_repo.create_app(me_conn, watch_spec(name="낚시 자리"), None)
+    assert newest == first + 1
+    chat(ctx, "app.purge", {"app_id": newest}, typed="낚시 자리")  # the newest one: its rowid would come again
+    third = app_repo.create_app(me_conn, watch_spec(name="등산 일정"), None)
+    assert third == newest + 1
+    chat(ctx, "app.purge", {"app_id": first}, typed="캠핑 빈자리")  # an older one: the mark stays at the highest
+    chat(ctx, "app.purge", {"app_id": third}, typed="등산 일정")
+    assert app_repo.list_apps(me_conn, status=None, deleted=None) == []
+    family = db_conn.connect_family()  # with no app left, and on the family's own connection too
+    try:
+        fourth = app_repo.create_app(family, watch_spec(name="새 앱"), None)
+    finally:
+        family.close()
+    assert fourth == third + 1 and app_repo.create_app(me_conn, watch_spec(name="또 새 앱"), None) == fourth + 1
+
+
+def test_what_a_purge_could_not_remove_goes_when_life_starts(me_conn, wife, ctx, monkeypatch, caplog):
+    kept = filled(me_conn, wife, "남는 앱")
     old = filled(me_conn, wife, "캠핑 빈자리")
     with monkeypatch.context() as held, caplog.at_level(logging.WARNING, logger="life.apps"):
         held.setattr(app_code, "remove_all", lambda app_id: False)  # some program holds its files open
         assert chat(ctx, "app.purge", {"app_id": old}, typed="캠핑 빈자리")["removed"] == 2  # purged all the same
     assert "held open" in caplog.text and app_code.read_code(old) is not None
-    me_conn.execute("INSERT INTO job_runs (app_id, job_key, member_id, started_at) VALUES (?, 'check', 1, 'x')", (old,))
-    me_conn.commit()  # and a run that an older life left behind
+    assert app_code.left_ids() == {kept, old} and len(app_code.account_dirs(old)) == 2
+
+    assert app_actions.sweep_purged() == [old]  # the server's start (registry.on_startup)
+    assert not app_code.app_dir(old, make=False).exists() and app_code.account_dirs(old) == []
+    assert kept_whole(me_conn, wife, kept) and app_code.left_ids() == {kept}
+    assert app_actions.sweep_purged() == []
+    assert app_actions.sweep_purged in registry._startup
+
+
+def test_a_new_app_starts_with_nothing_that_was_under_its_id(me_conn, wife):
+    """An id that was used before ids were kept apart: whatever is still under it goes first."""
+    old = filled(me_conn, wife, "캠핑 빈자리")
+    me_conn.execute("DELETE FROM app_records WHERE app_id=?", (old,))
+    me_conn.execute("DELETE FROM apps WHERE id=?", (old,))  # as an older life removed it: no mark is left
+    me_conn.commit()
 
     new = app_repo.create_app(me_conn, watch_spec(name="낚시 자리"), None)
-    assert new == old  # the id comes again
+    assert new == old  # the id comes again here
     assert app_code.read_code(new) is None and not app_code.app_dir(new, make=False).exists()
     assert app_code.account_dirs(new) == [] and runs_of(me_conn, new) == 0
     assert app_jobs.jobs_view(app_repo.get_app(me_conn, new))[0]["last"] is None

@@ -116,8 +116,7 @@ def family_password(request: Request, payload: Any = Body(default=None), me=Depe
     """A new password for the member who is logged in. Their other devices log out; this one
     gets a new cookie."""
     data = as_dict(payload) or {}
-    with Ctx.of(request, me) as ctx:
-        ctx.address = auth.client_address(request)  # wrong guesses count against this address too, as at the login
+    with Ctx.of(request, me) as ctx:  # wrong guesses count against the request's address too (ctx.address)
         actions.run(ctx, "family.password",
                     {"passwords": {"current": data.get("current"), "password": data.get("password")}})
         member = family_repo.get_member(me, ctx.member_id)

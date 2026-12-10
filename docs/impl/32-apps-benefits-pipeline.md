@@ -778,7 +778,7 @@ def run_daily(*, steps: Sequence[str] = ALL_STEPS, provider: LLMProvider | None 
   `{"entries": n, "notify_count": n}`, the others what their function returns. `collect`, `parse`
   and `push` record `{"skipped": "not_available"}` when their module cannot be imported.
 - `push`: when today's daily briefing has `notify_count > 0` and `pushed_at` is null, it sends
-  `life.core.push.send_briefing_push(me_conn, briefing)` and calls `mark_briefing_pushed` (when
+  `life.apps.benefits.pushes.send_briefing_push(me_conn, briefing)` and calls `mark_briefing_pushed` (when
   something was sent or nothing failed). It skips with `nothing_to_send`, with `no_subscriptions`,
   or with `left_to_morning_push` while `push.digest_pending(me_conn, now)` says the day's morning
   push has not gone yet: the morning push carries the benefits together with the day's to-dos. A

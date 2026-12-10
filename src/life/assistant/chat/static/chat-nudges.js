@@ -1,15 +1,28 @@
 /* The chat page, 먼저 말 거는 비서: the member's answers to its messages (해 줘 / 열기, 좋아요,
-   관심 없어요, 덜 자주, and the three levels of its first message). A part of the page "chat"
-   (chat.js is the conversation). Nothing is kept between showings. */
+   관심 없어요, 덜 자주, and the three levels of its first message), and which of them were seen.
+   A part of the page "chat" (chat.js is the conversation). Nothing is kept between showings. */
 (function () {
   "use strict";
 
   var Life = window.Life;
   var BUTTONS = "[data-nudge-react],[data-nudge-level],[data-nudge-less]";
 
-  /* One showing of the page. Returns what ends it. */
+  /* One showing of the page. Returns {seen, leave}: what to call when the page was drawn again
+     in place, and what ends the showing. */
   function show(root) {
     var gone = false; /* the page has left: an answer still on its way changes nothing */
+
+    /* The messages on screen count as seen (the notice on the home goes). Said from here, once the
+       page is shown: the server marks nothing when it draws the page, since a page is also fetched
+       ahead of a click and again under a change. A message is said once: its mark is taken off. */
+    function seen() {
+      var ids = [];
+      Array.prototype.forEach.call(root.querySelectorAll("[data-nudge][data-unseen]"), function (bubble) {
+        bubble.removeAttribute("data-unseen");
+        ids.push(Number(bubble.dataset.nudge));
+      });
+      if (ids.length) Life.api("POST", "/api/nudges/seen", { ids: ids }).catch(function () {});
+    }
 
     async function onClick(event) {
       var el = event.target.closest(BUTTONS);
@@ -66,25 +79,31 @@
       }
     }
     root.addEventListener("click", onClick);
+    seen();
 
-    return function () {
-      gone = true;
-      root.removeEventListener("click", onClick);
+    return {
+      seen: seen,
+      leave: function () {
+        gone = true;
+        root.removeEventListener("click", onClick);
+      },
     };
   }
 
-  var leave = null; /* ends the showing on screen; nothing else is kept from one showing to the next */
+  var shown = null; /* the showing on screen; nothing else is kept from one showing to the next */
   Life.page("chat", {
     live: false, /* as chat.js says: the page polls its own turns */
     mount: function (root) {
-      leave = show(root);
+      shown = show(root);
     },
     update: function () {
-      /* nothing is held: the listener is on root, and a message is looked up when it is answered */
+      /* the listener is on root and a message is looked up when it is answered: only a message
+         that came with this redraw is new here */
+      if (shown) shown.seen();
     },
     unmount: function () {
-      if (leave) leave();
-      leave = null;
+      if (shown) shown.leave();
+      shown = null;
     },
   });
 })();

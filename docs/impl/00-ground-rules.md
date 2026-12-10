@@ -144,6 +144,8 @@ does not depend on it: the live refresh watches the databases (chapter 12).
   ```
   Not `DOMContentLoaded`, not code that runs at load and assumes its page is there. Listeners put
   on `window` or `document` are removed in `unmount`; prefer listening on `root`.
+  `tests/web/test_page_scripts.py` holds every domain's scripts to this: each registers for the
+  pages that load it, every part has `update`, none asks the server or leaves the page on its own.
 - After a change: `Life.refresh()`, never `location.reload()`. To another page: `Life.go(url)`, never
   `location.assign()`. Pages are swapped in without a full load, and a page follows the data by
   itself: when anything changes the member's data (another device, the chat's worker, the nightly
@@ -152,7 +154,8 @@ does not depend on it: the live refresh watches the databases (chapter 12).
   `update: function (root) { ... }` (empty when it listens on `root`; else bind the new elements
   there). Without it the page is drawn anew (unmount, a new `<main>`, mount), which is correct but
   loses typed text and open panels. Give the rows of a list `data-key="<id>"` so a row is followed
-  when rows come and go. `live: false` for a page that keeps itself current (it polls or streams).
+  when rows come and go. `live: false` for a page that keeps itself current (it polls or streams);
+  `get live() { ... }` when that depends on what the page shows now (asked at every change).
 - A link that must load a document (a download, a page outside the app): `data-full-load`.
 - **A GET changes nothing in a database** (`tests/web/test_reading.py`): a page is fetched a moment
   before its link is clicked and again whenever the data changes, so a GET that wrote would count

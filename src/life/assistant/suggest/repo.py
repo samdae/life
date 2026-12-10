@@ -17,6 +17,7 @@ from life.core import config
 
 REACTIONS = ("acted", "liked", "dismissed")
 MUTE_DAYS = 30
+MAX_SEEN = 100  # messages one request may mark as seen (the chat page shows 30)
 REPEAT_DAYS = 7
 
 
