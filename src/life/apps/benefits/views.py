@@ -1,10 +1,12 @@
-"""정부 혜택 as its pages show it: the briefing as tiers and categories, the benefits in use, the ones that relate to
-an app, and the frame of the app's pages (sysapp.html).
+"""정부 혜택 as its pages show it: the briefing as tiers and categories, the benefits in use, an item, the judging
+questions, what was filtered out, the benefits that relate to an app, its cards of 설정, and the frame of the
+app's pages (sysapp.html). The briefing and the chat read the first ones too.
 
 docs/impl/30-apps-benefits.md"""
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import timedelta
 from typing import Any
@@ -17,9 +19,11 @@ from life.apps.benefits.pipeline import arrange, brief, classify
 from life.apps.benefits.pipeline import match as match_mod
 from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import policy as policy_repo
+from life.apps.benefits.repo import runs as runs_repo
 from life.core import config
 from life.core import family as family_repo
 from life.core.db import util as db_util
+from life.core.profile import fields
 from life.core.profile import repo as profile_repo
 from life.core.profile import view as profile_view
 from life.core.web import fmt
@@ -236,6 +240,87 @@ def match_is_stale(me_conn, match: dict | None, item: dict) -> bool:
         return False
 
 
+def item_view(policy, me, item: dict) -> dict:
+    """What the item page draws: the item's amendments newest first, its quotes with the title of the
+    document each came from, its sources and versions, the member's verdict with its grade, and what the
+    member and the rest of the family marked."""
+    item_id = item["id"]
+    body = item.get("body") or {}
+    amendments = sorted(body.get("amendments") or [], key=lambda a: a.get("as_of") or "",
+                        reverse=True)
+    sources = policy_repo.list_item_sources(policy, item_id)
+    doc_titles = {s["document_id"]: s["doc_title"] for s in sources}
+    evidence = policy_repo.list_evidence(policy, item_id)
+    for row in evidence:
+        if row["document_id"] not in doc_titles:
+            doc = policy_repo.get_document(policy, row["document_id"])
+            doc_titles[row["document_id"]] = doc["title"] if doc else ""
+        row["doc_title"] = doc_titles[row["document_id"]]
+    match = benefit_repo.latest_match_for_item(me, item_id)
+    tags = (match or {}).get("tags")
+    grade = chips = None
+    hidden_kinds: list[str] = []
+    grader = make_grader(me)
+    if grader is not None and tags:
+        grade, chips = grader[0](tags), grader[1](tags)
+        hidden_kinds = classify.hidden_kinds(me)
+    return {"item": item, "body": body, "amendments": amendments, "evidence": evidence, "sources": sources,
+            "versions": policy_repo.list_versions(policy, item_id), "match": match,
+            "match_stale": match_is_stale(me, match, item), "use": tags,
+            "grade": grade, "grade_chips": chips or [], "hidden_kinds": hidden_kinds,
+            "kind_labels": classify.KIND_LABELS, "hideable_kinds": classify.HIDEABLE_KINDS,
+            "state": benefit_repo.get_item_states(me).get(item_id),
+            "others": others_marks(me).get(item_id, [])}
+
+
+def question_cards(policy, me) -> list[dict]:
+    """The open questions as the questions page draws them: the input of the profile field a question
+    asks (none for a question in words, or about a derived field) and the title of the item it is for."""
+    cards = []
+    for q in benefit_repo.list_questions(me, status="open"):
+        f = fields.FIELD_BY_KEY.get(q["field_key"]) if q["field_key"] else None
+        if f is not None and f.derived:
+            f = None
+        item = policy_repo.get_item(policy, q["item_id"]) if q["item_id"] else None
+        cards.append({"q": q, "field": profile_view.field_view(f, None) if f else None,
+                      "item_title": item["title"] if item else None})
+    return cards
+
+
+def filtered_view(policy, me) -> dict:
+    """비해당 by category (folded), then what the briefing leaves out although it applies:
+    not settled yet, or the application period is over."""
+    today = config.today_local().isoformat()
+
+    def current(match):
+        item = policy_repo.get_item(policy, match["item_id"])
+        if item is None or item["status"] not in policy_repo.CURRENT_STATUSES \
+                or match["item_version"] != item["current_version"]:
+            return None
+        return item
+
+    rows = []
+    for match in reversed(benefit_repo.list_matches(me, verdicts=["비해당"])):
+        item = current(match)
+        if item is not None:
+            rows.append({"item": item, "match": match})
+    groups = arrange.group_by_category(rows, lambda r: arrange.category_of(r["item"]))
+    for g in groups:
+        g["more"] = max(0, len(g["rows"]) - FILTERED_PER_CATEGORY)
+        g["rows"] = g["rows"][:FILTERED_PER_CATEGORY]
+    left_out: dict[str, list[dict]] = {r: [] for r in arrange.LEFT_OUT_REASONS}
+    seen: set[int] = set()
+    for match in benefit_repo.list_matches(me, verdicts=["해당", "불확실"]):
+        item = current(match)
+        reason = arrange.left_out_reason(item, today)
+        if reason and item["id"] not in seen:
+            seen.add(item["id"])
+            periods = [a["due_text"] for a in (item["body"].get("actions") or []) if a.get("due_text")]
+            left_out[reason].append({"item": item, "match": match, "period": ", ".join(periods)})
+    return {"groups": groups, "total": len(rows),
+            "left_out": [{"reason": k, "rows": v} for k, v in left_out.items() if v]}
+
+
 def latest_briefing(me) -> tuple[dict | None, str | None]:
     briefing = benefit_repo.get_briefing(me, day=config.today_local().isoformat())
     if briefing is not None:
@@ -255,3 +340,28 @@ def sys_page(request: Request, name: str, me, sys_tab: str | None, **context: An
                   sys_questions=len(benefit_repo.list_questions(me, status="open")),
                   sys_counts={"benefits": int((latest or {}).get("notify_count") or 0), "using": using},
                   **context)
+
+
+# ---- what the rest of life shows of 정부 혜택 (registered in routes.py) ----
+
+
+def app_links(ctx, app_row: dict) -> list[dict]:
+    """관련 혜택 in a built app's menu: how many benefits share the app's words."""
+    return [{"label": "관련 혜택", "url": f"/apps/{app_row['id']}/benefits",
+             "count": len(related_benefits(ctx.policy, ctx.me, app_row["spec"]))}]
+
+
+def settings_runs(ctx, request) -> dict:
+    """설정 > 최근 실행: the last runs of the daily job."""
+    runs = runs_repo.list_runs(ctx.me, limit=10)
+    for run in runs:
+        run["status_label"] = RUN_STATUS_LABELS.get(run["status"], run["status"])
+        run["job_label"] = JOB_LABELS.get(run["job"], run["job"])
+        run["stats_text"] = json.dumps(run.get("stats") or {}, ensure_ascii=False, indent=2)
+    return {"runs": runs, "running": runs_repo.has_running_run(ctx.me, "daily")}
+
+
+def settings_kinds(ctx, request) -> dict:
+    """설정 > 참고로만 보는 종류: the kinds the member folded away."""
+    labels = classify.KIND_LABELS
+    return {"hidden_kinds": [(k, labels.get(k, k)) for k in classify.hidden_kinds(ctx.me)]}
