@@ -9,8 +9,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { setClock } from "./fmt";
 
 export interface PageOptions {
-  /* false: the page is not redrawn underneath when the server's data changes (it polls itself) */
-  live?: boolean;
+  /* false: the page is not redrawn underneath when the server's data changes (it polls itself); a
+     function is asked each time the data changes (not while something on the page holds its own state) */
+  live?: boolean | (() => boolean);
   /* place the page's own scroll when it is drawn anew (the chat starts at its end): true when it did */
   start?: (root: HTMLElement) => boolean;
   /* after the page was drawn again in place (Life.refresh, a change on the server) */
@@ -70,7 +71,8 @@ export function definePage(name: string, Component: ComponentType<{ data: any }>
       reactRoot = null;
     },
   };
-  if (options.live !== undefined) def.live = options.live;
+  if (typeof options.live === "function") Object.defineProperty(def, "live", { get: options.live });
+  else if (options.live !== undefined) def.live = options.live;
   if (options.start) def.start = options.start;
   window.Life.page(name, def);
 }

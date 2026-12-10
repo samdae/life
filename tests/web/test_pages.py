@@ -203,7 +203,7 @@ def test_a_long_category_folds_after_five_entries(client, me_conn, seeded):
     benefit_repo.save_briefing(me_conn, day=today_local().isoformat(), kind="daily", title="브리핑",
                           body=body, entry_count=8, notify_count=8)
     html = client.get("/benefits").text
-    head, folded = html.split("<details class=\"fold\" data-more>", 1)
+    head, folded = html.split("<details class=\"fold\" data-more=\"\">", 1)
     assert "세금 3건 더 보기" in folded
     assert "혜택04 신청" in head and "혜택05 신청" not in head
     assert all(f"혜택{n:02d} 신청" in folded for n in (5, 6, 7))

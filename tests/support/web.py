@@ -51,8 +51,10 @@ class _Tags(HTMLParser):
 
 
 # The state of the form, which the browser keeps in properties, written back as attributes, so that the
-# HTML reads as the server used to send it (value="…", checked, selected, a textarea's text).
+# HTML reads as the server used to send it (value="…", checked, selected, a textarea's text). The page's
+# data (JSON) is emptied: what a test reads is what was drawn (client.raw gives the data).
 _AS_ATTRIBUTES = """() => {
+  for (const data of document.querySelectorAll("script[data-page-data]")) data.textContent = "";
   for (const el of document.querySelectorAll("input, textarea, select")) {
     if (el.type === "checkbox" || el.type === "radio") el.toggleAttribute("checked", el.checked);
     else if (el.tagName === "TEXTAREA") el.textContent = el.value;
@@ -100,11 +102,19 @@ class RenderingClient(TestClient):
         """The document at `url` as Chromium draws it (`first`: the response the test already has)."""
         return in_chromium(lambda: self._draw(url, first))
 
-    def _draw(self, url: str, first) -> str:
+    def use(self, url: str, work) -> str:
+        """Open `url` in Chromium, run `work(page)` on it (Playwright's page: click, fill, wait), and give
+        back the document as it is then. The page's requests go through this client."""
+        first = TestClient.request(self, "GET", url)
+        return in_chromium(lambda: self._draw(str(first.url), first, work))
+
+    def _draw(self, url: str, first, work=None) -> str:
         context = _browser().new_context(service_workers="block", viewport={"width": 375, "height": 812},
                                          base_url=BASE)
         errors: list[str] = []
         page = context.new_page()
+
+        pending = [first] if first is not None else []  # a later GET of the page (Life.refresh) asks the server
 
         def route(route, request):
             if not request.url.startswith(BASE):
@@ -114,7 +124,8 @@ class RenderingClient(TestClient):
             if path.startswith("/api/events"):
                 route.fulfill(status=204, body="")
                 return
-            if request.url == url and request.method == "GET" and first is not None:
+            if request.url == url and request.method == "GET" and pending:  # the document the test has: once
+                pending.clear()
                 status, headers, body = (first.status_code,
                                          {k: v for k, v in first.headers.items() if k.lower() not in _DROP},
                                          first.content)
@@ -131,6 +142,9 @@ class RenderingClient(TestClient):
             page.goto(url, wait_until="load")
             page.wait_for_function("window.LifeReact && window.LifeReact.drawn.count > 0", timeout=5000)
             page.wait_for_timeout(60)  # what the page says once it is on screen (its effects' requests) is said
+            if work is not None:
+                work(page)
+                page.wait_for_timeout(60)
             page.evaluate(_AS_ATTRIBUTES)
             html = page.content()
         finally:

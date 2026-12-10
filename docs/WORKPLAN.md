@@ -54,11 +54,11 @@
 - [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain) — afae223
 - [x] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/` — 018849d
 - [x] A4. 프로필: profile.html·core/profile/_profile.html + profile.js·fields.js(공용 칸 부품 → `core/profile/ui/fields.tsx`) — 922caeb
-- [ ] A5. 설정: settings.html + 모든 `_settings_*` 칸(about·models·push·theme·usage, family의 account·family,
+- [x] A5. 설정: settings.html + 모든 `_settings_*` 칸(about·models·push·theme·usage, family의 account·family,
       suggest의 assistant, profile의 me, appkit의 archived·deleted, benefits의 kinds·runs, briefing의 home) + settings.js·
       family.js·suggest.js·apps-settings.js·home-prefs.js. 등록부 `add_settings_section(key, order, template, context, script)`
       → React에서는 칸마다 `defineSettingsSection(key, Component)`(구획 ui/에), 서버는 칸별 context를 JSON으로 묶어 보냄.
-      registry의 template/script 자리를 React 칸 이름으로 바꾼다.
+      registry의 template/script 자리를 React 칸 이름으로 바꾼다. — 4aec4b7
 - [ ] A6. 혜택: benefits·filtered·item·wallet·sysapp·app_benefits·questions + _benefits + benefits.js·questions.js → `apps/benefits/ui/`
 - [ ] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/`
 - [ ] A8. 앱: app.html·app_screen.html·_appbar + apps.js·appframe.js(LifeFrame) → `tools/appkit/ui/`

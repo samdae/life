@@ -12,7 +12,6 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import Request
-from fastapi.responses import Response
 
 from life.apps.benefits.app import APP
 from life.apps.benefits.pipeline import arrange, brief, classify
@@ -27,7 +26,6 @@ from life.core.profile import fields
 from life.core.profile import repo as profile_repo
 from life.core.profile import view as profile_view
 from life.core.web import fmt
-from life.core.web.server import render
 from life.tools.appkit import project
 
 log = logging.getLogger("life.web")
@@ -333,26 +331,7 @@ def latest_briefing(me) -> tuple[dict | None, str | None]:
     return briefing, note
 
 
-FRAME = "sysapp.html"
 HOSTED = {"ask": "ask"}  # the assistant's pages that stand under this app's tabs: page -> the tab
-
-
-def _frame_values(me, sys_tab: str | None) -> dict:
-    """What sysapp.html reads: app mode, the app, the tab that is open, its numbers on top."""
-    latest = benefit_repo.get_briefing(me)
-    using = sum(1 for s in benefit_repo.get_item_states(me).values() if s["state"] == "using")
-    return {"tab": "apps", "app_mode": True, "sys_app": APP, "sys_tab": sys_tab,
-            "sys_questions": len(benefit_repo.list_questions(me, status="open")),
-            "sys_counts": {"benefits": int((latest or {}).get("notify_count") or 0), "using": using},
-            "share": profile_view.share_of(me)}
-
-
-def sys_page(request: Request, name: str, me, sys_tab: str | None, **context: Any) -> Response:
-    """A page of the 정부 혜택 app: app mode, its numbers on top and its pages in a sheet
-    under its own tabs (sysapp.html)."""
-    return render(request, name, **{**_frame_values(me, sys_tab), **context})
-
-
 SHELL = {"tab": "apps", "app_mode": True}  # how base.html stands around the app's pages
 
 
@@ -373,6 +352,83 @@ def frame(page: str, request: Request, me) -> dict | None:
     if page not in HOSTED:
         return None
     return {"frame": frame_data(me, HOSTED[page]), "shell": SHELL}
+
+
+# ---- the pages' data (ui/*.page.tsx draw it; the frame is ui/sysapp.frame.tsx) ----
+
+
+def consts() -> dict:
+    """The words the pages show for a code, sent with each page that shows them."""
+    return {"use_badges": USE_BADGES, "use_labels": USE_LABELS, "domain_labels": DOMAIN_LABELS,
+            "again_days": AGAIN_DAYS}
+
+
+def head(item: dict) -> dict:
+    """What a list shows of an item: its body and the rest stay on the server."""
+    return {"id": item["id"], "title": item["title"], "status": item["status"], "summary": item.get("summary")}
+
+
+def _wallet_row(card: dict) -> dict:
+    use = card.get("use") or {}
+    return {"item": head(card["item"]), "use": {k: use.get(k) for k in ("pattern", "how", "until_text")},
+            **{k: card[k] for k in ("until", "ended", "ending", "not_applicable", "item_ended")}}
+
+
+def benefits_page(policy, me) -> dict:
+    """/benefits: the briefing as tiers and categories, the benefits in use on top."""
+    briefing, note = latest_briefing(me)
+    share = profile_view.share_of(me)
+    view = None
+    if briefing:
+        view = briefing_view(policy, me, briefing)
+        view["briefing"] = {"title": briefing.get("title"), "created_at": briefing.get("created_at")}
+        for g in view["groups"]:
+            for c in g["categories"]:
+                c["entries"] = [{**e, "use_action": arrange.use_action(e.get("tags"))} for e in c["entries"]]
+    return {"frame": frame_data(me, "home"), "note": note, "profile_empty": not profile_repo.get_profile(me),
+            "share": share, "pending": pending_count(policy, me) if share["enough"] else 0, "view": view,
+            "wallet": [_wallet_row(c) for c in wallet_cards(policy, me)], "consts": consts()}
+
+
+def item_page(policy, me, item: dict) -> dict:
+    """/items/{id}: everything item_view gives, the first button's words, and the frame with a way back."""
+    view = item_view(policy, me, item)
+    view["item"] = {k: v for k, v in item.items() if k != "body"}  # the body is sent once, as `body`
+    view["versions"] = [{k: v.get(k) for k in ("version", "created_at", "change_summary")} for v in view["versions"]]
+    return {**view, "act": arrange.use_action(view["use"]), "frame": frame_data(me, None, back=APP.url),
+            "consts": consts()}
+
+
+def wallet_page(policy, me) -> dict:
+    cards = wallet_cards(policy, me)
+    return {"frame": frame_data(me, "wallet"), "count": len(cards),
+            "groups": [{"name": g["name"], "rows": [_wallet_row(c) for c in g["rows"]]} for g in wallet_groups(cards)],
+            "notice_days": config.settings().wallet_notice_days, "consts": consts()}
+
+
+def questions_page(policy, me) -> dict:
+    share = profile_view.share_of(me)
+    return {"frame": frame_data(me, "questions"), "cards": question_cards(policy, me), "share": share,
+            "pending": pending_count(policy, me) if share["enough"] else 0}
+
+
+def filtered_page(policy, me) -> dict:
+    view = filtered_view(policy, me)
+    return {"frame": frame_data(me, "filtered"), "total": view["total"],
+            "groups": [{"name": g["name"], "more": g["more"],
+                        "rows": [{"item": head(r["item"]), "match": {k: r["match"].get(k) for k in ("why", "created_at")}}
+                                 for r in g["rows"]]} for g in view["groups"]],
+            "left_out": [{"reason": g["reason"],
+                          "rows": [{"item": head(r["item"]), "headline": r["match"].get("headline"), "period": r["period"]}
+                                   for r in g["rows"]]} for g in view["left_out"]]}
+
+
+def app_benefits_page(policy, me, app_row: dict) -> dict:
+    spec = app_row["spec"]
+    return {"app": {"id": app_row["id"], "name": app_row["name"], "icon": spec.get("icon")},
+            "rows": [{"item": head(r["item"]), "verdict": r["match"]["verdict"], "headline": r["match"].get("headline"),
+                      "state": (r["state"] or {}).get("state")} for r in related_benefits(policy, me, spec)],
+            "words": project.terms(spec), "profile_empty": not profile_repo.get_profile(me)}
 
 
 # ---- what the rest of life shows of 정부 혜택 (registered in routes.py) ----

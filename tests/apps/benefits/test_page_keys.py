@@ -3,6 +3,8 @@ list changes (docs/impl/30-apps-benefits.md, "Templates and scripts")."""
 
 from __future__ import annotations
 
+from tests.support.web import has_tag
+
 from life.apps.benefits.pipeline import classify
 from life.apps.benefits.repo import member as benefit_repo
 from life.apps.benefits.repo import runs as runs_repo
@@ -21,12 +23,12 @@ def test_what_is_drawn_for_an_item_carries_the_items_key(client, me_conn, seeded
     item_id = seeded["item_id"]
     key = f'data-key="benefit-{item_id}"'
     html = client.get("/benefits").text
-    assert f'data-entry data-item-id="{item_id}" {key}>' in html  # a card of the briefing
+    assert has_tag(html, "article", data_entry=True, data_item_id=str(item_id), data_key=f"benefit-{item_id}")  # a card of the briefing
     assert 'data-key="tier-' in html and 'data-key="wallet-' not in html
 
     benefit_repo.set_item_state(me_conn, item_id, "using")  # into the wallet
     html = client.get("/wallet").text
-    assert f'data-entry data-item-id="{item_id}" {key}>' in html
+    assert has_tag(html, "article", data_entry=True, data_item_id=str(item_id), data_key=f"benefit-{item_id}")
     assert 'data-key="wallet-group-세금"' in html
     assert f'<li data-key="wallet-{item_id}">' in client.get("/benefits").text  # the strip above the briefing
 

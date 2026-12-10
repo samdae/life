@@ -13,24 +13,15 @@ from fastapi import APIRouter, Body, Depends, Request
 from life.apps.benefits import actions as benefit_actions  # registers the benefit.* actions
 from life.apps.benefits import ask, report, views
 from life.apps.benefits.app import APP
-from life.apps.benefits.pipeline import arrange
 from life.apps.benefits.repo import policy as policy_repo
 from life.apps.benefits.repo import runs as runs_repo
-from life.core import actions, config, registry
+from life.core import actions, registry
 from life.core.context import Ctx
-from life.core.profile import repo as profile_repo
-from life.core.profile import view as profile_view
 from life.core.web import server
-from life.core.web.server import as_dict, error_page, me_db, policy_db, render
-from life.tools.appkit import project
+from life.core.web.server import as_dict, error_page, me_db, policy_db
 from life.tools.appkit import repo as app_repo
 
 router = APIRouter()
-
-server.template_globals(DOMAIN_LABELS=views.DOMAIN_LABELS,
-                        USE_LABELS=views.USE_LABELS, USE_BADGES=views.USE_BADGES, AGAIN_DAYS=views.AGAIN_DAYS,
-                        use_action=arrange.use_action)
-
 
 # ---- pages ----
 
@@ -38,13 +29,7 @@ server.template_globals(DOMAIN_LABELS=views.DOMAIN_LABELS,
 @router.get("/benefits")
 def benefits_home(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
     """The 정부 혜택 app: the benefits briefing as tiers and categories."""
-    briefing, note = views.latest_briefing(me)
-    profile_empty = not profile_repo.get_profile(me)
-    share = profile_view.share_of(me)
-    return views.sys_page(request, "benefits.html", me, "home", note=note, profile_empty=profile_empty,
-                     view=views.briefing_view(policy, me, briefing) if briefing else None,
-                     wallet=views.wallet_cards(policy, me), share=share,
-                     pending=views.pending_count(policy, me) if share["enough"] else 0)
+    return server.page(request, "benefits", views.benefits_page(policy, me), title="정부 혜택 · life", **views.SHELL)
 
 
 @router.get("/items/{item_id}")
@@ -52,14 +37,13 @@ def item_page(item_id: int, request: Request, policy=Depends(policy_db), me=Depe
     item = policy_repo.get_item(policy, item_id)
     if item is None:
         return error_page(request, 404, "그 항목을 찾을 수 없어요.")
-    return views.sys_page(request, "item.html", me, None, sys_back=APP.url, **views.item_view(policy, me, item))
+    return server.page(request, "item", views.item_page(policy, me, item), title=f"{item['title']} · life",
+                       **views.SHELL)
 
 
 @router.get("/questions")
 def questions_page(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
-    share = profile_view.share_of(me)
-    return views.sys_page(request, "questions.html", me, "questions", cards=views.question_cards(policy, me),
-                     share=share, pending=views.pending_count(policy, me) if share["enough"] else 0)
+    return server.page(request, "questions", views.questions_page(policy, me), title="질문 · life", **views.SHELL)
 
 
 @router.get("/apps/{app_id}/benefits")
@@ -68,21 +52,18 @@ def app_benefits(app_id: int, request: Request, policy=Depends(policy_db), me=De
     row = app_repo.get_app(me, app_id)
     if row is None:
         return error_page(request, 404, "그 앱을 찾을 수 없어요.")
-    return render(request, "app_benefits.html", tab="apps", app=row, spec=row["spec"],
-                  rows=views.related_benefits(policy, me, row["spec"]), words=project.terms(row["spec"]),
-                  profile_empty=not profile_repo.get_profile(me))
+    return server.page(request, "app_benefits", views.app_benefits_page(policy, me, row),
+                       title=f"{row['name']} 관련 혜택 · life", tab="apps")
 
 
 @router.get("/wallet")
 def wallet_page(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
-    cards = views.wallet_cards(policy, me)
-    return views.sys_page(request, "wallet.html", me, "wallet", cards=cards, groups=views.wallet_groups(cards),
-                  notice_days=config.settings().wallet_notice_days)
+    return server.page(request, "wallet", views.wallet_page(policy, me), title="내 혜택 · life", **views.SHELL)
 
 
 @router.get("/filtered")
 def filtered_page(request: Request, policy=Depends(policy_db), me=Depends(me_db)):
-    return views.sys_page(request, "filtered.html", me, "filtered", **views.filtered_view(policy, me))
+    return server.page(request, "filtered", views.filtered_page(policy, me), title="걸러낸 것 · life", **views.SHELL)
 
 
 # ---- JSON API: each route hands its request to an action (actions.py), which checks and does it ----
