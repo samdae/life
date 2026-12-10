@@ -32,10 +32,6 @@ KNOWN = {
         "the chat asks for a ticker's trend. Ends when the trend is an action of the stocks app.",
     "assistant.suggest -> apps.benefits":
         "the '안 본 혜택' suggestion. Ends when that suggestion is removed.",
-    # --- an app reaching up ---
-    "apps.benefits -> assistant.briefing":
-        "the daily run's push step asks whether the morning push has gone. Ends with the report contract "
-        "(the briefing sends every push).",
 }
 
 # Templates that take a piece from another domain's folder: "from -> to".

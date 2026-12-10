@@ -16,7 +16,6 @@ import logging
 import re
 import unicodedata
 from collections import defaultdict
-from datetime import date
 from typing import Any, Callable
 
 from life.core import config

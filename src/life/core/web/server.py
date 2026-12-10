@@ -6,7 +6,7 @@
 - The gate: the X-Life rule for API writes, the login, the security headers.
 - render, error_page, json_error, bad_request: one way to answer for every page and API.
 
-docs/impl/30-core-web-shell.md
+docs/impl/12-core-web.md
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from life.core import auth
+from life.core.actions import ActionError
 from life.core.db import kv
 from life.core.db.conn import connect_family, connect_member, connect_policy
 from life.core.web import fmt
@@ -123,7 +124,17 @@ templates.env.filters.update({
     "kdatetime": fmt.kdatetime, "safe_url": fmt.safe_url, "group_int": fmt.group_int,
     "emph": fmt.emph, "ktokens": fmt.ktokens, "kstamp": fmt.kstamp,
 })
-templates.env.globals.update({"static_url": static_url})
+_stylesheets: list[str] = []
+
+
+def add_stylesheet(name: str) -> None:
+    """A domain's own CSS file (in its static/ folder), loaded on every page after the shared ones.
+    Called by its routes.py."""
+    if name not in _stylesheets:
+        _stylesheets.append(name)
+
+
+templates.env.globals.update({"static_url": static_url, "stylesheets": lambda: list(_stylesheets)})
 
 
 def template_globals(**values: Any) -> None:
@@ -293,6 +304,13 @@ def install(app: FastAPI) -> None:
             return json_error(exc.status_code, message)
         detail = None if exc.status_code == 404 else "주소를 확인하고 다시 시도해 주세요."
         return error_page(request, exc.status_code, message, detail=detail)
+
+    @app.exception_handler(ActionError)
+    async def action_error(request: Request, exc: ActionError):
+        """A refusal from an action (life.core.actions), in the shape every API error has."""
+        if is_api(request):
+            return json_error(exc.status, exc.message)
+        return error_page(request, exc.status, exc.message)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

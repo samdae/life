@@ -11,11 +11,12 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from life.core import config
 from life.core.config import now_iso
+from life.core.db import kv
 from life.core.db.util import member_of, row as _row
 
 log = logging.getLogger("life.web.push")
@@ -61,6 +62,24 @@ def briefing_lines(briefing: dict | None, limit: int = PUSH_LINES) -> list[str]:
             if len(out) >= limit:
                 return out
     return out
+
+
+# --- the morning push ---------------------------------------------------------------------------
+# One push a day gathers what there is to say (life.assistant.briefing.remind sends it). A notice made
+# before it has gone can wait for it instead of pushing on its own.
+
+KV_MORNING_DAY = "remind_sent_day"   # the day the last morning push went (or had nothing to say)
+QUIET_FROM_HOUR = 22                 # nothing is pushed from this hour until the morning
+
+
+def morning_sent(me_conn, now: datetime) -> bool:
+    """Whether the morning push of `now`'s day has gone (or had nothing to say)."""
+    return kv.get(me_conn, KV_MORNING_DAY) == now.date().isoformat()
+
+
+def digest_pending(me_conn, now: datetime) -> bool:
+    """Whether today's morning push is still to come: then it will carry this notice too."""
+    return now.hour < QUIET_FROM_HOUR and not morning_sent(me_conn, now)
 
 
 # --- the devices that take pushes (table push_subscriptions) -----------------------------------

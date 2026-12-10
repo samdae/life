@@ -166,3 +166,45 @@ def test_a_refusal_from_the_function_passes_through_and_tells_nobody(scratch_act
         assert [(e.kind, e.member_id, e.data) for e in heard] == [("action", 5, {"key": "app.finish"})]
     finally:
         stop()
+
+
+def test_the_generic_route_runs_an_action_for_the_member(scratch_actions, client):
+    from tests.support.web import XLIFE
+
+    seen = []
+
+    @actions.action("note.add", label="메모 적기", params={"text": Param("str")})
+    def add(c, text):
+        if text == "안돼":
+            raise ActionError(409, "지금은 안 돼요.")
+        seen.append((c.member_id, c.is_admin, text))
+        return {"id": 7}
+
+    @actions.action("note.wipe", label="메모 다 지우기", confirm="type_name", confirm_name=lambda c, a: "메모")
+    def wipe(c):
+        seen.append("wiped")
+
+    ok = client.post("/api/actions/note.add", json={"args": {"text": "장보기"}}, headers=XLIFE)
+    assert ok.status_code == 200 and ok.json() == {"ok": True, "result": {"id": 7}}
+    assert seen == [(1, True, "장보기")]
+    assert client.post("/api/actions/note.add", json={"args": {"text": "장보기"}}).status_code == 403  # no X-Life
+    for body, status, error in (({"args": {"text": "안돼"}}, 409, "지금은 안 돼요."),
+                                ({"args": {"words": "x"}}, 400, "요청 내용을 확인해 주세요."),
+                                ({"args": ["x"]}, 400, "요청 내용을 확인해 주세요."),
+                                (None, 400, "요청 내용을 확인해 주세요.")):
+        refused = client.post("/api/actions/note.add", json=body, headers=XLIFE)
+        assert (refused.status_code, refused.json()) == (status, {"error": error})
+    assert client.post("/api/actions/nope", json={}, headers=XLIFE).status_code == 404
+    assert client.post("/api/actions/note.wipe", json={"typed": "메"}, headers=XLIFE).status_code == 400
+    assert client.post("/api/actions/note.wipe", json={"typed": "메모"}, headers=XLIFE).json() == {"ok": True, "result": None}
+    assert seen[-1] == "wiped"
+
+
+def test_a_domain_stylesheet_is_linked_on_every_page(client, monkeypatch):
+    from life.core.web import server
+
+    monkeypatch.setattr(server, "_stylesheets", [])
+    server.add_stylesheet("life-ui.css")       # any file that exists
+    server.add_stylesheet("life-ui.css")
+    page = client.get("/settings").text
+    assert page.count('<link rel="stylesheet" href="/static/life-ui.css?v=') == 2   # the kit's own link and this one

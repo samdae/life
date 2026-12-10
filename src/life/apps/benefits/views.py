@@ -1,7 +1,7 @@
 """정부 혜택 as its pages show it: the briefing as tiers and categories, the benefits in use, the ones that relate to
 an app, and the frame of the app's pages (sysapp.html).
 
-docs/impl/50-apps-benefits.md"""
+docs/impl/30-apps-benefits.md"""
 
 from __future__ import annotations
 

@@ -202,3 +202,17 @@ def test_register_adds_three_commands():
     assert parser.parse_args(["set-password"]).func is cli.cmd_set_password
     assert parser.parse_args(["set-password", "--member", "2"]).member == 2
     assert parser.parse_args(["push-test"]).func is cli.cmd_push_test
+
+
+def test_a_notice_waits_for_the_morning_push_until_it_has_gone(me_conn):
+    from datetime import datetime
+
+    from life.core import config
+    from life.core.db import kv
+
+    morning = datetime(2026, 12, 10, 7, 30, tzinfo=config.TZ)
+    assert push.digest_pending(me_conn, morning) and not push.morning_sent(me_conn, morning)
+    kv.set(me_conn, push.KV_MORNING_DAY, "2026-12-10")
+    assert push.morning_sent(me_conn, morning) and not push.digest_pending(me_conn, morning)
+    assert push.digest_pending(me_conn, morning.replace(day=11))            # the next day's is still to come
+    assert not push.digest_pending(me_conn, morning.replace(day=11, hour=push.QUIET_FROM_HOUR))  # at night nothing waits

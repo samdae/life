@@ -154,7 +154,6 @@ def test_render_prompt_extra_values_are_ignored():
 
 def test_every_prompt_renders_with_its_placeholders():
     import re
-    from pathlib import Path
 
     prompts = [path for name, path in provider.prompt_files().items() if name.endswith(".md")]
     assert len(prompts) >= 16

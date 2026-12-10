@@ -1,7 +1,7 @@
 """가족: joining with an invitation link, the members and invitations of 설정, one's own name and password.
 The data is in life.core.family.
 
-docs/impl/61-assistant-family.md"""
+docs/impl/45-assistant-family.md"""
 
 from __future__ import annotations
 

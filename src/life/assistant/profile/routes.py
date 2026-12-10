@@ -1,6 +1,6 @@
 """프로필: the form of the member's situation and saving it. The fields are in life.core.profile.
 
-docs/impl/60-assistant-profile.md"""
+docs/impl/44-assistant-profile.md"""
 
 from __future__ import annotations
 

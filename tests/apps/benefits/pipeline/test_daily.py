@@ -12,7 +12,6 @@ from life.apps.benefits.repo import policy as policy_repo
 from life.core.llm.fake import FakeProvider
 from life.core.llm.provider import LLMError, LLMQuotaError
 from life.apps.benefits.pipeline import daily
-from life.assistant.briefing import remind
 
 
 def judge_fn(prompt, files):
@@ -48,7 +47,7 @@ def fakes(monkeypatch):
     push.sent = []
     push.send_briefing_push = lambda conn, briefing: push.sent.append(briefing["id"]) or {"sent": 1, "removed": 0, "failed": 0}
     monkeypatch.setitem(sys.modules, "life.core.push", push)
-    monkeypatch.setattr(remind, "morning_sent", lambda conn, now: True)  # the run pushes on its own
+    monkeypatch.setattr(daily.push, "digest_pending", lambda conn, now: False)  # the run pushes on its own
     return types.SimpleNamespace(calls=calls, push=push)
 
 
@@ -78,8 +77,7 @@ def test_before_the_morning_push_the_run_leaves_its_push_to_it(policy_conn, me_c
     put_item()
     profile_repo.set_profile_values(me_conn, {"total_salary": 50_000_000})
     push.upsert_subscription(me_conn, endpoint="https://p/1", p256dh="a", auth="b")
-    monkeypatch.setattr(remind, "morning_sent", lambda conn, now: False)
-    monkeypatch.setattr(remind, "QUIET_FROM_HOUR", 25)  # whatever the hour the test runs at
+    monkeypatch.setattr(push, "digest_pending", lambda conn, now: True)
     stats = daily.run_daily(provider=provider())
     assert stats["steps"]["push"] == {"skipped": "left_to_morning_push"}
     assert fakes.push.sent == [] and benefit_repo.get_briefing(me_conn)["pushed_at"] is None

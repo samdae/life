@@ -45,7 +45,6 @@ from life.core.profile import repo as profile_repo
 from life.core.llm import cancel
 from life.core.llm.provider import LLMCancelled, LLMProvider, get_provider, load_schema, render_prompt
 from life.assistant.chat import attach, lookup
-from life.core.evidence import quote_in_text
 from life.core.profile import fields
 from life.core.profile.text import NOTE_KEYS as _NOTE_KEYS  # noqa: F401
 from life.core.profile.text import clean_values as _clean_values

@@ -1,6 +1,6 @@
 """먼저 말 거는 비서: how often and about what (설정), and the member's reaction to what it said.
 
-docs/impl/42-assistant-suggest.md"""
+docs/impl/43-assistant-suggest.md"""
 
 from __future__ import annotations
 

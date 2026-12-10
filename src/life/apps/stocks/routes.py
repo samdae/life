@@ -1,6 +1,6 @@
 """주식칼럼: GANT's columns (데일리, 보관함, one column) and 티커 (a stock's trend, looked into by the trend worker).
 
-docs/impl/51-apps-stocks.md"""
+docs/impl/35-apps-stocks.md"""
 
 from __future__ import annotations
 

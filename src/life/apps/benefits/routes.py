@@ -1,7 +1,7 @@
 """정부 혜택: its pages (the briefing, an item, 내 혜택, the judging questions, 걸러낸 것, the benefits that relate to an app)
 and what the member does on them (marking an item, answering a question, folding a kind, running the daily job).
 
-docs/impl/50-apps-benefits.md"""
+docs/impl/30-apps-benefits.md"""
 
 from __future__ import annotations
 

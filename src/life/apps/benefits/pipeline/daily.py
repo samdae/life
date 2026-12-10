@@ -116,11 +116,8 @@ def _step_push(ctx: _Ctx) -> dict:
     except ImportError:
         return dict(_NOT_AVAILABLE)
     # Before the morning push has gone, it carries the new benefits with the day's to-dos in one
-    # push (life.assistant.briefing.remind); a run that ends later, or at night, pushes on its own.
-    from life.assistant.briefing import remind
-
-    now = datetime.now(config.TZ)
-    if now.hour < remind.QUIET_FROM_HOUR and not remind.morning_sent(ctx.me, now):
+    # push; a run that ends later, or at night, pushes on its own.
+    if push.digest_pending(ctx.me, datetime.now(config.TZ)):
         return {"skipped": "left_to_morning_push"}
     if not push.list_subscriptions(ctx.me):
         return {"skipped": "no_subscriptions"}

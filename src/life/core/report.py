@@ -2,7 +2,7 @@
 
 An app does not draw its part of the home, the briefing or the morning push. It hands over data in
 this shape (its report.py, registered as registry.App.report; the apps a member made are reported by
-life.tools.appkit.report) and the assistant's templates (life/assistant/report) draw every app the
+life.tools.appkit.report) and the assistant's templates (life/assistant/briefing/templates/_report.html) draw every app the
 same way. docs/impl/40-assistant-briefing.md, docs/REFACTOR.md 3.
 
     def build(ctx) -> Report:

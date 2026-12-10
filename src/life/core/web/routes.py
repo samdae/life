@@ -1,6 +1,6 @@
 """The shell's own addresses: health, the service worker and icons, logging in and out, the devices that get push notices.
 
-docs/impl/30-core-web-shell.md"""
+docs/impl/12-core-web.md"""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from life.core import auth, push
+from life.core import actions, auth, push
 from life.core import family as family_repo
+from life.core.context import Ctx
 from life.core.web.server import as_dict, bad_request, family_db, me_db, render, setup_page, static_path
 
 router = APIRouter()
@@ -23,6 +24,16 @@ SHORT_PASSWORD_OUTSIDE = ("비밀번호가 짧아서 Cloudflare Access를 거치
 @router.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+@router.post("/api/actions/{key}")
+def run_action(key: str, request: Request, payload: Any = Body(None), me=Depends(me_db)):
+    """Do a registered action for the member (life.core.actions): what a button calls with
+    Life.act(key, args, typed). The action checks who may; a refusal is the usual {"error": ...}."""
+    data = as_dict(payload) or {}
+    with Ctx.of(request, me) as ctx:
+        result = actions.run(ctx, key, data.get("args"), typed=data.get("typed"))
+    return {"ok": True, "result": result}
 
 
 @router.get("/sw.js")

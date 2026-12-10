@@ -23,6 +23,9 @@
   <link rel="apple-touch-icon" href="{{ static_url('icons/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ static_url('life-ui.css') }}">
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  {%- for sheet in stylesheets() %}
+  <link rel="stylesheet" href="{{ static_url(sheet) }}">
+  {%- endfor %}
   <script src="{{ static_url('motion.js') }}"></script>
 </head>
 {% set chat_mode = tab == 'chat' %}

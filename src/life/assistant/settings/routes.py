@@ -1,7 +1,7 @@
 """설정: one page of sections. Each domain brings its own (registry.add_settings_section: a partial template and
 the names it needs); this module draws them in order and owns 화면 테마, 알림, 모델 사용량 and life 정보.
 
-docs/impl/62-assistant-settings.md"""
+docs/impl/46-assistant-settings.md"""
 
 from __future__ import annotations
 

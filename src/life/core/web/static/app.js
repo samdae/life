@@ -10,7 +10,7 @@
      element) and unmount() before the page leaves. A page script therefore keeps nothing from one
      showing to the next: it finds its elements in mount, and unmount stops its timers and streams.
      Today a page is shown by a full load, so mount runs once; the page-swapping shell
-     (docs/impl/30-core-web-shell.md) calls the same two functions without a load. */
+     (docs/impl/12-core-web.md) calls the same two functions without a load. */
   var pages = {};
   var shown = null;
   function mountPage() {

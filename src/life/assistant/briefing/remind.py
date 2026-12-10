@@ -24,14 +24,14 @@ from life.tools.appkit import project
 from life.core.db import conn as db_conn
 from life.core import family as family_repo
 from life.core.db import kv
+from life.core.push import KV_MORNING_DAY, QUIET_FROM_HOUR, morning_sent  # noqa: F401
 from life.tools.appkit import repo as app_repo
 from life.apps.benefits.repo import member as benefit_repo
 
 log = logging.getLogger("life.pipeline")
 
-KV_DAY = "remind_sent_day"
+KV_DAY = KV_MORNING_DAY
 KV_WEEK = "weekly_sent_day"
-QUIET_FROM_HOUR = 22
 POLL_SECONDS = 600
 
 
@@ -108,11 +108,6 @@ def check(me_conn, now: datetime) -> dict:
                                                "url": "/briefing#apps", "tag": "weekly"})
         kv.set(me_conn, KV_WEEK, day)
     return result
-
-
-def morning_sent(me_conn, now: datetime) -> bool:
-    """Whether the morning push of `now`'s day has gone (or had nothing to say)."""
-    return kv.get(me_conn, KV_DAY) == now.date().isoformat()
 
 
 def check_now() -> dict:
