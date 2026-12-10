@@ -1,8 +1,9 @@
 """The web server's shell: what every routes.py of every domain builds on.
 
 - Templates and static files are found in every domain folder (`<domain>/templates`, `<domain>/static`)
-  by file name, so `render(request, "chat.html")` and `/static/chat.js` need no folder. A name used
-  twice is an error at start-up (check_unique).
+  by file name, so `render(request, "login.html")` and `/static/life-ui.js` need no folder. A name used
+  twice is an error at start-up (check_unique). The pages themselves are React (`page`, below): one
+  `ui/<x>.page.tsx` per page, built into /static/life-react.js.
 - The gate: the X-Life rule for API writes, the login, the security headers.
 - render, error_page, json_error, bad_request: one way to answer for every page and API.
 
@@ -228,7 +229,7 @@ def theme_of(request: Request) -> str:
 def render(request: Request, name: str, *, status: int = 200, tab: str | None = None,
            **context: Any) -> Response:
     context["tab"] = tab
-    context.setdefault("page_name", name.rsplit("/", 1)[-1].removesuffix(".html"))  # Life.page(name) in the page's JS
+    context.setdefault("page_name", name.rsplit("/", 1)[-1].removesuffix(".html"))  # the page's name: definePage(name) of its ui/*.page.tsx
     context.setdefault("theme", theme_of(request))
     context.setdefault("member", getattr(request.state, "member", None))
     return templates.TemplateResponse(request, name, context, status_code=status)

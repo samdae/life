@@ -282,7 +282,7 @@ ACCOUNT_KEY = Param("str", "계정의 key (앱 설계의 accounts에 적힌 key)
 
 
 def _account_screen(ctx, a: dict) -> str:
-    return f"/apps/{a['app_id']}#accounts"  # the page opens its 자동 작업 · 계정 sheet (apps.js)
+    return f"/apps/{a['app_id']}#accounts"  # the page opens its 자동 작업 · 계정 sheet (ui/appbar.tsx)
 
 
 def _describe_account(ctx, a: dict) -> str:

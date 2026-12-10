@@ -96,7 +96,7 @@ def _shown(spec: dict) -> dict:
 def version(spec: dict, screen: str) -> str:
     """A short name for what the frame shows: another one when the screen changed, or the part of the
     spec the screen gets. The app page puts it on the iframe (data-version), so a page that is refreshed
-    in place keeps the frame as it is and loads it again only then (static/appframe.js)."""
+    in place keeps the frame as it is and loads it again only then (ui/frames.tsx AppFrame)."""
     text = _script_json(_shown(spec)) + "\n" + screen
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 

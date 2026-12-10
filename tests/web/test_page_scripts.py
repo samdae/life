@@ -1,14 +1,14 @@
-"""Every page script, of every domain, keeps to the shell's contract.
+"""Every page of every domain keeps to the shell's contract, now that the pages are React.
 
-The shell (core/web/static/app.js) shows a page without a full load: it swaps the page's <main> and
-calls the parts registered for it, and when only the data changed it puts the change into the page
-in place. That works only when a script binds nothing at load, registers itself with Life.page for
-the page it is loaded on, can be redrawn under (update), takes off what it bound outside the page
-(unmount), and never loads or leaves a page on its own. A script that breaks this still works on a
+The shell (core/web/static/app.js) shows a page without a full load: it swaps the page's <main>, and
+when only the data changed it hands the new data to the page in place. A page is one React component
+registered with `definePage(name, ...)` (core/web/ui/page.tsx) in a `ui/<x>.page.tsx` of its domain,
+built into the one file /static/life-react.js; the server draws it with `server.page(request, name,
+data)`. A page asks the server only through `api`/`act` (core/web/ui/life.ts, the shell's one
+wrapper), moves only through `go`/`refresh`, and takes off what it put outside its own tree (a
+listener on window or document, a timer) when it goes. Something that breaks this still works on a
 full load, so nothing else would notice. docs/impl/00-ground-rules.md section 7,
 docs/impl/12-core-web.md
-
-The chat's scripts have stricter checks of their own (tests/assistant/chat/test_chat_scripts.py).
 """
 
 from __future__ import annotations
@@ -16,80 +16,73 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 import life
 
 SRC = Path(life.__file__).parent
-# Not page scripts: the shell itself, what it loads on every page, and helpers a page script calls.
-# life-react.js is the React pages, built (tests/web/test_react_build.py).
-LIBRARIES = {"app.js", "motion.js", "sw.js", "life-ui.js", "life-react.js"}
-SCRIPTS = {path.name: path for path in sorted(SRC.rglob("static/*.js")) if path.name not in LIBRARIES}
-# What only the shell does: asking the server, loading a page, binding at load, listening on the document.
+# The only scripts left as files: the shell, what it loads on every page, the service worker, the kit
+# (also put inside app frames) and the React build. Page scripts are gone (chapter 12 lists them).
+SCRIPTS = {"app.js", "motion.js", "sw.js", "life-ui.js", "life-react.js"}
+# What only the shell does: asking the server, loading a page, binding at load, the history.
 SHELL_ONLY = ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.replace", "location.href =",
-              "DOMContentLoaded", "document.addEventListener", "history.pushState", "history.back(")
-PAGE_CALL = re.compile(r'Life\.page\("([a-z_]+)"')
-PAGE_LIST = re.compile(r"\[([^\]]+)\]\.forEach\(function \(name\) \{\s*Life\.page\(name,")
+              "DOMContentLoaded", "history.pushState", "history.back(", "innerHTML",
+              "dangerouslySetInnerHTML", "eval(", "new Function(")
+DEFINE = re.compile(r'definePage\("([a-z_]+)", ')
+DRAWN = re.compile(r'page\(request, "([a-z_]+)"')
 
 
-def source(name: str) -> str:
-    return SCRIPTS[name].read_text(encoding="utf-8")
+def sources() -> dict[str, str]:
+    """Every React source of the domains (not the shell's own core/web/ui), by its path under life/."""
+    return {path.relative_to(SRC).as_posix(): path.read_text(encoding="utf-8")
+            for path in sorted(SRC.rglob("*.ts*")) if path.suffix in (".ts", ".tsx")
+            and "node_modules" not in path.parts and not path.relative_to(SRC).as_posix().startswith("core/web/ui/")}
 
 
-def pages_of(name: str) -> set[str]:
-    """The pages a script registers a part for: Life.page("x", ...) and [..].forEach(... Life.page(name, ...))."""
-    text = source(name)
-    names = set(PAGE_CALL.findall(text))
-    for listed in PAGE_LIST.findall(text):
-        names |= set(re.findall(r'"([a-z_]+)"', listed))
-    return names
+def pages() -> dict[str, str]:
+    """{page name: file} of every definePage."""
+    out: dict[str, str] = {}
+    for path in sorted(SRC.rglob("*.page.tsx")):
+        names = DEFINE.findall(path.read_text(encoding="utf-8"))
+        assert len(names) == 1, f"{path.name} registers {names}: one page per file"
+        assert names[0] not in out, f"{names[0]!r} is registered by {out.get(names[0])} and {path.name}"
+        out[names[0]] = path.name
+    return out
 
 
-def templates() -> dict[str, str]:
-    return {path.name: path.read_text(encoding="utf-8") for path in SRC.rglob("templates/*.html")}
-
-
-def test_there_are_page_scripts_and_no_name_is_used_twice():
+def test_the_scripts_are_the_shells_and_the_build():
     every = [path.name for path in SRC.rglob("static/*.js")]
     assert len(every) == len(set(every))  # static files are found by name alone
-    assert LIBRARIES <= set(every)  # the page scripts go one by one as their pages turn React
+    assert set(every) == SCRIPTS, "a page is a ui/<x>.page.tsx now, not a script in static/"
 
 
-@pytest.mark.parametrize("name", sorted(SCRIPTS))
-def test_a_page_script_registers_itself_and_leaves_the_page_to_the_shell(name):
-    text = source(name)
-    assert pages_of(name), f"{name} registers for no page (Life.page)"
-    # every part can be redrawn under: a page is patched in place only when all its parts have update,
-    # and one part without it has the whole page drawn anew at every change (typed text and open panels go)
-    parts = len(re.findall(r"(?<![a-z])mount: ", text))
-    assert parts >= 1 and len(re.findall(r"\bupdate: ", text)) >= parts, f"{name}: a part without update"
-    for words in SHELL_ONLY:
-        assert words not in text, (name, words)
-    # what is bound outside the page's root is taken off again
-    for target in ("window", "document"):
-        bound = len(re.findall(rf"\b{target}\.addEventListener\(", text))
-        assert bound == len(re.findall(rf"\b{target}\.removeEventListener\(", text)), (name, target)
+def test_every_page_the_server_draws_is_registered_and_the_other_way_round():
+    drawn = set()
+    for path in SRC.rglob("*.py"):
+        drawn |= set(DRAWN.findall(path.read_text(encoding="utf-8")))
+    registered = set(pages())
+    assert len(registered) >= 20
+    assert drawn == registered, (sorted(drawn - registered), sorted(registered - drawn))
 
 
-@pytest.mark.parametrize("name", sorted(SCRIPTS))
-def test_a_page_script_is_loaded_by_the_pages_it_registers_for(name):
-    pages, drawn = pages_of(name), templates()
-    for page in sorted(pages):
-        assert f"{page}.html" in drawn, f"{name} registers for {page!r}, which is no page"
-        assert f"static_url('{name}')" in drawn[f"{page}.html"], f"{page}.html does not load {name}"
+def test_a_page_leaves_the_shell_to_the_shell():
+    found = sources()
+    assert any(name.endswith(".page.tsx") for name in found)
+    for name, text in found.items():
+        for words in SHELL_ONLY:
+            assert words not in text, (name, words)
+        # what is bound outside the page's tree is taken off again
+        for target in ("window", "document"):
+            bound = len(re.findall(rf"\b{target}\.addEventListener\(", text))
+            assert bound == len(re.findall(rf"\b{target}\.removeEventListener\(", text)), (name, target)
+        assert text.count("setInterval(") == text.count("clearInterval("), (name, "setInterval")
+        assert "window.Life" not in text and "window.LifeUI" not in text, (name, "through core/web/ui/life.ts")
 
 
-def test_every_script_a_page_loads_is_there():
-    known = set(SCRIPTS) | LIBRARIES
-    for name, text in templates().items():
-        for script in re.findall(r"static_url\('([^']+\.js)'\)", text):
-            assert script in known, f"{name} loads {script}, which is no script"
-
-
-def test_the_shell_alone_reloads_a_page():
-    for path in SRC.rglob("static/*.js"):
-        if path.name != "app.js":
-            assert "location.reload" not in path.read_text(encoding="utf-8"), path.name
+def test_the_templates_left_run_no_script_of_their_own():
+    names = {path.name for path in SRC.rglob("templates/*.html")}
+    # the frame (base, react), and the pages drawn before or outside a member's session
+    assert names == {"base.html", "react.html", "error.html", "login.html", "setup.html", "join.html"}, names
     for path in SRC.rglob("templates/*.html"):
         text = path.read_text(encoding="utf-8")
         assert "location.reload" not in text and "DOMContentLoaded" not in text, path.name
+        for tag in re.findall(r"<script\b[^>]*>", text):
+            assert "src=" in tag or 'type="application/json"' in tag, (path.name, tag)

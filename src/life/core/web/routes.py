@@ -161,7 +161,7 @@ def push_off(ctx, endpoint: str) -> dict:
 
 
 def _test_told(ctx, args, result) -> dict:
-    """What the chat says of a test notice: the four things the 알림 card says (settings.js)."""
+    """What the chat says of a test notice: the four things the 알림 card says (assistant/settings/ui/settings.section.tsx)."""
     if result.get("sent"):
         return {"text": "테스트 알림을 보냈어요."}
     if result.get("removed"):

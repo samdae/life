@@ -8,7 +8,7 @@ apps only through the registry. docs/impl/00-ground-rules.md.
 
 A crossing that has to stay for a while is written down in KNOWN with where it ends. The test fails
 for a new crossing, and also when a KNOWN line no longer happens, so the list only gets shorter.
-Today there is none.
+Today there is none. The same rules hold for the templates and for the React sources (ui/*.tsx).
 """
 
 from __future__ import annotations
@@ -148,6 +148,54 @@ def test_templates_take_pieces_from_below_only():
         f"  {pair}: {', '.join(lines)}" for pair, lines in sorted(new.items()))
     gone = sorted(set(KNOWN_TEMPLATES) - set(found))
     assert not gone, f"put right, so take them out of KNOWN_TEMPLATES in tests/test_layers.py: {gone}"
+
+
+# --- React sources (ui/*.tsx, *.ts) -------------------------------------------------------------------
+
+_TS_IMPORT = re.compile(r"""^\s*(?:import|export)\s+(?:[^"';]+?\s+from\s+)?["'](\.[^"']+)["']""", re.M)
+
+
+def _ts_domain(path: Path) -> str | None:
+    """'life/apps/stocks/ui/parts.tsx' -> 'apps.stocks'; life/boot.tsx (the assembly) -> None."""
+    rel = path.relative_to(LIFE).with_suffix("")
+    return domain_of("life." + ".".join(rel.parts))
+
+
+def ts_crossings() -> dict[str, list[str]]:
+    """{'from -> to': ['file: what', ...]} for every relative import of a React source against the rules."""
+    out: dict[str, list[str]] = {}
+    for path in sorted(LIFE.rglob("*.ts*")):
+        if path.suffix not in (".ts", ".tsx") or "node_modules" in path.parts:
+            continue
+        here = _ts_domain(path)
+        if here is None:
+            continue                                    # boot.tsx finds every page and part
+        for spec in sorted(set(_TS_IMPORT.findall(path.read_text(encoding="utf-8")))):
+            target = (path.parent / spec).resolve()
+            where = f"{path.relative_to(SRC).as_posix()}: {spec}"
+            if not target.is_relative_to(LIFE.resolve()):
+                out.setdefault(f"{here} -> outside", []).append(where)
+                continue
+            there = _ts_domain(LIFE / target.relative_to(LIFE.resolve()))
+            if there is None:
+                out.setdefault(f"{here} -> top", []).append(where)
+            elif against(here, there):
+                out.setdefault(f"{here} -> {there}", []).append(where)
+    return out
+
+
+def test_react_sources_import_downward_only():
+    found = ts_crossings()
+    assert not found, "React imports against the layers (docs/impl/00-ground-rules.md):\n" + "\n".join(
+        f"  {pair}\n" + "\n".join(f"    {line}" for line in lines) for pair, lines in sorted(found.items()))
+
+
+def test_the_react_import_pattern_sees_every_form():
+    text = ('import { a } from "./a";\nimport {\n  b,\n} from "../b";\nimport "./c";\nexport { d } from "./d";\n'
+            'import React from "react";')
+    assert _TS_IMPORT.findall(text) == ["./a", "../b", "./c", "./d"]
+    assert _ts_domain(LIFE / "apps" / "stocks" / "ui" / "parts.tsx") == "apps.stocks"
+    assert _ts_domain(LIFE / "core" / "web" / "ui" / "page.tsx") == "core" and _ts_domain(LIFE / "boot.tsx") is None
 
 
 def test_against():

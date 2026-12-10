@@ -13,7 +13,8 @@
   var slice = function (list) { return Array.prototype.slice.call(list); };
   function report(e) { if (window.console && console.error) console.error(e); }
 
-  /* ---- pages: a page's script says what to do when its page is on screen ----
+  /* ---- pages: what to do when a page is on screen. Every page is React now: definePage(name, ...)
+       (core/web/ui/page.tsx) registers it here, and its parts (frames, 설정 sections) come with it.
        Life.page("questions", {
          mount: function (root) { ... },     // the page is on screen; root is <main id="main">
          unmount: function () { ... },       // it leaves: stop timers, streams, listeners outside root
@@ -735,7 +736,7 @@
     return window.LifeUI ? window.LifeUI.confirm(message, opts) : Promise.resolve(window.confirm(message));
   };
 
-  /* ---- push helpers (used by settings.js and the silent re-subscribe below) ---- */
+  /* ---- push helpers (used by 설정's 알림 card through core/web/ui/life.ts push(), and the silent re-subscribe below) ---- */
   function keyToBytes(base64url) {
     var padding = "=".repeat((4 - (base64url.length % 4)) % 4);
     var raw = atob((base64url + padding).replace(/-/g, "+").replace(/_/g, "/"));

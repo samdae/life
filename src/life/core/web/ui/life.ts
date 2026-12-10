@@ -22,3 +22,5 @@ export const go = (url: string, options?: { replace?: boolean }): Promise<boolea
 export const toast = (message: string, opts?: any) => window.Life.toast(message, opts);
 export const confirm = (message: string, opts?: any): Promise<boolean> => window.Life.confirm(message, opts);
 export const ui = (): any => window.LifeUI;
+/* this device's web push (app.js Life.push): supported(), current(), subscribe(), unsubscribe() */
+export const push = (): any => window.Life.push;

@@ -1,6 +1,6 @@
 /* Runs first inside an app's frame (life.tools.appkit.screen.compose). The frame is sandboxed: no
    network, no storage, no cookies. Its only way to data is window.life, which asks the page
-   around it (static/appframe.js) with postMessage; that page reads and writes life's database. */
+   around it (ui/frames.tsx) with postMessage; that page reads and writes life's database. */
 (function () {
   "use strict";
   var boot = window.__LIFE_BOOT__ || {};

@@ -526,9 +526,9 @@ def test_static_javascript_has_a_script_content_type(anon_client):
 
 
 def test_javascript_sends_the_x_life_header_through_one_wrapper(anon_client):
+    # the React pages ask through core/web/ui/life.ts, which calls Life.api (tests/web/test_page_scripts.py)
     scripts = {n: anon_client.get(f"/static/{n}").text
-               for n in ("app.js", "fields.js", "profile.js", "questions.js", "ask.js", "settings.js",
-                         "chat.js", "apps.js", "life-ui.js", "gallery.js")}
+               for n in ("app.js", "motion.js", "sw.js", "life-ui.js", "life-react.js")}
     assert '"X-Life": "1"' in scripts["app.js"]
     for name, source in scripts.items():
         if name != "app.js":

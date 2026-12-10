@@ -1,7 +1,7 @@
 /* The cards of 설정 this domain owns: 화면 테마, 알림, AI 모델 (the admin), 모델 사용량 (the admin), life 정보. */
 import { Fragment, useEffect, useState } from "react";
 import { ktokens } from "../../../core/web/ui/fmt";
-import { api, refresh, toast } from "../../../core/web/ui/life";
+import { api, push as devicePush, refresh, toast } from "../../../core/web/ui/life";
 import { BusyButton, ErrorLine, has, messageOf, useBusy } from "../../../core/web/ui/page";
 import { defineSection, useChoice } from "../../../core/web/ui/sections";
 
@@ -48,7 +48,7 @@ const PUSH_SAYS: Record<string, string> = {
 };
 
 async function readPush(): Promise<string> {
-  const push = window.Life.push;
+  const push = devicePush();
   if (!push.supported()) return "none";
   if (Notification.permission === "denied") return "denied";
   let subscription = null;
@@ -80,8 +80,8 @@ function Push({ data }: { data: any }) {
       setState(await readPush());
     });
   }
-  const on = () => work("on", () => window.Life.push.subscribe());
-  const off = () => work("off", () => window.Life.push.unsubscribe());
+  const on = () => work("on", () => devicePush().subscribe());
+  const off = () => work("off", () => devicePush().unsubscribe());
   const test = () => work("test", async () => {
     const result = await api("POST", "/api/push/test");
     if (result.sent) toast("테스트 알림을 보냈어요.");

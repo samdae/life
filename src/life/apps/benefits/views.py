@@ -1,6 +1,6 @@
 """정부 혜택 as its pages show it: the briefing as tiers and categories, the benefits in use, an item, the judging
 questions, what was filtered out, the benefits that relate to an app, its cards of 설정, and the frame of the
-app's pages (sysapp.html). The briefing and the chat read the first ones too.
+app's pages (ui/sysapp.frame.tsx). The briefing and the chat read the first ones too.
 
 docs/impl/30-apps-benefits.md"""
 
