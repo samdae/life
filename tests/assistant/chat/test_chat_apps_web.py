@@ -13,7 +13,7 @@ from life.assistant.chat import repo as chat_repo
 from life.core.profile import repo as profile_repo
 from life.apps.benefits.repo import member as benefit_repo
 
-from tests.support.web import XLIFE, make_entry
+from tests.support.web import has_tag, XLIFE, make_entry
 
 
 def ledger() -> dict:
@@ -88,7 +88,7 @@ def test_the_theme_follows_the_phone_until_one_is_chosen(client):
     assert '<html lang="ko" data-nav="tab" data-tab-index="1">' in page  # no data-theme: the phone decides
     assert '<meta name="color-scheme" content="light dark">' in page
     assert page.count('name="theme-color"') == 2  # one per phone theme, the colour of the page's top edge
-    assert 'name="theme" value="system" checked' in client.get("/settings").text
+    assert has_tag(client.get("/settings").text, "input", name="theme", value="system", checked=True)
     assert client.post("/api/prefs/theme", json={"value": "blue"}, headers=XLIFE).status_code == 400
     assert client.post("/api/prefs/theme", json={"value": "dark"}).status_code == 403  # no X-Life
     r = client.post("/api/prefs/theme", json={"value": "dark"}, headers=XLIFE)
@@ -96,7 +96,7 @@ def test_the_theme_follows_the_phone_until_one_is_chosen(client):
     page = client.get("/briefing").text
     assert '<html lang="ko" data-theme="dark" data-nav="tab"' in page and '<meta name="color-scheme" content="dark">' in page
     assert '<meta name="theme-color" content="#17141f">' in page and page.count('name="theme-color"') == 1
-    assert 'name="theme" value="dark" checked' in client.get("/settings").text
+    assert has_tag(client.get("/settings").text, "input", name="theme", value="dark", checked=True)
 
 
 def test_pages_load_the_component_kit_before_their_own_files(client):

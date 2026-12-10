@@ -139,5 +139,5 @@ APP.answer_context = ask.context
 APP.subjects = ask.subjects
 APP.frame = views.frame
 registry.add_app_links(views.app_links)
-registry.add_settings_section("runs", 70, "_settings_runs.html", views.settings_runs)
-registry.add_settings_section("kinds", 90, "_settings_kinds.html", views.settings_kinds, script="benefits.js")
+registry.add_settings_section("runs", 70, views.settings_runs)
+registry.add_settings_section("kinds", 90, views.settings_kinds)

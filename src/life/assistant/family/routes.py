@@ -134,5 +134,5 @@ def _settings(ctx, request) -> dict:
             "least_percent": round(fields.BENEFIT_MIN_SHARE * 100)}
 
 
-registry.add_settings_section("family", 20, "_settings_family.html", _settings, script="family.js")
-registry.add_settings_section("account", 120, "_settings_account.html", script="family.js")
+registry.add_settings_section("family", 20, _settings)
+registry.add_settings_section("account", 120)

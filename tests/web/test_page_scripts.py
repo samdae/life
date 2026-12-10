@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 
 import life
-from life import boot
 
 SRC = Path(life.__file__).parent
 # Not page scripts: the shell itself, what it loads on every page, and helpers a page script calls.
@@ -51,14 +50,6 @@ def templates() -> dict[str, str]:
     return {path.name: path.read_text(encoding="utf-8") for path in SRC.rglob("templates/*.html")}
 
 
-def settings_scripts() -> set[str]:
-    """The scripts the cards of 설정 bring (registry.add_settings_section(..., script=...))."""
-    from life.core import registry
-
-    boot.load()
-    return {section.script for section in registry.settings_sections() if section.script}
-
-
 def test_there_are_page_scripts_and_no_name_is_used_twice():
     every = [path.name for path in SRC.rglob("static/*.js")]
     assert len(every) == len(set(every))  # static files are found by name alone
@@ -83,11 +74,10 @@ def test_a_page_script_registers_itself_and_leaves_the_page_to_the_shell(name):
 
 @pytest.mark.parametrize("name", sorted(SCRIPTS))
 def test_a_page_script_is_loaded_by_the_pages_it_registers_for(name):
-    pages, drawn, on_settings = pages_of(name), templates(), settings_scripts()
+    pages, drawn = pages_of(name), templates()
     for page in sorted(pages):
         assert f"{page}.html" in drawn, f"{name} registers for {page!r}, which is no page"
-        loaded = f"static_url('{name}')" in drawn[f"{page}.html"]
-        assert loaded or (page == "settings" and name in on_settings), f"{page}.html does not load {name}"
+        assert f"static_url('{name}')" in drawn[f"{page}.html"], f"{page}.html does not load {name}"
 
 
 def test_every_script_a_page_loads_is_there():
@@ -95,7 +85,6 @@ def test_every_script_a_page_loads_is_there():
     for name, text in templates().items():
         for script in re.findall(r"static_url\('([^']+\.js)'\)", text):
             assert script in known, f"{name} loads {script}, which is no script"
-    assert settings_scripts() <= set(SCRIPTS)
 
 
 def test_the_shell_alone_reloads_a_page():

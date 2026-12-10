@@ -13,15 +13,17 @@ from life.assistant.settings import actions as settings_actions
 from life.assistant.settings import views
 from life.core import actions, push, registry
 from life.core.context import Ctx
-from life.core.web.server import THEME_CHOICES, as_dict, bad_request, me_db, render
+from life.core.web import server
+from life.core.web.server import THEME_CHOICES, as_dict, bad_request, me_db
 
 router = APIRouter()
 
 
 @router.get("/settings")
 def settings_page(request: Request, me=Depends(me_db)):
-    """Every section a domain registered, in its order. A section whose context answers None is not
-    for this member and is left out, with its script."""
+    """Every section a domain registered, in its order, with what they draw from (one namespace: a card
+    may read what another's context gave, as 계정 reads 가족's `family`). A section whose context answers
+    None is not for this member and is left out."""
     sections, context = [], {}
     with Ctx.of(request, me) as ctx:
         for section in registry.settings_sections():
@@ -30,8 +32,8 @@ def settings_page(request: Request, me=Depends(me_db)):
                 continue
             context.update(names)
             sections.append(section)
-    scripts = list(dict.fromkeys(s.script for s in sections if s.script))
-    return render(request, "settings.html", tab="settings", sections=sections, scripts=scripts, **context)
+    data = {**context, "sections": [s.key for s in sections], "theme": server.theme_of(request)}
+    return server.page(request, "settings", data, title="설정 · life", tab="settings")
 
 
 @router.post("/api/prefs/theme")
@@ -73,8 +75,8 @@ def _usage(ctx, request) -> dict:
     return {"model_usage": views.model_usage_view() if ctx.is_admin else None}
 
 
-registry.add_settings_section("theme", 40, "_settings_theme.html", script="settings.js")
-registry.add_settings_section("push", 60, "_settings_push.html", _push, script="settings.js")
-registry.add_settings_section("models", 75, "_settings_models.html", _models, script="settings.js")
-registry.add_settings_section("usage", 80, "_settings_usage.html", _usage)
-registry.add_settings_section("about", 130, "_settings_about.html")
+registry.add_settings_section("theme", 40)
+registry.add_settings_section("push", 60, _push)
+registry.add_settings_section("models", 75, _models)
+registry.add_settings_section("usage", 80, _usage)
+registry.add_settings_section("about", 130)

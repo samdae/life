@@ -3,6 +3,9 @@ domain's own sections show."""
 
 from __future__ import annotations
 
+import json
+import re
+
 from life.assistant.settings import views
 from life.core import registry
 
@@ -19,25 +22,46 @@ def test_the_page_draws_each_domains_section_in_its_order(client):
     assert [s.key for s in registry.settings_sections()] == sorted(orders, key=lambda k: (orders[k], k))
 
 
-def test_a_section_is_drawn_at_its_place_and_left_out_with_its_script_when_it_answers_none(client, monkeypatch):
+def _sent(client) -> dict:
+    raw = client.raw("/settings").text
+    return json.loads(raw.split("data-page-data>")[1].split("</script>")[0])["data"]
+
+
+def test_a_section_is_listed_at_its_place_with_what_it_draws_from_and_left_out_when_it_answers_none(client, monkeypatch):
     monkeypatch.setattr(registry, "_settings", dict(registry._settings))  # this test's own copy of the list
     asked, show = [], {"on": True}
 
     def context(ctx, request):
         asked.append((ctx.member_id, ctx.is_admin, request.url.path))
-        return {} if show["on"] else None
+        return {"scratch_note": "여기"} if show["on"] else None
 
-    # a section of some domain: a partial found by name (here the life 정보 card once more) and a script
-    registry.add_settings_section("scratch", 45, "_settings_about.html", context, script="profile.js")
-    page = client.get("/settings").text
-    assert page.count('<h2 id="h-about">') == 2
-    assert page.index('id="theme"') < page.index('<h2 id="h-about">') < page.index('id="assistant"')
-    assert page.count("/static/profile.js") == 1 and page.count("/static/settings.js") == 1
+    # a section of some domain: a key (its part is defineSection("settings", key, …)) and what it draws from
+    registry.add_settings_section("scratch", 45, context)
+    data = _sent(client)
+    keys = data["sections"]
+    assert keys.index("theme") < keys.index("scratch") < keys.index("assistant") and data["scratch_note"] == "여기"
     assert asked == [(1, True, "/settings")]
 
     show["on"] = False  # not for this member
+    data = _sent(client)
+    assert "scratch" not in data["sections"] and "scratch_note" not in data
+
+
+def test_every_section_has_its_part_and_the_page_draws_them_all(client):
+    """Each key the server lists is a defineSection of some ui/*.section.tsx (else the card would be
+    missing without an error), and the parts are loaded before the page draws (boot.tsx)."""
+    from pathlib import Path
+
+    import life
+
+    defined = set()
+    for path in Path(life.__file__).parent.rglob("ui/*.section.tsx"):
+        defined |= set(re.findall(r'defineSection\("settings", "(\w+)"', path.read_text(encoding="utf-8")))
+    assert {s.key for s in registry.settings_sections()} <= defined
     page = client.get("/settings").text
-    assert page.count('<h2 id="h-about">') == 1 and "/static/profile.js" not in page
+    for mark in ('id="me"', 'id="family"', 'id="home"', 'id="theme"', 'id="assistant"', 'id="push"', 'id="runs"',
+                 'id="models"', 'id="usage"', 'id="h-kinds"', 'id="account"', 'id="h-about"'):
+        assert mark in page, mark
 
 
 def test_model_usage_says_which_model_runs_what(life_home, monkeypatch):

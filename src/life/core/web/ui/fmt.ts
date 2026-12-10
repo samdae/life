@@ -119,8 +119,17 @@ export function ktokens(value: any): string {
   const n = typeof value === "number" ? Math.trunc(value) : parseInt(value, 10);
   if (Number.isNaN(n)) return value == null ? "" : String(value);
   if (n < 10000) return n.toLocaleString("en-US");
-  if (n < 100000000) return trim((n / 10000).toFixed(1)) + "만";
-  return trim((n / 100000000).toFixed(2)) + "억";
+  if (n < 100000000) return trim(halfEven(n, 1000, 1)) + "만";
+  return trim(halfEven(n, 1000000, 2)) + "억";
+}
+
+/* n / (step * 10^digits) with `digits` decimals, a tie going to the even digit as Python's format does */
+function halfEven(n: number, step: number, digits: number): string {
+  let units = Math.floor(n / step);
+  const rest = n - units * step;
+  if (rest * 2 > step || (rest * 2 === step && units % 2 === 1)) units += 1;
+  const scale = 10 ** digits;
+  return `${Math.floor(units / scale)}.${String(units % scale).padStart(digits, "0")}`;
 }
 
 export function groupInt(value: any): string {

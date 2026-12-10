@@ -415,7 +415,7 @@ def test_settings_page_shows_runs(client, me_conn):
     html = client.get("/settings").text
     assert "완료" in html and "오류" in html and "연결 실패" in html
     assert "<b>연결 실패</b>" not in html
-    assert "&#34;judged&#34;: 3" in html  # autoescaped JSON of the stats
+    assert '"judged": 3' in html  # the JSON of the stats, as text
     runs_repo.start_run(me_conn, "daily")
     html = client.get("/settings").text
     assert "지금 실행 중이에요" in html and "data-running" not in html  # no 지금 실행 panel any more
@@ -508,7 +508,7 @@ def test_a_changed_static_file_gets_a_new_address(tmp_path, monkeypatch):
 
 def test_templates_never_name_a_static_file_directly():
     templates = [t for folder in server.TEMPLATE_DIRS for t in folder.glob("*.html")]
-    assert len(templates) > 40
+    assert len(templates) > 10  # fewer as the pages turn React (ui/*.page.tsx)
     for template in templates:
         assert '"/static/' not in template.read_text(encoding="utf-8"), template.name
 
@@ -620,8 +620,8 @@ def test_start_up_puts_back_questions_left_running(life_home, me_conn):
     assert chat_repo.get_ask(me_conn, ask_id)["status"] == "queued"
 
 
-def test_settings_loads_the_script_of_every_section_once(client):
+def test_settings_is_drawn_by_react_with_no_page_script(client):
     page = client.get("/settings").text
     for name in ("settings.js", "family.js", "suggest.js", "home-prefs.js", "apps-settings.js"):
-        assert page.count(f'<script src="/static/{name}?v=') == 1, name
-    assert 'data-page="settings"' in page
+        assert f"/static/{name}" not in page, name  # its cards are ui/*.section.tsx of their domains
+    assert 'data-page="settings"' in page and 'id="theme"' in page and 'id="account"' in page

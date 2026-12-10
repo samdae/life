@@ -17,10 +17,13 @@ def test_the_card_lists_every_member_with_how_far_their_profile_is(me_conn, wife
     mine, hers = view["members"]
     assert mine["enough"] is True and mine["percent"] >= 30
     assert hers["enough"] is False and hers["percent"] == 0 and hers["has_password"] is True
-    assert view["me"] is me and view["invite_days"] == 3 and view["invites"] == []
+    # the page carries only what the cards draw of the one looking (never the session or a password)
+    assert view["me"] == {"id": 1, "name": me["name"], "is_admin": True}
+    assert view["invite_days"] == 3 and view["invites"] == []
 
     family_repo.create_invite(me_conn, "엄마", created_by=1)
-    assert [i["name"] for i in views.family_view(me_conn, me)["invites"]] == ["엄마"]  # the admin sees them
+    invites = views.family_view(me_conn, me)["invites"]
+    assert [i["name"] for i in invites] == ["엄마"] and set(invites[0]) == {"id", "name", "expires_at"}  # the admin sees them
 
     with Ctx.for_member(wife) as ctx:  # the same card for her: no invitations, the same numbers
         seen_by_her = views.family_view(ctx.me, family_repo.get_member(ctx.me, wife))

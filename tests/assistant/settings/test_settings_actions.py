@@ -12,7 +12,7 @@ from life.core.context import Ctx
 from life.core.db import kv
 from life.core.web.server import KV_THEME
 
-from tests.support.web import XLIFE
+from tests.support.web import has_tag, XLIFE
 
 CHOOSE = "화면 테마는 시스템, 밝게, 어둡게 중에서 골라 주세요."
 
@@ -30,11 +30,11 @@ def test_the_theme_is_set_by_the_screen_and_by_the_chat(client, me_conn):
     assert actions.run(ctx, "prefs.theme", {"value": "light"}, source="chat") == {"ok": True, "value": "light"}
     assert kv.get(me_conn, KV_THEME) == "light"
     page = client.get("/settings").text
-    assert 'data-theme="light"' in page and 'name="theme" value="light" checked' in page
+    assert 'data-theme="light"' in page and has_tag(page, "input", name="theme", value="light", checked=True)
 
     assert "휴대폰 설정" in actions.describe(ctx, "prefs.theme", {"value": "system"})["text"]
     assert actions.run(ctx, "prefs.theme", {"value": "system"}, source="chat")["value"] == "system"
-    assert 'name="theme" value="system" checked' in client.get("/settings").text
+    assert has_tag(client.get("/settings").text, "input", name="theme", value="system", checked=True)
 
 
 def test_a_theme_that_is_none_of_the_three_is_refused(client, me_conn):

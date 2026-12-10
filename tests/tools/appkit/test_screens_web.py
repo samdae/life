@@ -147,7 +147,7 @@ def test_the_page_scripts_keep_the_page_rules():
     """Nothing reloads the document or works at load, and every part can be refreshed in place: one part
     without update makes the shell draw its whole page anew (and an app's frame load again)."""
     static = Path(__file__).parents[3] / "src/life/tools/appkit/static"
-    for name in ("apps.js", "appframe.js", "apps-settings.js"):
+    for name in ("apps.js", "appframe.js"):  # 지운 앱 of 설정 is React (ui/apps.section.tsx)
         source = (static / name).read_text(encoding="utf-8")
         for word in ("location.reload", "location.assign", "location.href", "DOMContentLoaded"):
             assert word not in source, (name, word)

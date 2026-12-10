@@ -63,4 +63,4 @@ def _settings(ctx, request) -> dict:
             "share": fields.completeness(profile), "least_percent": round(fields.BENEFIT_MIN_SHARE * 100)}
 
 
-registry.add_settings_section("me", 10, "_settings_me.html", _settings)
+registry.add_settings_section("me", 10, _settings)

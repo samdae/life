@@ -116,12 +116,12 @@ def test_the_intro_answer_and_the_settings(client, me_conn):
 def test_the_settings_offer_three_kinds_and_an_old_page_does_no_harm(client, me_conn):
     page = client.get("/settings").text
     for kind, label in (("app_idea", "새 앱 아이디어"), ("shared_app", "가족이 만든 앱"), ("interest_news", "관심 소식")):
-        assert f'name="nudge_kind" value="{kind}" checked><span>{label}</span>' in page
+        assert has_tag(page, "input", name="nudge_kind", value=kind, checked=True) and f"<span>{label}</span>" in page
     assert page.count('name="nudge_kind"') == 3
     assert 'value="benefit"' not in page and 'value="app_care"' not in page and "앱 챙기기" not in page
     # a page opened before the two kinds went still sends their boxes: they are dropped, not refused
     r = client.post("/api/prefs/nudge", json={"kinds": ["app_idea", "benefit", "app_care"]}, headers=XLIFE)
     assert r.status_code == 200 and r.json()["kinds"] == ["app_idea"]
     page = client.get("/settings").text
-    assert 'name="nudge_kind" value="app_idea" checked>' in page
-    assert 'name="nudge_kind" value="shared_app"><span>' in page
+    assert has_tag(page, "input", name="nudge_kind", value="app_idea", checked=True)
+    assert has_tag(page, "input", name="nudge_kind", value="shared_app") and not has_tag(page, "input", value="shared_app", checked=True)

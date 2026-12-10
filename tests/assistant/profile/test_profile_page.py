@@ -65,55 +65,7 @@ def test_the_settings_card_says_how_far_and_links_to_the_page(client, me_conn, r
     assert re.search(r"\d+개 중 \d+개 채움 · 내 정보 \d+% · 혜택을 찾고 있어요", page)
 
 
-# --- the scripts of these four domains are pages of the shell (docs/impl/00-ground-rules.md 7) --------
-
-PAGE_SCRIPTS = {"settings.js": "settings", "family.js": "settings", "suggest.js": "settings"}
-
-
-def _script(client, name: str) -> str:
-    r = client.get(f"/static/{name}")
-    assert r.status_code == 200 and "javascript" in r.headers["content-type"], name
-    return re.sub(r"/\*.*?\*/", "", r.text, flags=re.S)  # without its comments
-
-
-def test_each_script_registers_its_page_and_keeps_nothing_between_showings(client):
-    for name, page in PAGE_SCRIPTS.items():
-        code = _script(client, name)
-        # mount, update (the page was drawn again in place) and unmount: with update on every part the
-        # shell patches the page in place instead of drawing it anew
-        assert f'Life.page("{page}", {{' in code, name
-        for part in ("mount: function (root)", "update: function (root)", "unmount: function ()"):
-            assert code.count(part) == 1, (name, part)
-        # nothing runs at load or reaches past the page: not the document, not the window, not the address
-        for banned in ("DOMContentLoaded", "document.", "window.addEventListener", "location.", "fetch(",
-                       "setInterval(", "setTimeout("):
-            assert banned not in code, (name, banned)
-
-
-def test_each_script_listens_on_the_page_only_and_stops_when_it_leaves(client):
-    """A listener on the page's root finds a card's elements when something is pressed, so a card the
-    shell drew again in place needs no binding again; unmount takes every listener off."""
-    for name in PAGE_SCRIPTS:
-        code = _script(client, name)
-        added = re.findall(r"(\w+)\.addEventListener\((\"\w+\", \w+)\)", code)
-        assert added and {who for who, _ in added} == {"root"}, (name, added)
-        removed = re.findall(r"(\w+)\.removeEventListener\((\"\w+\", \w+)\)", code)
-        assert sorted(what for _, what in added) == sorted(what for _, what in removed), name
-        assert {who for who, _ in removed} == {"page"}, name
-        assert code.count(".addEventListener(") == len(added), name  # none of another shape
-
-
-def test_the_page_is_asked_for_again_only_after_the_button_is_free(client):
-    """Life.refresh() comes once Life.busy is over, never inside its work."""
-    family = _script(client, "family.js")
-    assert family.count("Life.refresh()") == 1
-    assert re.search(r"\}, busyLabel\)\.then\(function \(\) \{\s*if \(ok\) Life\.refresh\(\);\s*\}\);", family)
-    # the theme and AI 모델: no busy button; saved, then brought over by the shell (a refusal is not)
-    settings = _script(client, "settings.js")
-    assert settings.count("Life.refresh()") == 2 and "data-theme" not in settings.replace("[data-theme-panel]", "")
-    assert re.search(r"modelsError\(e\.message\);\s*return;\s*\}\s*Life\.toast\(\"바꿨어요\.\"\);\s*Life\.refresh\(\);", settings)
-    for name in ("suggest.js",):  # this one leaves the redraw to the shell
-        assert "Life.refresh" not in _script(client, name), name
+# --- 설정's cards (React: each domain's ui/*.section.tsx) ------------------------------------------------
 
 
 def test_rows_that_come_and_go_carry_a_key(client, me_conn):

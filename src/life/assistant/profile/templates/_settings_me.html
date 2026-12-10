@@ -1,8 +1,0 @@
-{# 설정 > one section, drawn by settings.html in the order of registry.settings_sections(). #}
-<section class="card" id="me" aria-labelledby="h-me">
-  <h2 id="h-me">내 정보</h2>
-  <p class="card-why">모든 앱이 함께 쓰는 나에 대한 정보예요. 혜택 판정과 브리핑이 여기에 기대고, 앱을 마무리하면 바뀐 값을 제안해요.</p>
-  <ul class="list">
-    <li class="list-row"><a href="/profile"><span class="list-main">프로필</span><span class="list-sub">{% if profile_filled %}{{ profile_total }}개 중 {{ profile_filled }}개 채움{% else %}아직 비어 있어요{% endif %} · 내 정보 {{ share.percent }}% · {% if share.enough %}혜택을 찾고 있어요{% else %}{{ least_percent }}%부터 혜택을 찾아요 ({{ share.needed }}개 더){% endif %}</span></a></li>
-  </ul>
-</section>

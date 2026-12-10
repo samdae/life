@@ -201,19 +201,16 @@ def app_links(ctx, app_row: dict) -> list[dict]:
 class SettingsSection:
     """One card of 설정, brought by the domain that owns what it shows."""
 
-    key: str
+    key: str                                     # its part: defineSection("settings", key, …) in a ui/*.section.tsx
     order: int                                   # where it stands on the page (10, 20, ...)
-    template: str                                # the partial that draws it (found by name)
-    context: Callable[[Any, Any], Any] | None = None   # (ctx, request) -> names for it; None hides it
-    script: str | None = None                    # its JS file (found by name), a part of Life.page("settings")
+    context: Callable[[Any, Any], Any] | None = None   # (ctx, request) -> what it draws from; None hides it
 
 
 _settings: dict[str, SettingsSection] = {}
 
 
-def add_settings_section(key: str, order: int, template: str,
-                         context: Callable[[Any, Any], Any] | None = None, script: str | None = None) -> None:
-    _settings[key] = SettingsSection(key, order, template, context, script)
+def add_settings_section(key: str, order: int, context: Callable[[Any, Any], Any] | None = None) -> None:
+    _settings[key] = SettingsSection(key, order, context)
 
 
 def settings_sections() -> list[SettingsSection]:

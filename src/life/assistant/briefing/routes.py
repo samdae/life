@@ -72,6 +72,6 @@ def app_order(request: Request, payload: Any = Body(default=None), me=Depends(me
     return _act(request, me, "prefs.app_order", payload, ("order",))
 
 
-registry.add_settings_section("home", 30, "_settings_home.html", lambda ctx, request: {
-    "home_screen": kv.get(ctx.me, hub.KV_HOME) or hub.HOME_CHOICES[0]}, script="home-prefs.js")
+registry.add_settings_section("home", 30, lambda ctx, request: {
+    "home_screen": kv.get(ctx.me, hub.KV_HOME) or hub.HOME_CHOICES[0]})
 registry.add_worker(remind.start_worker)

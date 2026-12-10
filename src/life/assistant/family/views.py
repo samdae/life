@@ -33,5 +33,7 @@ def family_view(me_conn, member: dict) -> dict:
         members.append({"id": m["id"], "name": m["name"], "is_admin": m["is_admin"], "is_me": m["id"] == member["id"],
                         "percent": share["percent"], "enough": share["enough"],
                         "last_login_at": m["last_login_at"], "has_password": m["has_password"]})
-    return {"members": members, "me": member, "invite_days": family_repo.INVITE_DAYS,
-            "invites": family_repo.list_invites(me_conn) if member["is_admin"] else []}
+    me = {"id": member["id"], "name": member["name"], "is_admin": member["is_admin"]}  # the page's JSON: nothing more
+    return {"members": members, "me": me, "invite_days": family_repo.INVITE_DAYS,
+            "invites": [{k: i[k] for k in ("id", "name", "expires_at")} for i in family_repo.list_invites(me_conn)]
+            if member["is_admin"] else []}

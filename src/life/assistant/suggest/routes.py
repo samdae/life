@@ -69,5 +69,5 @@ def _settings(ctx, request) -> dict:
                           "cap": prefs.weekly_cap(ctx.me, ctx.today)}}
 
 
-registry.add_settings_section("assistant", 50, "_settings_assistant.html", _settings, script="suggest.js")
+registry.add_settings_section("assistant", 50, _settings)
 registry.add_worker(nudge.start_worker)

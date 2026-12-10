@@ -1,8 +1,8 @@
 /* 정부 혜택: what the buttons of its own pages do. Marking a benefit (했어요, 받는 중, 관심 없음,
    나중에, 되돌리기: benefit.state), folding a kind of benefit away (benefit.kind_hide), and the item
    page's box for a question about that item, which goes to the assistant's 물어보기 (POST /api/ask,
-   then its page /ask: the tab this app shows it under). A part of each page that draws those, and
-   of 설정 (the card of the kinds folded away). */
+   then its page /ask: the tab this app shows it under). A part of each page that draws those (설정's
+   card of the kinds folded away is React: ui/settings.section.tsx). */
 (function () {
   "use strict";
 
@@ -176,7 +176,7 @@
     };
   }
 
-  ["benefits", "wallet", "item", "settings"].forEach(function (name) {
+  ["benefits", "wallet", "item"].forEach(function (name) {
     Life.page(name, part());
   });
 })();
