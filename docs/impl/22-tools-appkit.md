@@ -28,8 +28,7 @@ and runs them. Nothing here knows a particular app: one kit stands for all of th
 | `project.py` | an app as a project: due days, done, progress, the words that find related things (section 7) | `upcoming`, `overdue`, `next_due`, `due_for_reminder`, `progress`, `week`, `facts`, `terms`, `mentions`, `relates`, `REMIND_DAYS` |
 | `finish.py`, `prompts/finish.md`, `prompts/finish.json` | finishing a project (section 8) | `draft`, `apply` |
 | `describe.py` | an app as text for a prompt (section 13) | `apps_text`, `app_head`, `app_body`, `cut_app`, `summary_lines`, `sums_text`, `grouped`, `record_day`, `day_of` |
-| `templates/` | `app.html` (the basic screen), `app_screen.html` (the page around the frame), `_appbar.html` (the bar and menu of both), `_settings_archived.html`, `_settings_deleted.html` | page names `app`, `app_screen` |
-| `static/` | `apps.js`, `appframe.js`, `apps-settings.js` (section 12) | `window.LifeFrame` |
+| `ui/` | `app.page.tsx` (the basic screen), `app_screen.page.tsx` (the page around the frame), `appbar.tsx` (the bar and menu of both, and their sheets), `frames.tsx` (the frames' bridge), `apps.section.tsx` (설정's 보관한 앱 and 지운 앱) (section 12) | page names `app`, `app_screen`; `AppFrame`, `PreviewFrame` |
 
 Other modules import these as `from life.tools.appkit import spec as app_spec` and call through the module
 (`app_spec.clean_record(...)`). The CSS of these pages (`.appbar`, `.app-frame`, `.app-basic`, `.rec-*`,
@@ -229,7 +228,7 @@ link as "프로필 연결: 올해 지출 중 분류 '병원'인 금액 합계 �
 
 ## 4. The basic screen
 
-The records as plain lists with a form per collection (`app.html`, page name `app`). It is what an app
+The records as plain lists with a form per collection (`ui/app.page.tsx`, page name `app`). It is what an app
 shows before it has a screen, for an archived app, and always when asked (`?view=basic`), so records
 never depend on a screen the model wrote.
 
@@ -267,7 +266,7 @@ single collection is its form with 저장; a collection the code fills (`fed_by`
 the notice with 되살리기 and, for its maker, the fold 앱 지우기 (section 9); its sections list the records
 without forms or buttons.
 
-Both pages of an app are in app mode (`app_mode`: no tab bar) under `_appbar.html`: a bar in the app's
+Both pages of an app are in app mode (`app_mode`: no tab bar) under the bar of `ui/appbar.tsx`: a bar in the app's
 accent colour with a round back button to `/apps`, the icon and name, and a menu. The menu, top to
 bottom: 앱 화면으로 / 기본 화면 (기록 목록); the lines other domains registered
 (`registry.app_links(ctx, app)`, e.g. 관련 혜택 N건); for an app in use: 자동 작업 · 계정 (when the spec has
@@ -279,9 +278,9 @@ note "가족과 같이 쓰는 앱[ · <maker>이(가) 만들었어요]" or "나�
 ## 5. An app's own screen
 
 The model writes an app's screen as an HTML fragment for inside `<body>`: markup, `<style>` and
-`<script>`. life never runs it in its own pages. The app page (`app_screen.html`, page name
+`<script>`. life never runs it in its own pages. The app page (`ui/app_screen.page.tsx`, page name
 `app_screen`) shows it in a sandboxed iframe whose document the server composes, and the screen reaches
-its data only through `window.life`, which the page around it answers (`static/appframe.js`).
+its data only through `window.life`, which the page around it answers (`ui/frames.tsx`).
 
 ```python
 # screen.py
@@ -610,9 +609,14 @@ screen does through `life.call`), `/links/{n}` (the basic screen's 프로필에 
 Pages (a session is needed like for any page; 404 page "그 앱을 찾을 수 없어요." for an app the member
 cannot see or a deleted one):
 
-- `GET /apps/{id}`: the app's own screen in a frame (`app_screen.html`) when it has one, is in use, and
-  neither `?view=basic` nor `?edit=` is given; else the basic screen (`app.html`), where
-  `?edit=<record id>` fills the form with that record to change it.
+- `GET /apps/{id}`: the app's own screen in a frame (page `app_screen`) when it has one, is in use, and
+  neither `?view=basic` nor `?edit=` is given; else the basic screen (page `app`), where
+  `?edit=<record id>` fills the form with that record to change it. Both are React pages
+  (`server.page`): `routes.app_bar` gives what the bar draws (the app's id, name, status, 알림, 같이 쓰기,
+  whether there is a design to go back to; its colour and icon; whether it has code; the menu's links;
+  who may purge and the purge's words), the basic screen adds its sections (the rows without their raw
+  values; `by` names who wrote a record of a shared app), the link suggestions and the `describe` lines,
+  and the screen page adds the frame's `sandbox` and `version`.
 - `GET /apps/{id}/frame`: the frame document (section 5); 404 when the app has no screen.
 
 JSON API (every non-GET request carries `X-Life: 1`; a refusal is `{error}` with the status):
@@ -643,63 +647,53 @@ JSON API (every non-GET request carries `X-Life: 1`; a refusal is `{error}` with
 A new button may also call the generic `POST /api/actions/{key}` (`Life.act`); there the wrong name for
 a purge reads "이름을 그대로 적어 주세요." (the core's words).
 
-Registered at import of `routes.py`: the 설정 sections `archived` (order 100, `_settings_archived.html`:
-보관한 앱, each a link to its page) and `deleted` (order 110, `_settings_deleted.html`, script
-`apps-settings.js`: 지운 앱, per app "<date>에 지움 · 기록 N건", and for its maker 보관함으로 되살리기 and a
-완전히 지우기 fold that wants the name typed); the worker `jobs.start_worker`; the report provider
-`report.build_all`; the template global `frame_sandbox` (the chat's preview frames use it).
+Registered at import of `routes.py`: the 설정 sections `archived` (order 100: 보관한 앱, each a link to its
+page) and `deleted` (order 110: 지운 앱, per app "<date>에 지움 · 기록 N건", and for its maker 보관함으로
+되살리기 and a 완전히 지우기 fold that wants the name typed), both drawn by `ui/apps.section.tsx`; the
+worker `jobs.start_worker`; the report provider `report.build_all`.
 
-## 12. Page scripts
+## 12. What the pages do: `ui/`
 
-Three scripts, each a part of a page (`Life.page`, ground rules 7, chapter 12). None runs anything at
-load or keeps anything between showings; listeners are on the page's root (delegation) and elements
-are looked up when something happens, so a page that is refreshed in place needs nothing rebound.
-After a change they call `Life.refresh()` (once the busy button is itself again) or `Life.go(url)`.
+Each page is a React page (`definePage`, chapter 12). After a change it calls `refresh()` (once the busy
+button is free again) or `go(url)`. Neither page sets `live: false`: a refresh underneath breaks nothing
+here (the shell holds it back while a sheet is open or a field has focus), and a redraw keeps the
+app's frame as it is.
 
-| Script | Part of | mount | update | unmount |
-|---|---|---|---|---|
-| `apps.js` | `app` | root listeners: record forms (`submit`), the buttons of a panel and of the menu (`click`); opens the 자동 작업 · 계정 sheet when the address ends in `#accounts` | nothing to do | |
-| `apps.js` | `app_screen` | the same, then `LifeFrame.mount(root)` | `LifeFrame.mount(root)` | `LifeFrame.unmount()` |
-| `appframe.js` | `chat` | `LifeFrame.mount(root)` (the build previews) | the same | `LifeFrame.unmount()` |
-| `apps-settings.js` | `settings` | root listeners: 되살리기 (`click`), the purge form (`input`, `submit`) | nothing to do | |
-
-No part sets `live: false`: a refresh underneath breaks nothing here (the shell holds it back while a
-sheet is open or a field has focus).
-
-- **`apps.js`**. A panel is any element with `data-app-panel` and `data-app-id` (the menu, a notice, a
-  list of records); a button in it does one request (`send`: busy, the refusal in the panel's
-  `[data-error]`), then the menu closes and the page is refreshed. Record forms post to `/records`,
-  `/records/{id}` or `/single/{collection}` (a single form sends emptied fields as null) and go back to
-  `?view=basic`. 앱 지우기 asks (`Life.confirm`), posts `/delete` and goes home. The 자동 작업 · 계정 sheet
-  lists the jobs (every, the last run, 지금 실행, and 고치기 to the chat when the last run failed or the job
+- **`appbar.tsx`**. `AppBar` draws the bar and its menu (section 4). `usePanels()` is one call of a
+  panel (the menu, a notice, a list of records: `data-app-panel`): asked first where it needs to be
+  (`confirm`), busy while it runs, a refusal shown in that panel's error line, then the page again;
+  the menu closes once its call is done. `openCodeSheet(appId, name)`: the 자동 작업 · 계정 sheet lists
+  the jobs (every, the last run, 지금 실행, and 고치기 to the chat when the last run failed or the job
   stopped) and the accounts (넣기 / 바꾸기 / 지우기; the values go in a second sheet and straight to
-  `/accounts/{key}`); after an account changed the sheet closes and the page is refreshed, or the sheet
-  opens again when the page was opened as `#accounts`.
-  The 완전히 지우기 sheet is cloned from the menu's `<template data-purge-sheet>`.
-- **`appframe.js`** answers the frames' `window.life` calls and exports `window.LifeFrame`:
-  - `LifeFrame.mount(root)`, called from a page part's `mount` and `update`: attaches every app frame
-    (`[data-app-frame]`: server backend, errors in the page's `[data-frame-error]` banner with 기본 화면으로
-    보기 and 채팅으로 고치기) and every chat preview (`[data-preview-frame]`: memory backend, errors under
-    the preview) under `root` that is not attached yet, and listens for their messages. A frame that is
-    still the same element is left alone; an app frame whose `data-version` changed is loaded again,
-    and the banner, which was about the screen before, is hidden. The banner's 채팅으로 고치기 link takes
-    the first error of the screen shown with it ("화면 오류 \"…\" 고쳐줘").
-  - `LifeFrame.unmount()`, from `unmount`: removes the one `message` listener on `window`. It expects
-    the shell to unmount a page before it mounts the next.
-  - `LifeFrame.attach(frame, backend, onError)`: answers one frame from a backend. Only messages whose
-    `source` is an attached frame's own window are answered: `hello` with `hello`, the ops from the
-    backend, `toast` with `Life.toast`, `error` to `onError`; a refusal is toasted as well as returned.
-    What a frame is answered from is kept with the frame element (a `WeakMap`) and goes when it does.
-  - `LifeFrame.serverBackend(appId)`: the JSON API of section 11 (`update` merges).
-    `LifeFrame.memoryBackend(turnId, seed, collections)`: the starter records in memory, ids from 1;
-    values checked by `POST /api/chat/{turn}/check`; `call` and `run_job` are a test run of the build's
-    code (`POST /api/chat/{turn}/call/{func}`, with a toast "미리보기라 시험으로 돌렸어요."), `jobs` is
-    empty; an unknown collection is refused; nothing is stored.
-- **`apps-settings.js`**: 보관함으로 되살리기 posts `/restore`; the purge form's button is enabled while
-  the input is the app's name and posts `/purge {name}`; then the page is refreshed.
+  `/accounts/{key}`); after an account changed the sheet closes and the page is drawn again, or the
+  sheet opens again when the page was opened as `#accounts` (which opens it by itself). The 완전히
+  지우기 sheet wants the app's name typed before its button works, posts `/purge {name}` and goes home.
+  Sheets are `core/web/ui/sheet.tsx` `openSheet`: a LifeUI sheet whose body (and foot) React draws.
+- **`app.page.tsx`**. A record form per collection holds what is typed; it posts to `/records`,
+  `/records/{id}` or `/single/{collection}` (a single form sends emptied fields as null), then goes back
+  to `?view=basic` (a new record's form starts empty again). 지우기 of a row, 프로필에 넣기 and 되살리기 are
+  panel calls; 앱 지우기 asks, posts `/delete` and goes home.
+- **`app_screen.page.tsx`** draws `AppFrame` (below) and the error banner: an error the screen reports
+  shows with 기본 화면으로 보기 and 채팅으로 고치기, whose link takes the first error of the screen with it
+  ("화면 오류 \"…\" 고쳐줘"); another `version` hides it.
+- **`frames.tsx`** answers the frames' `window.life` calls. One `message` listener on `window` while a
+  frame is attached; only messages whose `source` is an attached frame's own window are answered:
+  `hello` with `hello`, the ops from the frame's backend, `toast` with a toast, `error` to `onError`; a
+  refusal is toasted as well as returned.
+  - `AppFrame({appId, version, onError})`: answered by `serverBackend(appId)` (the JSON API of section
+    11; `update` merges). A new `version` loads the same element again; the same version leaves it be.
+  - `PreviewFrame({turnId, ...})` (the chat's build cards): `memoryBackend(turnId, seed, collections)`,
+    the starter records in memory, ids from 1; values checked by `POST /api/chat/{turn}/check`; `call`
+    and `run_job` are a test run of the build's code (`POST /api/chat/{turn}/call/{func}`, with a toast
+    "미리보기라 시험으로 돌렸어요."), `jobs` is empty; an unknown collection is refused; nothing is stored.
+- **`apps.section.tsx`**: 보관함으로 되살리기 posts `/restore`; the purge form's button works while the
+  input is the app's name and posts `/purge {name}`; then the page is drawn again.
 - Rows that come and go carry `data-key`: a record row (`row.id`), a link notice (`link-<index>`), the
-  rows of 보관한 앱 and 지운 앱 (the app's id). The jobs and accounts are drawn by `apps.js` inside a sheet,
-  not in the page.
+  rows of 보관한 앱 and 지운 앱 (the app's id).
+
+Tests: `tests/tools/appkit/test_pages_pressed.py` presses the pages in Chromium (a record added and
+deleted, 보관하기 and 되살리기, 완전히 지우기 wanting the name, 자동 작업 · 계정 with an account put in, the
+screen answered through the bridge and its error banner).
 
 ## 13. An app as text
 

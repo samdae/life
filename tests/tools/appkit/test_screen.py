@@ -113,7 +113,7 @@ def test_the_bridge_holds_its_calls_until_the_page_says_hello():
     assert "held.push(message)" in bridge and "clearInterval(helloTimer)" in bridge
     # calls, errors and toasts all wait; only hello goes out before the answer
     assert bridge.count("host.postMessage(") == 3  # send() when ready, hello(), and the flush
-    page = (Path(__file__).parents[3] / "src/life/tools/appkit/static/appframe.js").read_text(encoding="utf-8")
+    page = (Path(__file__).parents[3] / "src/life/tools/appkit/ui/frames.tsx").read_text(encoding="utf-8")
     assert 'if (m.op === "hello")' in page and 'postMessage({ life: 1, op: "hello" }, "*")' in page
 
 

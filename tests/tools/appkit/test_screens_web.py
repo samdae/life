@@ -76,7 +76,7 @@ def test_an_app_with_a_screen_opens_full_screen_in_a_sandboxed_frame(client, app
     assert 'class="app-mode"' in page and 'class="tabbar"' not in page  # life's tab bar steps aside
     assert "appbar accent-pink" in page and "💍" in page and "결혼 준비" in page
     assert f'href="/apps/{app_id}?view=basic"' in page and "채팅으로 고치기" in page
-    assert "/static/appframe.js" in page
+    assert 'data-page="app_screen"' in page and "/static/appframe.js" not in page and "/static/apps.js" not in page
     basic = client.get(f"/apps/{app_id}", params={"view": "basic"}).text
     assert "data-app-frame" not in basic and "기본 화면이에요" in basic and f'href="/apps/{app_id}">앱 화면으로' in basic
 
@@ -117,10 +117,10 @@ def test_the_home_icon_carries_the_app_colour(client, app_id):
 
 def test_the_frame_has_a_version_that_follows_its_screen_alone(client, me_conn, app_id):
     """The refreshed page keeps the frame while its data-version stays the same, and loads it again when
-    another screen is behind the same address (static/appframe.js)."""
+    another screen is behind the same address (ui/frames.tsx AppFrame)."""
     def version() -> str:
         page = client.get(f"/apps/{app_id}").text
-        return re.search(r'data-app-frame data-app-id="\d+" data-version="([0-9a-f]{12})"', page).group(1)
+        return re.search(r'<iframe data-app-frame="" data-app-id="\d+" data-version="([0-9a-f]{12})"', page).group(1)
 
     first = version()
     assert client.post(f"/api/apps/{app_id}/remind", json={"on": False}, headers=XLIFE).status_code == 200
@@ -143,19 +143,12 @@ def test_rows_that_come_and_go_carry_a_key(client, me_conn, app_id):
     assert f'<li class="list-row" data-key="{app_id}" data-app-panel' in client.get("/settings").text
 
 
-def test_the_page_scripts_keep_the_page_rules():
-    """Nothing reloads the document or works at load, and every part can be refreshed in place: one part
-    without update makes the shell draw its whole page anew (and an app's frame load again)."""
-    static = Path(__file__).parents[3] / "src/life/tools/appkit/static"
-    for name in ("apps.js", "appframe.js"):  # 지운 앱 of 설정 is React (ui/apps.section.tsx)
-        source = (static / name).read_text(encoding="utf-8")
-        for word in ("location.reload", "location.assign", "location.href", "DOMContentLoaded"):
-            assert word not in source, (name, word)
-        parts = re.split(r'^\s*Life\.page\("\w+", \{', source, flags=re.M)[1:]  # each part, to the next one
-        # appframe.js is LifeFrame now, which the pages call (the chat's previews are React: ui/frames.tsx)
-        assert (parts or name == "appframe.js") and all("update:" in part for part in parts), name
-        assert ("addEventListener(\"message\"" in source) == ("removeEventListener(\"message\"" in source), name
-    assert "document.addEventListener" not in (static / "apps.js").read_text(encoding="utf-8")
+def test_the_app_pages_are_drawn_by_react_with_no_page_script(client, app_id):
+    """ui/app.page.tsx and ui/app_screen.page.tsx: no apps.js, no appframe.js, no template."""
+    for path, name in ((f"/apps/{app_id}", "app_screen"), (f"/apps/{app_id}?view=basic", "app")):
+        page = client.get(path).text
+        assert f'data-page="{name}"' in page and "/static/apps.js" not in page and "/static/appframe.js" not in page
+        assert 'class="appbar-menu" data-app-panel=""' in page
 
 
 # --- the bridge API ---------------------------------------------------------------------------------

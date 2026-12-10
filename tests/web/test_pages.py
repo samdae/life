@@ -508,7 +508,7 @@ def test_a_changed_static_file_gets_a_new_address(tmp_path, monkeypatch):
 
 def test_templates_never_name_a_static_file_directly():
     templates = [t for folder in server.TEMPLATE_DIRS for t in folder.glob("*.html")]
-    assert len(templates) > 10  # fewer as the pages turn React (ui/*.page.tsx)
+    assert len(templates) >= 5  # base, react, error, login, setup...: fewer as the pages turn React
     for template in templates:
         assert '"/static/' not in template.read_text(encoding="utf-8"), template.name
 

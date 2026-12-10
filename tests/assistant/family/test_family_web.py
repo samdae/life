@@ -20,11 +20,10 @@ XLIFE = {"X-Life": "1"}
 
 
 def _client():
-    from fastapi.testclient import TestClient
-
     from life.boot import create_app
+    from tests.support.web import RenderingClient
 
-    return TestClient(create_app())
+    return RenderingClient(create_app())
 
 
 def _spec(name="가계부"):

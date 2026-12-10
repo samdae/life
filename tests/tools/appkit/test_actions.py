@@ -21,7 +21,7 @@ from life.tools.appkit import repo as app_repo
 from life.tools.appkit import runner as app_runner
 from life.tools.appkit.spec import validate_spec
 
-from tests.support.web import XLIFE
+from tests.support.web import XLIFE, page_data
 from tests.tools.appkit.test_code import CODE, watch_spec
 
 HER_PASSWORD = "her own long password"
@@ -69,12 +69,11 @@ def her_ctx(wife):
 @pytest.fixture
 def her(client, wife, me_conn):
     """The second member's browser. `client` first: the first member logs in while they are alone."""
-    from fastapi.testclient import TestClient
-
     from life.boot import create_app
+    from tests.support.web import RenderingClient
 
     auth.set_password(me_conn, HER_PASSWORD, wife)
-    with TestClient(create_app()) as browser:
+    with RenderingClient(create_app()) as browser:
         r = browser.post("/login", data={"member": str(wife), "password": HER_PASSWORD}, follow_redirects=False)
         assert r.status_code == 303
         yield browser
@@ -418,17 +417,18 @@ def test_the_menu_offers_purge_to_the_maker_alone(client, her, me_conn, app_id):
     for path, text in ((f"/apps/{app_id}", warning), (f"/apps/{app_id}?view=basic", warning),
                        (f"/apps/{screened}", "앱과 기록 0건, 앱 코드와 저장한 계정을 모두 없애요.")):
         mine = menu(client.get(path).text)
-        assert 'data-purge-open>완전히 지우기</button>' in mine and text in mine, path
-        assert "data-purge-sheet" in mine and "data-delete-name" in mine and "그대로 적어 주세요" in mine, path
+        assert 'data-purge-open="">완전히 지우기</button>' in mine, path
+        assert text in page_data(client, path)["bar"]["purge_text"], path  # the sheet's words (ui/appbar.tsx)
         assert mine.index('data-app-status="archived"') < mine.index("data-purge-open"), path
         assert "menu-item" not in mine[mine.index("data-purge-open"):], path  # the last item of the menu
         hers = menu(her.get(path).text)
-        assert "data-purge-open" not in hers and "data-purge-sheet" not in hers and "없애요" not in hers, path
+        assert "data-purge-open" not in hers and page_data(her, path)["bar"]["purge_text"] == "", path
     assert 'data-app-frame' in client.get(f"/apps/{screened}").text  # the app's own screen has the menu too
 
     app_repo.set_app_status(me_conn, app_id, "archived")  # 보관한 앱이에요: the same item
     page = client.get(f"/apps/{app_id}").text
-    assert "보관한 앱이에요" in page and 'data-purge-open>완전히 지우기</button>' in menu(page) and warning in menu(page)
+    assert "보관한 앱이에요" in page and 'data-purge-open="">완전히 지우기</button>' in menu(page)
+    assert warning in page_data(client, f"/apps/{app_id}")["bar"]["purge_text"]
     assert "data-purge-open" not in her.get(f"/apps/{app_id}").text
 
 

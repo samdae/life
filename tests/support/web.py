@@ -74,6 +74,17 @@ def has_tag(html: str, tag: str, **attrs: str) -> bool:
                for name, got in parser.found)
 
 
+def page_data(client, url: str, **kwargs) -> dict:
+    """The data a React page is drawn from (server.page's JSON), as the server sent it."""
+    import json
+    import re as _re
+
+    text = client.raw(url, **kwargs).text
+    found = _re.search(r'<script type="application/json" data-page-data>(.*?)</script>', text, _re.S)
+    assert found, f"{url} is not a React page"
+    return json.loads(found.group(1))["data"]
+
+
 class RenderingClient(TestClient):
     """A TestClient whose GET of a React page gives back the page as drawn (raw: as the server sent it)."""
 
@@ -102,13 +113,15 @@ class RenderingClient(TestClient):
         """The document at `url` as Chromium draws it (`first`: the response the test already has)."""
         return in_chromium(lambda: self._draw(url, first))
 
-    def use(self, url: str, work) -> str:
+    def use(self, url: str, work, *, expected_error: str | None = None) -> str:
         """Open `url` in Chromium, run `work(page)` on it (Playwright's page: click, fill, wait), and give
-        back the document as it is then. The page's requests go through this client."""
+        back the document as it is then. The page's requests go through this client. `expected_error`:
+        a script error with these words is what the test is about (an app's screen that fails)."""
         first = TestClient.request(self, "GET", url)
-        return in_chromium(lambda: self._draw(str(first.url), first, work))
+        hash_ = "#" + url.split("#", 1)[1] if "#" in url else ""  # the address's #part stays for the page
+        return in_chromium(lambda: self._draw(str(first.url) + hash_, first, work, expected_error))
 
-    def _draw(self, url: str, first, work=None) -> str:
+    def _draw(self, url: str, first, work=None, expected_error: str | None = None) -> str:
         context = _browser().new_context(service_workers="block", viewport={"width": 375, "height": 812},
                                          base_url=BASE)
         errors: list[str] = []
@@ -124,7 +137,7 @@ class RenderingClient(TestClient):
             if path.startswith("/api/events"):
                 route.fulfill(status=204, body="")
                 return
-            if request.url == url and request.method == "GET" and pending:  # the document the test has: once
+            if request.url == url.split("#")[0] and request.method == "GET" and pending:  # the test's document: once
                 pending.clear()
                 status, headers, body = (first.status_code,
                                          {k: v for k, v in first.headers.items() if k.lower() not in _DROP},
@@ -149,6 +162,7 @@ class RenderingClient(TestClient):
             html = page.content()
         finally:
             context.close()
+        errors = [e for e in errors if not (expected_error and expected_error in e)]
         assert not errors, chr(10).join(errors)
         return html
 

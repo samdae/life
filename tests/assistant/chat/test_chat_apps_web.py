@@ -288,7 +288,7 @@ def test_a_profile_link_is_offered_and_applied(client, me_conn, app_id):
     app_repo.add_record(me_conn, app_id, {"day": day, "amount": 30000, "category": "병원비"})
     app_repo.add_record(me_conn, app_id, {"day": day, "amount": 5000, "category": "식비"})
     page = client.get(f"/apps/{app_id}").text
-    assert "올해 &#39;병원비&#39; 금액 합계가 <strong>30,000원</strong>" in page and "data-app-link=\"0\"" in page
+    assert "올해 '병원비' 금액 합계가 <strong>30,000원</strong>" in page and "data-app-link=\"0\"" in page
     assert client.post(f"/api/apps/{app_id}/links/3", headers=XLIFE).status_code == 404
     r = client.post(f"/api/apps/{app_id}/links/0", headers=XLIFE)
     assert r.status_code == 200 and r.json()["value"] == 30000

@@ -23,11 +23,10 @@ def wife(life_home, me_conn, password_set):
 @pytest.fixture
 def her(wife):
     """The wife's own logged-in client."""
-    from fastapi.testclient import TestClient
-
     from life.boot import create_app
+    from tests.support.web import RenderingClient
 
-    with TestClient(create_app()) as client:
+    with RenderingClient(create_app()) as client:
         r = client.post("/login", data={"member": str(wife), "password": WIFE_PASSWORD}, follow_redirects=False)
         assert r.status_code == 303
         yield client

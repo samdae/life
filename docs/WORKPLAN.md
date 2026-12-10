@@ -60,7 +60,7 @@
       → React에서는 칸마다 `defineSettingsSection(key, Component)`(구획 ui/에), 서버는 칸별 context를 JSON으로 묶어 보냄.
       registry의 template/script 자리를 React 칸 이름으로 바꾼다. — 4aec4b7
 - [x] A6. 혜택: benefits·filtered·item·wallet·sysapp·app_benefits·questions + _benefits + benefits.js·questions.js → `apps/benefits/ui/` — 3589550
-- [ ] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/`
+- [x] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/` — 044c2fc
 - [ ] A8. 앱: app.html·app_screen.html·_appbar + apps.js·appframe.js(LifeFrame) → `tools/appkit/ui/`
 - [ ] A9. 부품 모음: tools/ui/ui.html + gallery.js → `tools/ui/ui/gallery.page.tsx`(React 부품도 보여 줌)
 - [ ] A10. 시험 규칙 정리: tests/web/test_page_scripts.py 등 옛 page script 규칙을 React 규칙(definePage·금지어·타이머 정리)으로,

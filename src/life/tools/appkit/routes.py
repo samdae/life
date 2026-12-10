@@ -16,7 +16,7 @@ from life.core.context import Ctx
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
 from life.core.web import server
-from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
+from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db,
                                   theme_of, values_of)
 from life.tools.appkit import actions as app_actions  # registers the app.* actions
 from life.tools.appkit import code as app_code
@@ -31,7 +31,32 @@ from life.tools.appkit import views as app_views
 
 router = APIRouter()
 
-server.template_globals(frame_sandbox=app_screen.FRAME_SANDBOX)
+def app_bar(request: Request, policy, me, row: dict, *, basic: bool, count: int, members: list[dict]) -> dict:
+    """What ui/appbar.tsx draws: the app, its menu's lines, who may do what."""
+    spec = row["spec"]
+    is_owner = row["owner_id"] == member_of(request)["id"]
+    return {"app": {"id": row["id"], "name": row["name"], "status": row["status"], "remind": row["remind"],
+                    "shared": row["shared"], "has_prev": bool(row.get("prev_spec"))},
+            "color": spec.get("color") or "green", "icon": spec.get("icon"),
+            "has_code": bool(spec.get("jobs") or spec.get("accounts") or spec.get("actions")),
+            "has_screen": bool(row.get("screen_html")), "basic": basic,
+            "menu_links": [{"label": l.get("label"), "url": l.get("url"), "count": l.get("count")}
+                           for l in registry.app_links(Ctx.of(request, me, policy), row)],
+            "is_owner": is_owner,
+            "owner_name": next((m["name"] for m in members if m["id"] == row["owner_id"]), ""),
+            "family_size": sum(1 for m in members if m["status"] == "active"),
+            "purge_text": app_actions.purge_warning(row, count) if is_owner else "",  # the menu's 완전히 지우기
+            "fix_say": f"{row['name']} 앱 고쳐줘: ", "finish_say": f"{row['name']} 마무리해줘"}
+
+
+def _section(section: dict, names: dict, shared: bool) -> dict:
+    """A section of the basic screen as ui/app.page.tsx draws it (its rows without their raw values)."""
+    return {"key": section["key"], "label": section["label"], "single": section["single"],
+            "more": section["more"], "fed_by": section["fed_by"], "form": section["form"],
+            "editing": {"id": section["editing"]["id"]} if section.get("editing") else None,
+            "rows": [{"id": r["id"], "cells": r["cells"],
+                      "by": names.get(r["member_id"]) if shared and r.get("member_id") else None}
+                     for r in section["rows"]]}
 
 
 @router.get("/apps/{app_id}")
@@ -43,28 +68,27 @@ def app_page(app_id: int, request: Request, edit: int | None = None, view: str |
     if row is None:
         return error_page(request, 404, "그 앱을 찾을 수 없어요.")
     spec = row["spec"]
-    has_screen = bool(row.get("screen_html"))
     members = family_repo.list_members(me, active_only=False)
-    owner_name = next((m["name"] for m in members if m["id"] == row["owner_id"]), "")
-    is_owner = row["owner_id"] == member_of(request)["id"]
     count = app_repo.count_records(me, app_id)
-    common = {"app": row, "spec": spec, "has_screen": has_screen, "app_mode": True,
-              "fix_say": f"{row['name']} 앱 고쳐줘: ", "finish_say": f"{row['name']} 마무리해줘",
-              "menu_links": registry.app_links(Ctx.of(request, me, policy), row),
-              "is_owner": is_owner, "owner_name": owner_name, "count": count,
-              "purge_text": app_actions.purge_warning(row, count) if is_owner else "",  # the menu's 완전히 지우기
-              "family_size": sum(1 for m in members if m["status"] == "active"),
-              "member_names": {m["id"]: m["name"] for m in members}}
-    if has_screen and row["status"] == "active" and view != "basic" and edit is None:
-        return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX,
-                      frame_version=app_screen.version(spec, row["screen_html"]), **common)
+    title = f"{row['name']} · life"
+    if row.get("screen_html") and row["status"] == "active" and view != "basic" and edit is None:
+        bar = app_bar(request, policy, me, row, basic=False, count=count, members=members)
+        return server.page(request, "app_screen", {
+            "bar": bar, "sandbox": app_screen.FRAME_SANDBOX,
+            "version": app_screen.version(spec, row["screen_html"])}, title=title, tab="apps", app_mode=True)
     today = config.today_local()
     records = app_repo.list_records(me, app_id)
     editing = next((r for r in records if r["id"] == edit), None) if edit is not None else None
-    return render(request, "app.html", tab="apps", sections=app_views.form_sections(spec, records, editing),
-                  editing=editing, basic=True,
-                  links=app_views.link_suggestions(spec, records, profile_repo.get_profile(me), today=today),
-                  describe=app_spec.describe(spec), **common)
+    names = {m["id"]: m["name"] for m in members}
+    archived = row["status"] == "archived"
+    return server.page(request, "app", {
+        "bar": app_bar(request, policy, me, row, basic=True, count=count, members=members), "count": count,
+        "finished_at": row.get("finished_at") if archived else None,
+        "summary": row.get("summary") if archived else None,
+        "sections": [_section(s, names, row["shared"]) for s in app_views.form_sections(spec, records, editing)],
+        "links": [{k: l[k] for k in ("index", "what", "total_text", "label", "current")}
+                  for l in app_views.link_suggestions(spec, records, profile_repo.get_profile(me), today=today)],
+        "describe": app_spec.describe(spec)}, title=title, tab="apps", app_mode=True)
 
 
 @router.get("/apps/{app_id}/frame")
