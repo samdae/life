@@ -298,6 +298,12 @@ Loaded once (`if (window.LifeUI) return`). Dates are ISO strings: `2026-12-08`, 
 - `alert(message, {title, ok})` → Promise, resolved when closed. A `confirm` without cancel.
 - `toast(message, {action, onAction, duration})` → `{close}`. At most 3 at once; it leaves after
   3.5 seconds, 6 with an action (a label that calls `onAction`, as in 되돌리기).
+- `closeLayers()` → Promise. Closes every open sheet and dialog, the top one first, each as if it
+  had been closed without an answer (a `confirm` answers `false`, a sheet or a picker `null`), and
+  resolves when all are gone and the history entries they pushed are stepped back; a layer that is
+  already on its way out is waited for. With none open it resolves at once. It is for the shell,
+  which calls it before it swaps to another page (a history step still to come would undo the one
+  the shell adds); a page or an app screen has no use for it. Toasts are not layers and stay.
 
 Sheets and dialogs share one stack. The backdrop closes the top layer on a tap, Escape closes it,
 Tab stays inside it, the focus moves in and goes back to where it was, and the page behind does not
@@ -363,15 +369,25 @@ at before it is used, and where a change to the kit is checked in both themes.
 - At the top a `.segmented` 지금 테마 / 밝게 / 어둡게 (`[data-gallery-theme]`, radios `preview_theme`)
   previews a theme on this page only: it sets `data-theme` on `<html>` and saves nothing. The saved
   choice is 설정 → 화면 테마.
-- `static/gallery.js` is `Life.page("ui", {mount, unmount})`. `mount(root)` finds the samples under
-  `root` by `data-demo="<name>"` and makes them move: `busy` (a button that waits 1.5 s through
-  `Life.busy`), `chips`, `subtabs`, the ring (`[data-demo-ring="62"]` is replaced by `LifeUI.ring`),
-  `bars` (`barChart`), `#ui-range` with `range-out`, `month` with `month-out` (`monthView` with four
-  marked days of this month), and the buttons `sheet`, `confirm`, `confirm-danger`, `alert`, `toast`,
-  `toast-action`, `pick-date`, `pick-month`, `pick-time`, `pick-option` (`pick-out` shows what a
-  dialog or a picker answered). `unmount()` takes every listener away, lets a waiting button go, and puts back the
-  theme the page came with (and the switch on 지금 테마), so a preview never follows the member to
-  another page. A sheet, dialog or toast a sample opened is the kit's own and closes as everywhere.
+- `static/gallery.js` is `Life.page("ui", {mount, unmount, update, live: false})`. `mount(root)`
+  finds the samples under `root` by `data-demo="<name>"` and makes them move: `busy` (a button that
+  waits 1.5 s through `Life.busy`), `chips`, `subtabs`, the ring (`[data-demo-ring="62"]` is
+  replaced by `LifeUI.ring`), `bars` (`barChart`), `#ui-range` with `range-out`, `month` with
+  `month-out` (`monthView` with four marked days of this month), and the buttons `sheet`, `confirm`,
+  `confirm-danger`, `alert`, `close-layers` (겹친 창 함께 닫기: an alert over a sheet, closed
+  together by `closeLayers()` after 1.5 s), `toast`, `toast-action`, `pick-date`, `pick-month`,
+  `pick-time`, `pick-option` (`pick-out` shows what a dialog or a picker answered, and that the two
+  layers were closed). `unmount()` takes every listener away, lets a waiting button go, and puts
+  back the theme the page came with (and the switch on 지금 테마), so a preview never follows the
+  member to another page. A sheet, dialog or toast a sample opened is the kit's own and closes as
+  everywhere.
+- Nothing on the page is the member's data, and what it shows is what the member did to the samples,
+  so the page is not live (`live: false`: the shell does not refresh it by itself). When the page is
+  changed in place all the same (`Life.refresh()`), `update(root)` looks whether every element the
+  showing listens on, writes to or drew (the ring, the bars, the calendar) is still on the page, and
+  that no ring's place came back empty. If so it does nothing, and the samples stay as the member
+  left them; if not, the showing ends as in `unmount` (the preview too) and starts again on what is
+  there now.
 - The script makes no request and saves nothing.
 
 ## 7. Tests
@@ -380,7 +396,8 @@ at before it is used, and where a change to the kit is checked in both themes.
   `LifeUI`, a sample of the classes); every colour of `spec.COLORS` has its `.accent-<name>` class
   with the same pair, in the same order; the gallery is a page named `ui`, for members only, with
   every colour; every `data-demo` the script looks for is on the page; the script is one
-  `Life.page("ui")` that does not reload, navigate, fetch or listen on `window` or `document`.
+  `Life.page("ui")` with `update` and `live: false` that does not reload, navigate, fetch or listen
+  on `window` or `document`; `closeLayers` goes through the layers' own closing.
 - `tests/assistant/chat/test_chat_apps_web.py`: every page loads the kit before its own files; the
   gallery shows its parts. `tests/web/test_pages.py`: the kit's files are served as static files.
   `tests/tools/appkit/test_screen.py`: the two files are inside an app frame, whole.

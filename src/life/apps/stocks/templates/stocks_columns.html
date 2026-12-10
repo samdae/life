@@ -27,7 +27,7 @@
       </header>
       {% for p in daily.posts %}
       {% set summary = (p.summary or '')|trim %}
-      <article class="col-article{% if loop.first %} is-lead{% endif %}">
+      <article class="col-article{% if loop.first %} is-lead{% endif %}" data-key="daily-{{ p.post_id }}">
         <h2><a href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">{{ p.title }}</a></h2>
         {% if summary and summary != (p.takeaway or '')|trim and summary != (p.watch or '')|trim %}
         <p class="col-digest"><b>글 요약</b> {{ summary }}</p>
@@ -67,7 +67,7 @@
     {% if found and found.posts %}
     <ul class="card col-entries">
       {% for p in found.posts %}
-      <li><a href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">
+      <li data-key="column-{{ p.post_id }}"><a href="/stocks/columns/{{ p.post_id }}?back={{ here|urlencode }}">
         <time datetime="{{ p.published_at }}">{{ p.published_at|kdate }}</time>
         <strong>{{ p.title }}{% if q and p.channels %}<small>{{ p.channels|join(' · ') }}</small>{% endif %}</strong>
         {{ icon('chevron', 17) }}

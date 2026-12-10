@@ -1,11 +1,17 @@
 /* 주식칼럼 티커: stocks_ticker.html (the box for a ticker and the trends asked for) and
    stocks_trend.html (one trend). Suggests stocks as the name is typed, asks whether the stock is the one
    meant (and says that it takes about 3 minutes) before a trend is asked for, deletes a trend, and polls
-   while one is being made (life/apps/stocks: routes.py, actions.py, worker.py).
+   while one is being made (life/apps/stocks: routes.py, actions.py, worker.py). docs/impl/35-apps-stocks.md
 
    Each page is a Life.page made of the parts below. A part finds its elements under root when the page
    is shown; the listeners and timers it adds are taken away when the page leaves, so nothing is kept
-   from one showing to the next. */
+   from one showing to the next.
+
+   After Life.refresh() the shell puts what the server changed into the page in place and calls update:
+   an element that did not change is the same node, a changed one is a new node. A part that listens on
+   elements of its own (the box) starts again when one of them was replaced, and the polling takes up
+   the trends the page shows now. Both pages poll the trends they show, so they are not live: the shell
+   does not refresh them by itself. */
 (function () {
   "use strict";
 
@@ -28,14 +34,16 @@
     }
   }
 
-  /* One showing of a page. What a part adds through it is taken away by end(). */
-  function showing(root) {
+  /* One showing of a part of a page. What the part adds through it is taken away by end().
+     mounted.on says whether the page itself is still on screen (a part may start again while it is). */
+  function showing(root, mounted) {
     var listeners = [];
     var timeouts = [];
     var intervals = [];
     var leaving = [];
     var self = {
       root: root,
+      mounted: mounted,
       alive: true,
       on: function (el, type, fn) {
         el.addEventListener(type, fn);
@@ -86,10 +94,12 @@
 
   /* The box for a ticker: stocks to pick from while a name is typed, then "이 종목이 맞아요?". */
   function trendForm(page) {
+    var bound = []; /* the elements this showing listens on and writes to, a form each */
     page.root.querySelectorAll("[data-trend-form]").forEach(function (form) {
       var input = form.querySelector("input[name=query]");
       var list = form.querySelector("[data-suggest]");
       var errorBox = form.querySelector("[data-error]");
+      bound.push({ form: form, input: input, list: list, errorBox: errorBox });
       var picked = null; /* {code, name, market} chosen from the list, while the box still shows its name */
       var items = [];
       var active = -1;
@@ -221,23 +231,43 @@
         if (!ok || !page.alive) return;
         var body = stock ? { query: text, code: stock.code, name: stock.name } : { query: text };
         var button = form.querySelector("button[type=submit]");
+        var made = null;
         Life.busy(
           button,
           async function () {
             try {
-              var made = await Life.api("POST", "/api/stocks/trends", body);
-              if (page.alive) Life.go(made.url);
+              made = await Life.api("POST", "/api/stocks/trends", body);
             } catch (e) {
               Life.showError(errorBox, e.message);
             }
           },
           "보내는 중…"
-        );
+        ).then(function () {
+          /* once the button is free again: to the trend, if this page is still the one on screen */
+          if (made && page.mounted.on) Life.go(made.url);
+        });
       });
     });
+
+    return {
+      /* true when the page no longer has the elements this showing listens on: it then starts again */
+      stale: function () {
+        var forms = page.root.querySelectorAll("[data-trend-form]");
+        if (forms.length !== bound.length) return true;
+        return bound.some(function (b, i) {
+          return (
+            forms[i] !== b.form ||
+            b.form.querySelector("input[name=query]") !== b.input ||
+            b.form.querySelector("[data-suggest]") !== b.list ||
+            b.form.querySelector("[data-error]") !== b.errorBox
+          );
+        });
+      },
+    };
   }
 
-  /* 찾아본 종목 지우기 (a running one stops before its model call) */
+  /* 찾아본 종목 지우기 (a running one stops before its model call). One listener on root, and the
+     elements are looked up at the click: nothing to do when the page was changed in place. */
   function trendDelete(page) {
     var root = page.root;
     page.on(root, "click", async function (event) {
@@ -255,42 +285,51 @@
       if (!ok || !page.alive) return;
       var errorBox = root.querySelector("[data-trend-delete-error]");
       Life.showError(errorBox, "");
+      var deleted = false;
       Life.busy(
         button,
         async function () {
           try {
             await Life.api("POST", "/api/stocks/trends/" + encodeURIComponent(id) + "/delete");
+            deleted = true;
           } catch (e) {
             Life.showError(errorBox, e.message);
-            return;
           }
-          if (!page.alive) return;
-          if (button.dataset.after) Life.go(button.dataset.after);
-          else Life.refresh();
         },
         "지우는 중…"
-      );
+      ).then(function () {
+        /* once the button is free again: from the trend's own page to the list, else the list drawn again */
+        if (!deleted || !page.alive) return;
+        if (button.dataset.after) Life.go(button.dataset.after);
+        else Life.refresh();
+      });
     });
   }
 
-  /* While a trend is being made its step is shown, and the page is drawn again when it has ended. */
+  /* While a trend is being made its step is shown, and the page is drawn again when it has ended.
+     The trends are looked up under root at every round, so the rows may come and go. */
   function trendProgress(page) {
     var root = page.root;
-    var ended = {}; /* trends seen to have ended: the page drawn again shows them */
+    var ended = {}; /* trends seen to have ended, until the page shows them as ended */
     var asking = false;
+    var poll = null;
+
+    function shownWaiting() {
+      return Array.prototype.slice.call(root.querySelectorAll(WAITING));
+    }
 
     function waiting() {
-      return Array.prototype.filter.call(root.querySelectorAll(WAITING), function (el) {
+      return shownWaiting().filter(function (el) {
         return !ended[el.dataset.trendId];
       });
     }
 
-    if (!waiting().length) return;
-    var poll = page.every(async function () {
+    async function round() {
       if (asking) return; /* the last round is still on its way */
       var trends = waiting();
       if (!trends.length) {
         page.stop(poll);
+        poll = null;
         return;
       }
       asking = true;
@@ -314,22 +353,73 @@
       } finally {
         asking = false;
       }
-    }, POLL_MS);
+    }
+
+    function watch() {
+      if (poll === null && waiting().length) poll = page.every(round, POLL_MS);
+    }
+
+    watch();
+    return {
+      /* The page shows what the server has now: a trend that ended is no longer shown waiting (and is
+         forgotten here, so its number can come again), and one asked for elsewhere may have come in. */
+      update: function () {
+        var shown = {};
+        shownWaiting().forEach(function (el) {
+          shown[el.dataset.trendId] = true;
+        });
+        Object.keys(ended).forEach(function (id) {
+          if (!shown[id]) delete ended[id];
+        });
+        watch();
+      },
+    };
   }
 
+  /* A page of parts. Each part has a showing of its own, so one can start again without the others.
+     A part may return {stale(), update()}: what the page's update asks it (see the top of this file). */
   function pageOf(parts) {
-    var now = null;
+    var root = null;
+    var mounted = { on: false };
+    var running = [];
+
+    function start(part) {
+      var page = showing(root, mounted);
+      return { part: part, page: page, kept: part(page) || {} };
+    }
+
+    function leave() {
+      mounted.on = false;
+      running.splice(0).forEach(function (r) {
+        r.page.end();
+      });
+      root = null;
+    }
+
+    function mount(main) {
+      leave();
+      root = main;
+      mounted = { on: true };
+      running = parts.map(start);
+    }
+
     return {
-      mount: function (root) {
-        if (now) now.end();
-        now = showing(root);
-        parts.forEach(function (part) {
-          part(now);
+      live: false, /* the trends shown are polled here (trendProgress) */
+      mount: mount,
+      unmount: leave,
+      update: function (main) {
+        if (main !== root) {
+          mount(main); /* another <main> altogether */
+          return;
+        }
+        running = running.map(function (r) {
+          if (r.kept.stale && r.kept.stale()) {
+            r.page.end();
+            return start(r.part);
+          }
+          if (r.kept.update) r.kept.update();
+          return r;
         });
-      },
-      unmount: function () {
-        if (now) now.end();
-        now = null;
       },
     };
   }

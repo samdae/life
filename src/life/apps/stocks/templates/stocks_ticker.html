@@ -27,7 +27,7 @@
   {% else %}
   <div class="card stocks-listcard"><ul class="list">
     {% for t in trends %}
-    <li class="list-row stocks-trend-row" data-trend data-trend-id="{{ t.id }}" data-status="{{ t.status }}"><a href="/stocks/ticker/{{ t.id }}">
+    <li class="list-row stocks-trend-row" data-key="trend-{{ t.id }}" data-trend data-trend-id="{{ t.id }}" data-status="{{ t.status }}"><a href="/stocks/ticker/{{ t.id }}">
       <span class="list-main">{{ t.name or t.query }}{% if t.symbol %} <span class="meta-text">{{ t.symbol }}</span>{% endif %}
         {% if t.status == 'done' and t.result %}{{ badge(t.result.mood, mood_tone.get(t.result.mood, 'gray')) }}{% elif t.status == 'error' %}{{ badge('실패', 'danger') }}{% elif t.status in ('queued', 'running') %}{{ badge('정리 중', 'blue') }}{% endif %}</span>
       <span class="list-sub">{% if t.status == 'done' and t.result %}{{ t.result.headline }} · {% endif %}{{ t.created_at|kdatetime }}</span>

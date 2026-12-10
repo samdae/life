@@ -2,6 +2,7 @@
    (life.tools.appkit.screen.compose puts this file inside every app frame, where life.ui is this object).
 
    LifeUI.sheet / confirm / alert / toast       layers: a bottom sheet, a dialog, a toast with an action
+   LifeUI.closeLayers()                          closes every open sheet and dialog; a Promise of all gone
    LifeUI.pickDate / pickMonth / pickTime / pickOption   pickers in a sheet; each returns a Promise of
                                                 the chosen value, or null when closed without choosing
    LifeUI.enhance(root)                          date, month, time and select fields get life's picker:
@@ -153,6 +154,7 @@
 
   var layers = [];
   var popWaiters = [];
+  var leaving = []; /* the closing promises of layers on their way out: closed, their history step not popped yet */
 
   function focusables(root) {
     return Array.prototype.filter.call(
@@ -228,6 +230,10 @@
       setTimeout(finish, 600);
       history.back();
     });
+    leaving.push(layer.closing);
+    layer.closing.then(function () {
+      leaving.splice(leaving.indexOf(layer.closing), 1);
+    });
     return layer.closing;
   }
 
@@ -235,6 +241,18 @@
     if (layer.options.onDismiss) layer.options.onDismiss(fromPop);
     else closeLayer(layer, fromPop);
   }
+
+  /* Closes every open layer, the top one first, as if each had been closed without an answer (a dialog
+     answers false, a sheet or a picker null). Returns a Promise that resolves when all are gone and the
+     history steps they added are popped; at once when none is open or on its way out. For the shell,
+     before it swaps to another page: a history step still to be popped would undo the one it adds. */
+  LifeUI.closeLayers = function () {
+    if (leaving.length) return Promise.all(leaving.slice()).then(LifeUI.closeLayers);
+    var top = layers[layers.length - 1];
+    if (!top) return Promise.resolve();
+    dismiss(top);
+    return (top.closing || closeLayer(top)).then(LifeUI.closeLayers);
+  };
 
   window.addEventListener("popstate", function () {
     if (popWaiters.length) {

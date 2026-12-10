@@ -30,7 +30,7 @@ life/apps/stocks/
   prompts/            stock_trend.md, stock_trend.json (3.4)
 ```
 
-`trend.py` was one file of 400 lines until the refactor. It is now the five modules `repo`, `symbols`,
+`trend.py` was one file of some 500 lines until the refactor. It is now the five modules `repo`, `symbols`,
 `gather`, `summary`, `worker`, and `trend` keeps every name it had (`trend.create`, `trend.resolve`,
 `trend.run`, `trend.start_worker`, ...) as the same objects. Code inside this app calls the module
 that has the work (`repo.get`, `symbols.suggest`), and a test that replaces a function replaces it
@@ -340,34 +340,60 @@ passes a `query` that is not text as "", so the page gets the 400 about the word
 
 ## 7. The page script: `static/stocks.js`
 
-Two pages, each a `Life.page` (ground rules 7) made of parts:
+Two pages, each a `Life.page` (ground rules 7; the shell, chapter 12) made of parts:
 
 ```js
 Life.page("stocks_ticker", pageOf([trendForm, trendDelete, trendProgress]));
 Life.page("stocks_trend", pageOf([trendDelete, trendProgress]));
 ```
 
-`pageOf(parts)` gives `{mount(root), unmount()}`. `mount` makes one `showing(root)` and runs each
-part with it; a part finds its elements under `root` and adds its listeners and timers through the
-showing (`on`, `later`, `cancel`, `every`, `stop`, `atEnd`), and `unmount` takes all of them away
-(`end()`), so nothing is kept from one showing to the next. `alive` is false after that: an answer
-that arrives late does nothing.
+`pageOf(parts)` gives `{mount(root), unmount(), update(root), live: false}`. `mount` gives each part
+a showing of its own (`showing(root, mounted)`) and runs it; a part finds its elements under `root`
+and adds its listeners and timers through its showing (`on`, `later`, `cancel`, `every`, `stop`,
+`atEnd`), and `unmount` takes all of them away (`end()`), so nothing is kept from one showing to the
+next. A showing's `alive` is false after that, and `mounted.on` says whether the page itself is
+still on screen: an answer that arrives late does nothing.
 
 - **`trendForm`** (the box, `[data-trend-form]`). Typing (220 ms after the last key) asks
   `/api/stocks/suggest` and lists the stocks under the box (name, code · market; arrows, Enter,
   Escape, a tap); a pick fills the box and is kept until the words change. 동향 찾기 takes the pick,
   else the exact or first suggestion for the words, and asks with `Life.confirm`: "이 종목이
   맞아요?", `<name> (<code> · <market>)` and that it takes about 3 minutes (no suggestion: "이대로
-  찾을까요?" with the words). 확인 posts `{query, code, name}` (or `{query}`) inside `Life.busy` and
-  opens the trend with `Life.go(made.url)`; 취소 sends nothing. A refusal is shown under the box.
+  찾을까요?" with the words). 확인 posts `{query, code, name}` (or `{query}`) inside `Life.busy`,
+  and once the button is free again opens the trend with `Life.go(made.url)`; 취소 sends nothing.
+  A refusal is shown under the box.
 - **`trendDelete`** (one click listener on `root`, for `[data-trend-delete]`): `Life.confirm`
   (danger; "아직 정리 중이라 지우면 정리도 멈춰요." for one still waiting), then the delete API inside
-  `Life.busy`, then `Life.go(<data-after>)` on the trend's own page (back to `/stocks/ticker`) or
-  `Life.refresh()` in the list. A refusal is shown in `[data-trend-delete-error]`.
+  `Life.busy`, and once the button is free again `Life.go(<data-after>)` on the trend's own page
+  (back to `/stocks/ticker`) or `Life.refresh()` in the list. A refusal is shown in
+  `[data-trend-delete-error]`.
 - **`trendProgress`**: while the page has a trend that is queued or running (`[data-trend]` with
   `data-status`), asks `/api/stocks/trends/<id>` for each every 3 seconds, one round at a time,
   writes the step into `[data-progress]`, and calls `Life.refresh()` once for a trend that has ended.
-  A request that fails is skipped; the polling goes on.
+  A request that fails is skipped; the polling goes on. The trends are looked up under `root` at
+  every round.
+
+**Changed in place.** `Life.refresh()` puts what the server changed into the page without a new
+document (an element that did not change is the same node, a changed one is a new node) and then
+calls `update(root)`. A part may return `{stale(), update()}` for that:
+
+- `trendForm` listens on elements of its own. Its `stale()` is true when the form, its box, its
+  list of suggestions or its error line is no longer the node the showing was made on; that part then
+  ends and starts again on the new nodes (what was typed stays when the box itself is the same node).
+- `trendDelete` has one listener on `root` and looks its elements up at the click: nothing to do.
+- `trendProgress.update()` forgets the trends it saw end once the page no longer shows them waiting,
+  and starts the polling when the page shows a waiting trend it is not polling (one asked for
+  elsewhere). A trend that ended while the page still shows it waiting is not polled again, so a
+  refresh that did not arrive is not asked for in a loop.
+- `update` with another `<main>` than the one mounted is a `mount` on it.
+
+Both pages poll the trends they show, so they are **not live** (`live: false`): the shell does not
+refresh them by itself when the member's data changes. They are drawn again when their own polling
+sees a trend end, and after a delete.
+
+The rows that come and go have a key for the shell: `data-key="trend-<id>"` on a trend's row
+(`stocks_ticker.html`), `data-key="daily-<post id>"` on a day's column and `data-key="column-<post
+id>"` on an archive row (`stocks_columns.html`).
 
 The script has no `location.`, no `DOMContentLoaded` and no listener on `window` or `document`.
 
@@ -410,6 +436,10 @@ from the registry, that line goes, and `chat_text` with it.
   chat do the same thing, and that an action done is published as an event.
 - `test_stocks_web.py`: the pages (데일리, 보관함, search, tag, pages, one column's tabs, GANT down)
   and the API (a ticker queued and its state read, a suggested stock looked up by its code, a trend
-  deleted by its member only, a finished trend's page).
+  deleted by its member only, a finished trend's page); the keys of the rows that come and go; and
+  that `stocks.js` is two pages with `mount`, `unmount`, `update` and `live: false` that never
+  leave or reload the document by themselves and move on only after `Life.busy` is over.
+- What the script does in a browser is not run by the suite (there is no browser in it): after
+  changing `stocks.js`, run `node --check` on it and try the ticker pages on a scratch server.
 - `conftest.py` imports `life.apps.stocks.actions` when the folder is collected, so the two actions
   are registered before any test swaps the registry.
