@@ -12,8 +12,10 @@ docs/impl/12-core-web.md
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import mimetypes
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -23,9 +25,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from life.core import auth
+from life.core import auth, config
 from life.core.actions import ActionError
 from life.core.db import kv
 from life.core.db.conn import connect_family, connect_member, connect_policy
@@ -229,6 +232,37 @@ def render(request: Request, name: str, *, status: int = 200, tab: str | None = 
     context.setdefault("theme", theme_of(request))
     context.setdefault("member", getattr(request.state, "member", None))
     return templates.TemplateResponse(request, name, context, status_code=status)
+
+
+def _plain(value: Any) -> Any:
+    """What json cannot write by itself: dates as ISO text, sets and tuples as lists, rows as dicts."""
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, (set, frozenset, tuple)):
+        return list(value)
+    if isinstance(value, Markup):
+        return str(value)
+    if hasattr(value, "keys"):
+        return {k: value[k] for k in value.keys()}
+    raise TypeError(f"not JSON: {type(value).__name__}")
+
+
+def page_json(data: Any) -> str:
+    """The page's data for <script type="application/json">: nothing in it can end the element."""
+    text = json.dumps({"today": config.today_local().isoformat(), "tz": config.TZ.key, "data": data},
+                      ensure_ascii=False, default=_plain, separators=(",", ":"))
+    for char in "<>&\u2028\u2029":
+        text = text.replace(char, "\\u%04x" % ord(char))
+    return text
+
+
+def page(request: Request, name: str, data: Any, *, title: str = "life", status: int = 200,
+         tab: str | None = None, **frame: Any) -> Response:
+    """A React page: the document (react.html in base.html) carries `data` as JSON, and the page
+    registered under `name` (definePage in a ui/*.page.tsx) draws it. `frame`: base.html's own
+    switches (bare, app_mode)."""
+    return render(request, "react.html", status=status, tab=tab, page_name=name, page_title=title,
+                  page_data=Markup(page_json(data)), **frame)
 
 
 def setup_page(request: Request) -> Response:

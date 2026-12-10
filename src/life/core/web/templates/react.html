@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{# A React page (server.page): its data as JSON, and the element its component draws into. data-native:
+   life-ui.js leaves the fields inside alone (the React parts call its pickers themselves). #}
+{% block title %}{{ page_title }}{% endblock %}
+{% block content %}
+<script type="application/json" data-page-data>{{ page_data }}</script>
+<div data-react-root data-native></div>
+{% endblock %}

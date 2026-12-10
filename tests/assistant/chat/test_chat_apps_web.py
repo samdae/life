@@ -61,7 +61,7 @@ def test_the_chat_has_its_own_screen(client):
     page = client.get("/chat")
     assert page.status_code == 200
     assert "data-chat-form" in page.text and "내 상황 말하기" in page.text
-    assert "/static/chat.js" in page.text
+    assert 'data-page="chat"' in page.text  # a React page (assistant/chat/ui/chat.page.tsx)
     assert 'class="chat-mode"' in page.text and 'class="tabbar"' not in page.text  # its own header
     assert "오늘 · 할 일 0 · 혜택 0" in page.text and 'aria-label="보내기"' in page.text
     said = client.get("/chat", params={"say": "가계부 앱 고쳐줘: "})
@@ -184,7 +184,7 @@ def test_a_message_can_skip_the_wait_and_a_waiting_one_says_so(client, me_conn):
     page = client.get("/chat").text
     assert page.count("앞 답이 끝나면 이어서 답할게요.") == 1  # the 'after' one only
     assert page.count("data-turn-stop") == 3
-    assert 'data-build-progress>' in page and "1. 설계" in page and "2. 코드·시험" in page and "3. 화면 짜기" in page
+    assert 'data-build-progress="">' in page and "1. 설계" in page and "2. 코드·시험" in page and "3. 화면 짜기" in page
     stage = client.get(f"/api/chat/{first}").json()["stage"]
     assert stage["step"] == 0 and stage["steps"] == ["설계", "코드·시험", "화면 짜기"]
     assert client.get(f"/api/chat/{now}").json()["stage"] is None

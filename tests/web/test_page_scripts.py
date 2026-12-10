@@ -23,7 +23,8 @@ from life import boot
 
 SRC = Path(life.__file__).parent
 # Not page scripts: the shell itself, what it loads on every page, and helpers a page script calls.
-LIBRARIES = {"app.js", "motion.js", "sw.js", "life-ui.js", "fields.js"}
+# life-react.js is the React pages, built (tests/web/test_react_build.py).
+LIBRARIES = {"app.js", "motion.js", "sw.js", "life-ui.js", "fields.js", "life-react.js"}
 SCRIPTS = {path.name: path for path in sorted(SRC.rglob("static/*.js")) if path.name not in LIBRARIES}
 # What only the shell does: asking the server, loading a page, binding at load, listening on the document.
 SHELL_ONLY = ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.replace", "location.href =",

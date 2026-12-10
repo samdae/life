@@ -20,7 +20,7 @@ from life.core.llm.provider import load_schema
 from life.core.profile import repo as profile_repo
 
 from tests.assistant.chat.helpers import answer, run_turn, value
-from tests.support.web import XLIFE
+from tests.support.web import has_tag, XLIFE
 
 
 @pytest.fixture
@@ -252,8 +252,8 @@ def test_the_page_draws_the_cards_and_the_api_applies_them(client, me_conn, ran)
         pick("app.purge", app_id=3), pick("push.subscribe"), pick("app.archive", app_id=404)])})
     turn_id = run_turn(me_conn, "가계부 지워줘. 알림도 켜줘. 404번 앱은 보관해줘", fp)["id"]
     page = client.get("/chat").text
-    assert 'data-kind="action" value="0"' in page and 'data-kind="action" value="2"' in page
-    assert 'data-kind="action" value="1"' not in page  # the screen-only one has no tick
+    assert has_tag(page, "input", data_kind="action", value="0") and has_tag(page, "input", data_kind="action", value="2")
+    assert not has_tag(page, "input", data_kind="action", value="1")  # the screen-only one has no tick
     assert 'data-action-typed="0" data-type-name="가계부"' in page and "가계부와 기록 12건을 완전히 지워요." in page
     assert '<a class="btn" href="/settings#push">화면에서 하기</a>' in page and "이 기기에서 알림을 받아요." in page
     assert ">적용</button>" in page and "고른 것만 적용돼요" in page

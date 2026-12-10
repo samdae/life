@@ -1,11 +1,129 @@
-"""Shared helpers for the web tests."""
+"""Shared helpers for the web tests.
+
+The clients are RenderingClient: a page that React draws (server.page: its data as JSON and an empty
+<div data-react-root>) comes back from a GET as the document Chromium drew, so a test reads the page
+the member sees. The drawing goes through the same client (Playwright's routing), and a script error
+on the page fails the test."""
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+
 import pytest
+from fastapi.testclient import TestClient
 
 PASSWORD = "correct horse battery"
 XLIFE = {"X-Life": "1"}
+BASE = "http://testserver"
+_STATIC: dict[str, tuple[int, dict, bytes]] = {}
+_chromium: dict = {}
+
+
+def _browser():
+    """Chromium, started once per process. Only ever used in the chromium thread (in_chromium)."""
+    if "browser" not in _chromium:
+        from playwright.sync_api import sync_playwright
+
+        _chromium["play"] = sync_playwright().start()
+        _chromium["browser"] = _chromium["play"].chromium.launch()
+    return _chromium["browser"]
+
+
+def in_chromium(work):
+    """Run `work` in the one thread that drives Chromium: Playwright's event loop stays out of the
+    test's own thread (where asyncio.run must still work). The driver ends with the process."""
+    if "pool" not in _chromium:
+        _chromium["pool"] = ThreadPoolExecutor(max_workers=1, thread_name_prefix="chromium")
+    return _chromium["pool"].submit(work).result()
+
+
+_DROP = {"content-encoding", "content-length", "set-cookie", "transfer-encoding"}
+
+
+class _Tags(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found: list[tuple[str, dict]] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.found.append((tag, {k: ("" if v is None else v) for k, v in attrs}))
+
+
+def has_tag(html: str, tag: str, **attrs: str) -> bool:
+    """Whether `html` has a <tag> with all of `attrs` (data_kind="x" is data-kind="x"), whatever the
+    order of its attributes. An attribute given as True only has to be there."""
+    want = {k.replace("_", "-"): v for k, v in attrs.items()}
+    parser = _Tags()
+    parser.feed(html)
+    return any(name == tag and all(k in got and (v is True or got[k] == str(v)) for k, v in want.items())
+               for name, got in parser.found)
+
+
+class RenderingClient(TestClient):
+    """A TestClient whose GET of a React page gives back the page as drawn (raw: as the server sent it)."""
+
+    def raw(self, url, **kwargs):
+        """The server's document as it is, not drawn: what a fetch ahead of a click gets."""
+        return TestClient.request(self, "GET", url, **kwargs)
+
+    def request(self, method, url, *args, **kwargs):
+        response = super().request(method, url, *args, **kwargs)
+        if (method.upper() == "GET" and response.status_code < 300
+                and response.headers.get("content-type", "").startswith("text/html")
+                and b"data-page-data" in response.content):
+            response._content = self.draw(str(response.url), response).encode("utf-8")
+        return response
+
+    def _fetch(self, method: str, path: str, headers: dict, body: bytes | None):
+        if method == "GET" and path.startswith("/static/") and path in _STATIC:
+            return _STATIC[path]
+        got = TestClient.request(self, method, path, headers=headers, content=body, follow_redirects=False)
+        out = (got.status_code, {k: v for k, v in got.headers.items() if k.lower() not in _DROP}, got.content)
+        if method == "GET" and path.startswith("/static/") and got.status_code == 200:
+            _STATIC[path] = out
+        return out
+
+    def draw(self, url: str, first) -> str:
+        """The document at `url` as Chromium draws it (`first`: the response the test already has)."""
+        return in_chromium(lambda: self._draw(url, first))
+
+    def _draw(self, url: str, first) -> str:
+        context = _browser().new_context(service_workers="block", viewport={"width": 375, "height": 812},
+                                         base_url=BASE)
+        errors: list[str] = []
+        page = context.new_page()
+
+        def route(route, request):
+            if not request.url.startswith(BASE):
+                route.abort()
+                return
+            path = request.url[len(BASE):]
+            if path.startswith("/api/events"):
+                route.fulfill(status=204, body="")
+                return
+            if request.url == url and request.method == "GET" and first is not None:
+                status, headers, body = (first.status_code,
+                                         {k: v for k, v in first.headers.items() if k.lower() not in _DROP},
+                                         first.content)
+            else:
+                headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "cookie")}
+                status, headers, body = self._fetch(request.method, path, headers, request.post_data_buffer)
+            route.fulfill(status=status, headers=headers, body=body)
+
+        page.route("**/*", route)
+        page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
+        page.on("console", lambda m: errors.append(f"console: {m.text}")
+                if m.type == "error" and "Failed to load resource" not in m.text else None)
+        try:
+            page.goto(url, wait_until="load")
+            page.wait_for_function("window.LifeReact && window.LifeReact.drawn.count > 0", timeout=5000)
+            page.wait_for_timeout(60)  # what the page says once it is on screen (its effects' requests) is said
+            html = page.content()
+        finally:
+            context.close()
+        assert not errors, chr(10).join(errors)
+        return html
 
 
 @pytest.fixture(autouse=True)
@@ -28,22 +146,18 @@ def password_set(life_home, me_conn):
 @pytest.fixture
 def raw_client(life_home):
     """A client without a session and without a password set."""
-    from fastapi.testclient import TestClient
-
     from life.boot import create_app
 
-    with TestClient(create_app()) as client:
+    with RenderingClient(create_app()) as client:
         yield client
 
 
 @pytest.fixture
 def anon_client(password_set):
     """A client without a session; the password exists."""
-    from fastapi.testclient import TestClient
-
     from life.boot import create_app
 
-    with TestClient(create_app()) as client:
+    with RenderingClient(create_app()) as client:
         yield client
 
 

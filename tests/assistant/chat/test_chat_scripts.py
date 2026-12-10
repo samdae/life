@@ -1,6 +1,6 @@
-"""The chat's pages keep to the page rules (docs/impl/00-ground-rules.md section 7): each script
-registers itself for its page, binds nothing at load and can be redrawn in place; the pages load
-the scripts; the rows that come and go carry a key."""
+"""The chat's pages keep to the page rules (docs/impl/00-ground-rules.md section 7): the chat is a React
+page (ui/) that polls its own turns and leaves nothing behind; a script of the ask page registers itself,
+binds nothing at load and can be redrawn in place; the rows that come and go carry a key."""
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from tests.assistant.builder.helpers import ledger_spec
 from tests.support.web import XLIFE
 
 STATIC = Path(chat_routes.__file__).parent / "static"
-PAGES = {"chat.js": "chat", "chat-cards.js": "chat", "chat-nudges.js": "chat", "ask.js": "ask"}
+UI = Path(chat_routes.__file__).parent / "ui"
+PAGES = {"ask.js": "ask"}
 BANNED = ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.replace", "location.href =",
           "DOMContentLoaded", "document.querySelector", "document.getElementById", "document.addEventListener",
           "window.addEventListener", "document.body")
@@ -63,18 +64,28 @@ def test_a_script_registers_for_its_page_and_keeps_to_the_rules(name):
     assert all(re.match(r"  var (Life|LifeChat|leave|shown|[A-Z_]+) = ", line) for line in top), top
 
 
+def test_the_chat_is_a_react_page_that_leaves_nothing_behind():
+    sources = {path.name: path.read_text(encoding="utf-8") for path in UI.glob("*.ts*")}
+    assert {"chat.page.tsx", "turn.tsx", "cards.tsx", "nudges.tsx", "context.ts"} <= set(sources)
+    page = sources["chat.page.tsx"]
+    # it polls its own turns: the shell does not redraw it underneath
+    assert re.search(r'definePage\("chat", ChatPage, \{\s+live: false,', page)
+    for name, source in sources.items():
+        for words in ("fetch(", "XMLHttpRequest", "location.reload", "location.assign", "location.href =",
+                      "document.addEventListener", "window.addEventListener", "innerHTML"):
+            assert words not in source, (name, words)
+        # a timer is stopped when the page leaves (an effect's cleanup)
+        assert source.count("setInterval(") == source.count("clearInterval(")
+
+
 def test_the_pages_load_their_scripts(client):
     page = client.get("/chat").text
-    assert 'data-page="chat"' in page
-    order = [page.index(f'<script src="/static/{name}?v=') for name in ("app.js", "appframe.js", "chat.js",
-                                                                       "chat-cards.js", "chat-nudges.js")]
-    assert order == sorted(order)
-    for name in ("chat.js", "chat-cards.js", "chat-nudges.js"):
-        assert page.count(f"/static/{name}?v=") == 1 and client.get(f"/static/{name}").status_code == 200
+    assert 'data-page="chat"' in page and "<script type=\"application/json\" data-page-data" in page
+    order = [page.index(f'<script src="/static/{name}?v=') for name in ("life-ui.js", "app.js", "life-react.js")]
+    assert order == sorted(order) and "/static/chat.js" not in page
     assert "<script>" not in page and " onclick=" not in page  # no inline script (CSP)
     ask = client.get("/ask").text
     assert 'data-page="ask"' in ask and ask.count("/static/ask.js?v=") == 1
-    assert "/static/chat.js" not in ask
 
 
 # --- rows that come and go carry a key ---------------------------------------------------------

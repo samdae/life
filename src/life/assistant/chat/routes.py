@@ -21,6 +21,7 @@ from life.assistant.chat import turn as chat_turn
 from life.assistant.chat import repo as chat_repo
 from life.core import registry
 from life.core.context import Ctx
+from life.core.web import server
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
 from life.tools.appkit import runner as app_runner
@@ -44,8 +45,9 @@ def _submit_chat(message: str, member_id: int, skip_wait: bool = False) -> int:
 @router.get("/chat")
 def chat_home(request: Request, say: str | None = None, policy=Depends(policy_db), me=Depends(me_db)):
     seen = hub.gather(Ctx.of(request, me, policy))
-    return render(request, "chat.html", tab="chat", counts=seen["counts"], say=(say or "")[:200],
-                  **page.view(me, open_questions=len(waiting.of_reports(seen["all_reports"]))))
+    data = page.view(me, open_questions=len(waiting.of_reports(seen["all_reports"])))
+    data.update(counts=seen["counts"], say=(say or "")[:200], frame_sandbox=app_screen.FRAME_SANDBOX)
+    return server.page(request, "chat", data, tab="chat")
 
 
 # ---- a proposed app: 만들기, its preview ----

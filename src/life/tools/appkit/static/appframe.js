@@ -271,7 +271,5 @@
     attach: attach, serverBackend: serverBackend, memoryBackend: memoryBackend, mount: mount, unmount: unmount,
   };
 
-  /* The chat's previews: this part looks after them, so the chat's own script need not. It may call the
-     same three functions as well: a frame is attached once and the listener is one. */
-  Life.page("chat", { mount: mount, update: mount, unmount: unmount });
+
 })();

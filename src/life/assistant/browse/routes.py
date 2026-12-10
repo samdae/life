@@ -12,7 +12,7 @@ from life.assistant.browse import actions as browse_actions  # registers browse.
 from life.assistant.browse import agent, repo, worker
 from life.core import actions, registry
 from life.core.context import Ctx
-from life.core.web.server import as_dict, error_page, family_db, me_db, member_of, render
+from life.core.web.server import as_dict, error_page, family_db, me_db, member_of, page
 from life.tools.toolkit import browser
 
 router = APIRouter()
@@ -23,8 +23,9 @@ KIND_LABELS = {"done": "끝남", "stop": "못 끝냄", "handoff": "직접 하실
 @router.get("/browse")
 def browse_page(request: Request, family=Depends(family_db)):
     """The box for a new task and the member's earlier ones."""
-    return render(request, "browse.html", tab="apps", tasks=repo.list_for(family, member_of(request)["id"]),
-                  installed=browser.installed(), kinds=KIND_LABELS, max_steps=agent.MAX_STEPS)
+    return page(request, "browse", {"tasks": repo.list_for(family, member_of(request)["id"]),
+                                    "installed": browser.installed(), "kinds": KIND_LABELS},
+                title="브라우저 일 · life", tab="apps")
 
 
 @router.get("/browse/{task_id}")
@@ -32,7 +33,8 @@ def browse_task_page(task_id: int, request: Request, family=Depends(family_db)):
     row = repo.get(family, task_id)
     if row is None or row["member_id"] != member_of(request)["id"]:
         return error_page(request, 404, browse_actions.NOT_FOUND)
-    return render(request, "browse_task.html", tab="apps", t=row, kinds=KIND_LABELS, max_steps=agent.MAX_STEPS)
+    return page(request, "browse_task", {"t": row, "kinds": KIND_LABELS, "max_steps": agent.MAX_STEPS},
+                title="브라우저 일 · life", tab="apps")
 
 
 @router.post("/api/browse")

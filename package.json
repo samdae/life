@@ -1,0 +1,20 @@
+{
+  "name": "life-web",
+  "private": true,
+  "type": "module",
+  "description": "life's screens in React: the sources are each domain's ui/ folder, the build is src/life/core/web/static/life-react.js",
+  "scripts": {
+    "check": "tsc --noEmit -p .",
+    "build": "tsc --noEmit -p . && vite build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

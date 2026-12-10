@@ -201,7 +201,7 @@ def test_a_task_from_the_screen_runs_in_the_worker_and_pushes(client, me_conn, m
     assert pushed == [{"title": "브라우저 일을 끝냈어요", "body": "해님소아과가 토요일 오전에 열어요.",
                        "url": f"/browse/{tid}", "tag": f"browse-{tid}"}]
     page = client.get(f"/browse/{tid}").text
-    assert "해님소아과가 토요일 오전에 열어요." in page and "쓰기 &lsquo;검색어&rsquo;: 소아과" in page
+    assert "해님소아과가 토요일 오전에 열어요." in page and "쓰기 ‘검색어’: 소아과" in page
 
     assert client.post(f"/api/browse/{tid}/stop", headers=XLIFE).status_code == 409
     assert client.post(f"/api/browse/{tid}/delete", headers=XLIFE).json() == {"ok": True}
