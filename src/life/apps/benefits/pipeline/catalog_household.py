@@ -10,7 +10,7 @@ from datetime import date
 from life.apps.benefits.pipeline.catalog_facts import INCOME
 from life.core.profile import fields as profile_fields
 
-Trait =tuple[bool | None, tuple[str, ...], tuple[str, ...]]  # (value, fields to ask, deps)
+Trait = tuple[bool | None, tuple[str, ...], tuple[str, ...]]  # (value, fields to ask, deps)
 
 
 def _has(values, option: str) -> bool | None:

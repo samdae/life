@@ -1,4 +1,6 @@
-"""Parsing collected documents: text extraction (life.core.doctext), sections, the tax year, parse_pending."""
+"""Parsing collected documents: text extraction (life.core.doctext), sections, the tax year, parse_pending.
+
+docs/impl/31-apps-benefits-collect.md"""
 
 from __future__ import annotations
 

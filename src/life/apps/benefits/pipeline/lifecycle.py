@@ -1,4 +1,4 @@
-"""Keep item statuses in step with the calendar. No LLM.
+"""Keep item statuses in step with the calendar. No LLM. docs/impl/32-apps-benefits-pipeline.md
 
 Two things happen on their own as days pass: a confirmed rule reaches its start date, and a
 one-off deadline goes by. Nothing else is decided here. Whether a rule has ended is for the

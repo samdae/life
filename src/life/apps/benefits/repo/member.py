@@ -1,6 +1,8 @@
 """A member's side of the benefits: the questions the judging asks, the POINT, verdicts (matches), the
 quick review (triage), what the member marked on an item (item states) and the daily briefings.
-All in the member's own database file."""
+All in the member's own database file.
+
+docs/impl/30-apps-benefits.md"""
 
 from __future__ import annotations
 

@@ -7,7 +7,9 @@ yet (a government proposal, an item marked unconfirmed) and 정부24 services wh
 period names a year and has ended. Both come back by themselves when the item changes, because
 a new version is judged again.
 
-Imported directly by the web app (no LLM client behind it), and by brief.py.
+Used by the app's pages (views.py and routes.py; no LLM client behind it) and by brief.py.
+
+docs/impl/32-apps-benefits-pipeline.md
 """
 
 from __future__ import annotations
