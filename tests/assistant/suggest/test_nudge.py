@@ -108,6 +108,7 @@ def test_a_bundle_picks_from_the_candidates_and_the_ideas_with_real_quotes(me_co
     assert "장보기 목록에 우유 넣어줘" in prompt and "엄마님이" in prompt
     # the shared app is not listed as one the member made and already uses
     assert "- 장보기 같이 (엄마님이 만들어 같이 쓰는 앱, 쓰는 중)" in prompt
+    assert "[가족이 만든 앱] 후보는 가족이 같이 쓰려고 새로 만든 앱이다" in prompt
     assert len(pushed) == 1
 
 
