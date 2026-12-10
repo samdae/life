@@ -2,7 +2,7 @@
 
 An app does not draw its part of the home, the briefing or the morning push. It hands over data in
 this shape (its report.py, registered as registry.App.report; the apps a member made are reported by
-life.tools.appkit.report) and the assistant's templates (life/assistant/briefing/templates/_report.html)
+life.tools.appkit.report) and the assistant's templates (life/assistant/briefing/ui/report.tsx)
 draw every app the same way. docs/impl/40-assistant-briefing.md, docs/REFACTOR.md 3.
 
     def build(ctx) -> Report:
@@ -14,7 +14,7 @@ life. Every field but `app` may be left empty: the templates draw what is there.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Callable
 
 
@@ -168,3 +168,14 @@ class Report:
     def styled(self, style: str) -> list[Notice]:
         """Its notices of one style, in order."""
         return [n for n in self.notices if n.style == style]
+
+    def data(self) -> dict:
+        """What a page draws of it, as plain values (the React parts: assistant/briefing/ui/report.tsx):
+        its notices by style; nothing the push or the chat alone reads (digest, ideas, context)."""
+        return {"app": asdict(self.app), "tiles": [asdict(t) for t in self.tiles], "count": self.count,
+                "note": self.note, "facts": [asdict(t) for t in self.facts], "summary": list(self.summary),
+                "empty": self.empty, "progress": asdict(self.progress) if self.progress else None,
+                "next": asdict(self.next) if self.next else None,
+                "callouts": [asdict(n) for n in self.styled("callout")],
+                "rows": [asdict(n) for n in self.styled("row")], "notes": [asdict(n) for n in self.styled("note")],
+                "badge": self.badge, "badge_label": self.badge_label}

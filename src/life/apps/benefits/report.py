@@ -1,7 +1,7 @@
 """What 정부 혜택 tells the assistant (life.core.report): its headline number, the due dates, the
 rows of today's briefing, what is waiting (questions, items not judged yet, benefits in use that end)
 and its part of the morning push. Registered in routes.py as APP.report; the assistant's templates
-draw it (life/assistant/briefing/templates/_report.html). docs/impl/30-apps-benefits.md
+draw it (life/assistant/briefing/ui/report.tsx). docs/impl/30-apps-benefits.md
 
 The rows are the entries of the tiers that are not folded (the same ones the app's own page opens
 with); the briefing shows the first few and says how many more there are.

@@ -1,9 +1,0 @@
-{# The briefing's pieces: one row of what is coming. #}
-
-{# One row of what is coming (app._coming_rows): a D-day chip, then what and where. #}
-{% macro coming_row(r) -%}
-<li class="drow coming-row" data-coming="{{ r.key }}" data-date="{{ r.date }}"><a href="{{ r.url }}">
-  {%- if r.days < 0 %}<span class="dchip due-late">{{ -r.days }}일 지남</span>{% else %}<span class="dchip{% if r.days <= 3 %} due-soon{% endif %}">{{ r.date|dday }}</span>{% endif %}
-  <span class="drow-text"><span class="drow-main">{{ r.title }}</span><span class="drow-sub">{{ r.icon }} {{ r.source }} · {{ r.date|kdate }}</span></span></a>
-  <button type="button" class="icon-btn coming-ok" data-coming-seen aria-label="{{ r.title }} 확인했어요, 숨기기" title="확인">✓</button></li>
-{%- endmacro %}

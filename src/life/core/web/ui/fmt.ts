@@ -10,7 +10,7 @@ export function setClock(day: string, tz: string) {
   if (tz) zone = tz;
 }
 
-function todayIso(): string {
+export function todayIso(): string {
   if (today) return today;
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
 }
@@ -27,6 +27,13 @@ export function parseDate(value: any): [number, number, number] | null {
 }
 
 const dayNumber = (p: [number, number, number]) => Date.UTC(p[0], p[1] - 1, p[2]) / 86400000;
+
+/* the Korean day of the week of a date ('월'…'일'); today's when none is given */
+export function weekday(value?: any): string {
+  const d = parseDate(value === undefined ? todayIso() : value);
+  if (!d) return "";
+  return "일월화수목금토"[new Date(Date.UTC(d[0], d[1] - 1, d[2])).getUTCDay()];
+}
 
 /* '2026-12-31' -> '12월 31일' (with the year when it is not this year) */
 export function kdate(value: any): string {

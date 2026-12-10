@@ -16,7 +16,7 @@ from life.core.db import conn as db_conn
 from life.tools.appkit import repo as app_repo
 from life.assistant.chat import repo as chat_repo
 
-from tests.support.web import XLIFE
+from tests.support.web import has_tag, XLIFE
 
 SCREEN = '<main id="a"></main><script>life.list("tasks").then(r => { a.textContent = r.length; });</script>'
 
@@ -152,7 +152,8 @@ def test_the_page_scripts_keep_the_page_rules():
         for word in ("location.reload", "location.assign", "location.href", "DOMContentLoaded"):
             assert word not in source, (name, word)
         parts = re.split(r'^\s*Life\.page\("\w+", \{', source, flags=re.M)[1:]  # each part, to the next one
-        assert parts and all("update:" in part for part in parts), name
+        # appframe.js is LifeFrame now, which the pages call (the chat's previews are React: ui/frames.tsx)
+        assert (parts or name == "appframe.js") and all("update:" in part for part in parts), name
         assert ("addEventListener(\"message\"" in source) == ("removeEventListener(\"message\"" in source), name
     assert "document.addEventListener" not in (static / "apps.js").read_text(encoding="utf-8")
 
@@ -217,9 +218,10 @@ def test_a_proposed_app_is_previewed_live_and_made(client, me_conn):
     turn_id = finish(me_conn, "결혼 준비 앱 만들어 줘", reply(build=build()))
     page = client.get("/chat").text
     assert f'src="/chat/{turn_id}/frame"' in page and "data-preview-frame" in page
-    assert 'data-collections="info,tasks"' in page and f'id="seed-{turn_id}"' in page
-    seed_json = page.split(f'id="seed-{turn_id}">')[1].split("</script>")[0]
-    assert json.loads(seed_json) == build()["seed"]  # the starter records, as JSON, for the preview
+    assert 'data-collections="info,tasks"' in page
+    data = json.loads(client.raw("/chat").text.split("data-page-data>")[1].split("</script>")[0])["data"]
+    turn = next(t for t in data["turns"] if t["id"] == turn_id)
+    assert turn["reply"]["build"]["seed"] == build()["seed"]  # the starter records the preview starts from
     assert "흔히 챙기는 항목 1건을 미리 채워 두기" in page and "이대로 만들기" in page
     frame = client.get(f"/chat/{turn_id}/frame")
     assert frame.headers["content-security-policy"] == FRAME_CSP and '"preview": true' in frame.text
@@ -263,8 +265,8 @@ def test_questions_come_as_choices_on_the_latest_turn_only(client, me_conn):
     turn_id = finish(me_conn, "결혼 준비 앱 만들어 줘", reply(reply="몇 가지만 정하고 만들게요.", build_questions=questions))
     page = client.get("/chat").text
     assert "data-clarify" in page and 'data-request="결혼 준비 앱"' in page
-    assert f'type="checkbox" name="q{turn_id}-0" value="예산·지출"' in page
-    assert f'type="radio" name="q{turn_id}-1" value="가"' in page
+    assert has_tag(page, "input", type="checkbox", name=f"q{turn_id}-0", value="예산·지출")
+    assert has_tag(page, "input", type="radio", name=f"q{turn_id}-1", value="가")
     assert "data-q-text" in page and "여러 개 골라도 돼요" in page and "그만 묻고 기획하기" in page
     finish(me_conn, "다른 얘기", reply(reply="네."))
     assert "data-clarify" not in client.get("/chat").text  # answered or passed over: not asked again

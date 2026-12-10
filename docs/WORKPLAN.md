@@ -49,9 +49,9 @@
 - [x] A0. 틀: package.json·vite·tsconfig, server.page, react.html, boot.tsx, core/web/ui, RenderingClient — 81521db
 - [x] A0. 브라우저 일 2화면(browse, browse_task) — 81521db
 - [x] A0. 채팅 화면 코드(chat.page.tsx·turn.tsx·cards.tsx·nudges.tsx·context.ts), 옛 chat.html·chat*.js 지움 — 81521db
-- [x] A1. 채팅 시험 다시 돌려 통과(tests/assistant/chat, tests/assistant/suggest), 화면 확인(맨 아래 시작, 되묻기 카드
+- [x] A1. 채팅 시험 다시 돌려 통과(tests/assistant/chat, tests/assistant/suggest), 화면 확인(맨 아래 시작, 되묻기 카드 — 확인만(코드 변경 없음)
       헤더 아래, 진행 바, 사진 첨부, 멈추기)
-- [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain)
+- [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain) — afae223
 - [ ] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/`
 - [ ] A4. 프로필: profile.html·core/profile/_profile.html + profile.js·fields.js(공용 칸 부품 → `core/profile/ui/fields.tsx`)
 - [ ] A5. 설정: settings.html + 모든 `_settings_*` 칸(about·models·push·theme·usage, family의 account·family,

@@ -3,13 +3,14 @@
 Everything about an app comes from its report (life.core.report, gathered by registry.reports): the
 dates to come, its headline number, its rows and notes, how far a project is. The hub puts the reports
 together (one list of what is coming, by date) and the templates draw every app the same way
-(_report.html). The hub itself knows no app.
+(ui/report.tsx). The hub itself knows no app.
 
 docs/impl/40-assistant-briefing.md"""
 
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import date
 
 from fastapi import Request
@@ -23,7 +24,7 @@ from life.core.db import util as db_util
 from life.core.db.conn import OWNER_ID
 from life.core.profile import repo as profile_repo
 from life.core.profile import view as profile_view
-from life.core.web.server import render
+from life.core.web import server
 from life.tools.appkit import repo as app_repo
 
 KV_HOME = "home_screen"  # what / opens: the home (apps) or the briefing, chosen in 설정
@@ -109,13 +110,29 @@ def build(policy, me) -> dict:
     return gather(Ctx(me=me, member_id=db_util.member_of(me) or OWNER_ID, _policy=policy))
 
 
+def page_data(hub: dict) -> dict:
+    """gather() as the React pages read it (ui/home.page.tsx, ui/briefing.page.tsx): plain values."""
+    nudge_row = hub["nudge"]
+    return {"coming": hub["coming"], "reports": [r.data() for r in hub["reports"]],
+            "made": [r.data() for r in hub["made"]],
+            "heads": [{"app": asdict(r.app), "tile": asdict(t)} for r, t in hub["heads"]],
+            "counts": hub["counts"], "top": hub["top"], "banners": [asdict(n) for n in hub["banners"]],
+            "busy": hub["busy"], "profile_empty": hub["profile_empty"], "share": hub["share"],
+            "nudge": {"id": nudge_row["id"], "intro": nudge_row["intro"]} if nudge_row else None}
+
+
 def briefing_page(request: Request, policy, me) -> Response:
-    return render(request, "briefing.html", tab="briefing", **gather(Ctx.of(request, me, policy)))
+    data = page_data(gather(Ctx.of(request, me, policy)))
+    return server.page(request, "briefing", data, title="브리핑 · life", tab="briefing")
 
 
 def home_page(request: Request, policy, me) -> Response:
     hub = gather(Ctx.of(request, me, policy))
     past = sorted(app_repo.list_apps(me, status="archived"),
                   key=lambda a: a.get("finished_at") or a["updated_at"], reverse=True)
-    return render(request, "home.html", tab="apps", grid=_grid_items(me, hub["all_reports"]),
-                  ring=next((r for r in hub["made"] if r.progress), None), past=past, **hub)
+    ring = next((r for r in hub["made"] if r.progress), None)
+    data = page_data(hub)
+    data.update(grid=_grid_items(me, hub["all_reports"]), ring=ring.data() if ring else None,
+                past=[{"id": a["id"], "icon": a["icon"], "name": a["name"], "finished_at": a.get("finished_at"),
+                       "summary_title": (a.get("summary") or {}).get("title")} for a in past])
+    return server.page(request, "home", data, title="홈 · life", tab="apps")
