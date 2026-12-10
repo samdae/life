@@ -1,5 +1,6 @@
 """The morning push of the master briefing (the coming dates in the apps and today's benefits),
-and the weekly look at the projects (life.assistant.briefing.remind). See docs/IMPLEMENTATION.md section 8.18."""
+and the weekly look at the projects (life.assistant.briefing.remind), both read from the reports of
+the apps (life.core.report). docs/impl/40-assistant-briefing.md"""
 
 from __future__ import annotations
 
@@ -8,12 +9,13 @@ from datetime import datetime
 
 import pytest
 
-from life.core import config
-from life.tools.appkit.spec import validate_spec
-from life.core.db import kv
-from life.tools.appkit import repo as app_repo
 from life.apps.benefits.repo import member as benefit_repo
 from life.assistant.briefing import remind
+from life.core import config, registry
+from life.core.context import Ctx
+from life.core.db import kv
+from life.tools.appkit import repo as app_repo
+from life.tools.appkit.spec import validate_spec
 
 MONDAY = datetime(2026, 12, 7, 9, 0, tzinfo=config.TZ)
 TUESDAY = datetime(2026, 12, 8, 9, 0, tzinfo=config.TZ)
@@ -59,9 +61,10 @@ def test_due_soon_counts_open_records_at_the_reminder_days_of_apps_with_reminder
     old = app_repo.create_app(me_conn, wedding("지난 여행"))
     task(me_conn, old, "체크인", "2026-12-09")
     app_repo.set_app_status(me_conn, old, "archived")
-    due = remind.due_soon(me_conn, TUESDAY.date())
+    with Ctx(me=me_conn, member_id=1, today=TUESDAY.date()) as ctx:
+        due = remind.due_soon(registry.reports(ctx), TUESDAY.date())
     assert sorted(e["title"] for e in due) == ["내일", "사흘 뒤", "오늘", "일주일 뒤"]
-    assert {e["app_id"] for e in due} == {app}
+    assert {e["url"] for e in due} == {f"/apps/{app}"} and [e["days"] for e in due] == [0, 1, 3, 7]
 
 
 def test_one_morning_push_a_day_says_what_is_due(me_conn, sent):

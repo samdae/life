@@ -1,17 +1,17 @@
 """The morning push of the master briefing, and a weekly look at the projects.
-See docs/IMPLEMENTATION.md section 8.18.
 
 Pure code, no model calls, so it runs inside the server (a worker thread, like the chat's) and
 does not wait for the daily run, which the owner may run by hand. Once a day from remind_hour
-(until 22:00) one push says what the briefing holds: the records due today, tomorrow, in 3 or in
-7 days (life.tools.appkit.project.REMIND_DAYS) in the active apps whose reminders are on, and the new
-benefits of today's benefits briefing when it is ready and not pushed yet (the daily run leaves
-that push to this one until remind_hour). Once a week, on weekly_weekday, one push points to the
-projects in the briefing. A payload has the count line, then a few short lines: the records due
-(D-day and title) and the benefits to check (life.core.push.briefing_lines); the weekly one has a
-line per app (done of all, what is next). Web push encrypts it end to end.
+(until 22:00) one push says what the briefing holds, gathered from the reports of every app
+(life.core.report, registry.reports): the dates an app marks for a reminder (Coming.remind: the
+records due today, tomorrow, in 3 or in 7 days in the active apps whose reminders are on) and each
+app's own part (Report.digest: the new benefits of today's benefits briefing while it has not been
+pushed; the daily run leaves that push to this one until remind_hour). Once a week, on
+weekly_weekday, one push points to the projects in the briefing, a line per app (Report.weekly).
+A payload has the count line, then a few short lines. Web push encrypts it end to end.
 Each family member gets their own: the apps they see, their briefing, their devices.
-"""
+
+docs/impl/40-assistant-briefing.md"""
 
 from __future__ import annotations
 
@@ -19,66 +19,64 @@ import logging
 import threading
 from datetime import date, datetime
 
-from life.core import config
-from life.tools.appkit import project
-from life.core.db import conn as db_conn
+from life.core import config, registry
 from life.core import family as family_repo
+from life.core.context import Ctx
+from life.core.db import conn as db_conn
 from life.core.db import kv
-from life.core.push import KV_MORNING_DAY, QUIET_FROM_HOUR, morning_sent  # noqa: F401
-from life.tools.appkit import repo as app_repo
-from life.apps.benefits.repo import member as benefit_repo
+from life.core.db import util as db_util
+from life.core.push import KV_MORNING_DAY, PUSH_LINES, QUIET_FROM_HOUR, clip, dday_label
+from life.core.push import morning_sent  # noqa: F401 - asked for here too (remind.morning_sent)
 
 log = logging.getLogger("life.pipeline")
 
 KV_DAY = KV_MORNING_DAY
 KV_WEEK = "weekly_sent_day"
 POLL_SECONDS = 600
+DUE_LINES = 3  # the dates the morning push spells out before the apps' own lines
 
 
-def due_soon(me_conn, today: date) -> list[dict]:
-    out = []
-    for app in app_repo.list_apps(me_conn, status="active"):
-        if app.get("remind") is False:
-            continue
-        out += [{**e, "app_name": app["name"]}
-                for e in project.due_for_reminder(app, app_repo.list_records(me_conn, app["id"]), today)]
+def due_soon(reports: list, today: date) -> list[dict]:
+    """What the apps want said this morning: their Coming marked remind, the nearest first."""
+    out = [{"key": c.key, "date": c.date, "days": (date.fromisoformat(c.date) - today).days, "title": c.title,
+            "source": c.source or r.app.name, "url": c.url} for r in reports for c in r.coming if c.remind]
     out.sort(key=lambda e: (e["days"], e["date"]))
     return out
 
 
 def _send(me_conn, payload: dict) -> dict:
-    from life.core.push import send_push  # the web package sends; imported late like daily.py does
+    from life.core.push import send_push  # looked up when called: tests replace it
 
     return send_push(me_conn, payload)
 
 
-def morning_body(due: list[dict], fresh: int, briefing: dict | None) -> str:
-    from life.core.push import PUSH_LINES, briefing_lines, clip, dday_label
-
-    parts = ([f"할 일 {len(due)}건"] if due else []) + ([f"확인할 혜택 {fresh}건"] if fresh else [])
-    lines = [clip(f"{dday_label(e['days'])} · {e['title']} ({e['app_name']})") for e in due[:3]]
-    if fresh:
-        lines += briefing_lines(briefing, limit=PUSH_LINES - len(lines))
+def morning_body(due: list[dict], digests: list) -> str:
+    """The count line (할 일 N건 · each app's own count), then the dates and the apps' lines."""
+    parts = ([f"할 일 {len(due)}건"] if due else []) + [d.head for d in digests]
+    lines = [clip(f"{dday_label(e['days'])} · {e['title']} ({e['source']})") for e in due[:DUE_LINES]]
+    for d in digests:
+        lines += d.lines[:max(PUSH_LINES - len(lines), 0)]
     return "\n".join([" · ".join(parts)] + lines[:PUSH_LINES])
 
 
-def weekly_body(me_conn, today: date) -> str:
-    from life.core.push import PUSH_LINES, clip, dday_label
+def _ctx(me_conn, today: date) -> Ctx:
+    return Ctx(me=me_conn, member_id=db_util.member_of(me_conn) or db_conn.OWNER_ID, today=today)
 
-    lines = []
-    for app in app_repo.list_apps(me_conn, status="active"):
-        records = app_repo.list_records(me_conn, app["id"])
-        if not records:
-            continue
-        bits = []
-        done = project.progress(app, records)
-        if done:
-            bits.append(f"{done['done']}/{done['total']} 완료")
-        nxt = project.next_due(app, records, today)
-        if nxt:
-            bits.append(f"다음 {nxt['title']} {dday_label(nxt['days'])}")
-        lines.append(clip(f"{app['name']}" + (f": {', '.join(bits)}" if bits else f" 기록 {len(records)}건")))
-    return "\n".join(["진행 상황을 정리했어요."] + lines[:PUSH_LINES])
+
+def weekly_lines(reports: list) -> list[str]:
+    """A line per app that has something to say this week (Report.weekly)."""
+    return [r.weekly for r in reports if r.weekly]
+
+
+def _weekly_text(lines: list[str]) -> str:
+    return "\n".join(["진행 상황을 정리했어요."] + [clip(line) for line in lines][:PUSH_LINES])
+
+
+def weekly_body(me_conn, today: date) -> str:
+    """The weekly push as this member would get it on `today`: the apps they see, never another
+    member's private ones (the reports are gathered through their own connection)."""
+    with _ctx(me_conn, today) as ctx:
+        return _weekly_text(weekly_lines(registry.reports(ctx)))
 
 
 def check(me_conn, now: datetime) -> dict:
@@ -87,26 +85,31 @@ def check(me_conn, now: datetime) -> dict:
         return {"skipped": "quiet_hours"}
     today = now.date()
     day = today.isoformat()
+    morning = kv.get(me_conn, KV_DAY) != day
+    weekly = today.weekday() == config.settings().weekly_weekday and kv.get(me_conn, KV_WEEK) != day
     result: dict = {}
-    if kv.get(me_conn, KV_DAY) != day:
-        due = due_soon(me_conn, today)
-        briefing = benefit_repo.get_briefing(me_conn, day=day, kind="daily")
-        fresh = 0
-        if briefing is not None and not briefing.get("pushed_at"):
-            fresh = max(int(briefing.get("notify_count") or 0), 0)
-        if due or fresh:
-            sent = _send(me_conn, {"title": "오늘 브리핑", "body": morning_body(due, fresh, briefing),
-                                   "url": "/briefing", "tag": "briefing"})
-            result["remind"] = sent
-            if fresh and (not isinstance(sent, dict) or sent.get("sent", 0) > 0 or not sent.get("failed")):
-                benefit_repo.mark_briefing_pushed(me_conn, briefing["id"])
-        kv.set(me_conn, KV_DAY, day)
-    if today.weekday() == config.settings().weekly_weekday and kv.get(me_conn, KV_WEEK) != day:
-        busy = any(app_repo.list_records(me_conn, a["id"]) for a in app_repo.list_apps(me_conn, status="active"))
-        if busy:
-            result["weekly"] = _send(me_conn, {"title": "이번 주 프로젝트", "body": weekly_body(me_conn, today),
-                                               "url": "/briefing#apps", "tag": "weekly"})
-        kv.set(me_conn, KV_WEEK, day)
+    if not (morning or weekly):
+        return result
+    with _ctx(me_conn, today) as ctx:
+        reports = registry.reports(ctx)
+        if morning:
+            due = due_soon(reports, today)
+            digests = [r.digest for r in reports if r.digest is not None]
+            if due or digests:
+                sent = _send(me_conn, {"title": "오늘 브리핑", "body": morning_body(due, digests),
+                                       "url": "/briefing", "tag": "briefing"})
+                result["remind"] = sent
+                if not isinstance(sent, dict) or sent.get("sent", 0) > 0 or not sent.get("failed"):
+                    for d in digests:
+                        if d.sent is not None:
+                            d.sent()
+            kv.set(me_conn, KV_DAY, day)
+        if weekly:
+            lines = weekly_lines(reports)
+            if lines:
+                result["weekly"] = _send(me_conn, {"title": "이번 주 프로젝트", "body": _weekly_text(lines),
+                                                   "url": "/briefing#apps", "tag": "weekly"})
+            kv.set(me_conn, KV_WEEK, day)
     return result
 
 

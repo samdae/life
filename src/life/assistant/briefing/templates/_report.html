@@ -1,0 +1,82 @@
+{# An app's report (life.core.report.Report) as the briefing and the home draw it: the same for
+   every app, built in or made by a member. An app hands over data; these macros are the only
+   place that turns a report into markup. #}
+{% from "_macros.html" import badge %}
+
+{# One row notice: what, a line under it (its body, its due day), a word at the end. #}
+{% macro notice_row(n) -%}
+{%- set bits = [] -%}
+{%- if n.body %}{% set _ = bits.append(n.body) %}{% endif -%}
+{%- if n.due %}{% set _ = bits.append((n.due|kdate) ~ '까지 ' ~ (n.due|dday)) %}{% endif -%}
+<li class="drow"><a href="{{ n.url }}">
+  <span class="drow-text"><span class="drow-main">{{ n.title }}</span>{% if bits %}<span class="drow-sub">{{ bits|join(' · ') }}</span>{% endif %}</span>
+  <span class="drow-end">{% if n.badge %}{{ badge(n.badge, n.tone or 'gray') }}{% endif %}</span></a></li>
+{%- endmacro %}
+
+{# The inside of an app's part: its note, how far it is, its numbers, what is next, the marked
+   lines, the first rows (or what to say without any), the small print. #}
+{% macro report_body(r, top=3) -%}
+  {% if r.note %}<p class="note">{{ r.note }}</p>{% endif %}
+  {% if r.progress %}
+  <p class="hub-progress"><progress value="{{ r.progress.done }}" max="{{ r.progress.total }}"></progress> {{ r.progress.label or '완료' }} {{ r.progress.done }}/{{ r.progress.total }}</p>
+  {% endif %}
+  {% if r.facts %}
+  <p class="brief-summary">
+    {%- for t in r.facts %}<span>{{ t.label }} <strong>{{ t.value }}</strong></span>{% endfor -%}
+  </p>
+  {% endif %}
+  {% set bits = [] %}
+  {% if r.next %}{% set _ = bits.append('다음: ' ~ r.next.title ~ ' ' ~ (r.next.date|dday)) %}{% endif %}
+  {% for s in r.summary %}{% set _ = bits.append(s) %}{% endfor %}
+  {% if bits %}<p class="list-sub">{{ bits|join(' · ') }}</p>{% endif %}
+  {% for n in r.styled('callout') %}
+  <a class="notice notice-link" href="{{ n.url }}"><strong>{{ n.title }}</strong>{% if n.body %} {{ n.body }}{% endif %}</a>
+  {% endfor %}
+  {% set rows = r.styled('row') %}
+  {% if rows %}<ul class="rows">{% for n in rows[:top] %}{{ notice_row(n) }}{% endfor %}</ul>
+  {% elif r.empty %}<p class="card-why">{{ r.empty }}</p>{% endif %}
+  {% for n in r.styled('note') %}
+  <p class="note">{% if n.url %}<a href="{{ n.url }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</p>
+  {% endfor %}
+{%- endmacro %}
+
+{# A built-in app's part of the briefing: a whole card, with the way into the app. #}
+{% macro report_section(r, top=3) %}
+{% set rows = r.styled('row') %}
+<section class="card accent-{{ r.app.color }}" id="{{ r.app.key }}" aria-labelledby="h-{{ r.app.key }}">
+  <div class="card-head">
+    <h2 id="h-{{ r.app.key }}"><a href="{{ r.app.url }}"><span aria-hidden="true">{{ r.app.icon }}</span> {{ r.app.name }}</a>{% if r.count %} <span class="count">{{ r.count }}</span>{% endif %}</h2>
+  </div>
+  {{ report_body(r, top) }}
+  <a class="card-link" href="{{ r.app.url }}">{{ r.app.name }} 열기{% if rows|length > top %} · {{ rows|length - top }}건 더{% endif %} <span aria-hidden="true">›</span></a>
+</section>
+{% endmacro %}
+
+{# The part of an app a member made: a small card among the others (내 앱). #}
+{% macro report_card(r, top=3) %}
+<section class="card app-card accent-{{ r.app.color }}" aria-labelledby="h-{{ r.app.key }}">
+  <h3 id="h-{{ r.app.key }}"><a href="{{ r.app.url }}"><span aria-hidden="true">{{ r.app.icon }}</span> {{ r.app.name }}</a></h3>
+  {{ report_body(r, top) }}
+</section>
+{% endmacro %}
+
+{# An app's headline number as a widget of the home. #}
+{% macro report_widget(r, t) %}
+<a class="widget accent-{{ r.app.color }}" href="{{ t.url or r.app.url }}">
+  <span class="widget-icon" aria-hidden="true">{{ r.app.icon }}</span>
+  <span>
+    <span class="widget-num">{{ t.value }}</span>
+    <span class="widget-label">{{ t.label }}</span>
+    {% if t.sub %}<span class="widget-sub">{{ t.sub }}</span>{% endif %}
+  </span>
+</a>
+{% endmacro %}
+
+{# What an app says on top of the home and the briefing (a notice of style "banner"). #}
+{% macro banners_of(banners) -%}
+{% for n in banners %}
+<div class="banner" data-banner="{{ n.kind }}">
+  <p>{% if n.url %}<a href="{{ n.url }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</p>
+</div>
+{% endfor %}
+{%- endmacro %}

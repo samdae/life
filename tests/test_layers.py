@@ -23,8 +23,6 @@ LAYERS = {"core": 0, "tools": 1, "apps": 2, "assistant": 3}
 # Crossings that exist today: "from -> to" by domain, the reason, and where it ends.
 KNOWN = {
     # --- assistant reading an app directly (instead of through the registry) ---
-    "assistant.briefing -> apps.benefits":
-        "hub.py and remind.py read the benefits' tables. Ends with the report contract (apps/benefits/report.py).",
     "assistant.chat -> apps.benefits":
         "물어보기 reads the benefits' sources and judging. Ends with answer_context and the header counts "
         "from the report.",
@@ -36,9 +34,6 @@ KNOWN = {
 
 # Templates that take a piece from another domain's folder: "from -> to".
 KNOWN_TEMPLATES = {
-    "assistant.briefing -> apps.benefits":
-        "home.html and briefing.html draw the benefits' rows with its macros (_benefits.html). Ends with the "
-        "report templates.",
     "assistant.chat -> apps.benefits":
         "물어보기 (ask.html) is drawn inside the benefits' frame (sysapp.html). Ends when it moves into the chat.",
 }

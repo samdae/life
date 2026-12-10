@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% from "_benefits.html" import pending_banner, entry_row %}
+{% from "_report.html" import banners_of, report_section, report_card %}
 {% from "_briefing.html" import coming_row %}
 {% from "_profile.html" import profile_gate %}
 {% block title %}브리핑 · life{% endblock %}
 {% block content %}
-{# The master briefing: what is coming in every app first, then one part per app — 정부 혜택
-   (built in) and then the apps the owner made. Each part links into its app for the whole of it. #}
+{# The master briefing: what is coming in every app first, then one part per app — the built-in
+   apps and then the apps the owner made. Each part is the app's report, drawn by _report.html, and
+   links into its app for the whole of it. #}
 <header class="page-head head-row">
   <div>
     <p class="eyebrow">{{ today|kdate }} {{ '월화수목금토일'[today.weekday()] }}요일 · 모든 앱에서 모았어요</p>
@@ -18,8 +19,10 @@
 
 <div class="pills">
   <a class="pill pill-warn" href="#today">할 일 {{ counts.todo }}</a>
-  <a class="pill pill-ok" href="#benefits">확인할 혜택 {{ counts.benefits }}</a>
-  {% if counts.questions %}<a class="pill pill-blue" href="/questions">질문 {{ counts.questions }}</a>{% endif %}
+  {% for r in reports %}{% for t in r.tiles %}
+  {% if loop.first %}<a class="pill pill-{{ t.tone or 'ok' }}" href="#{{ r.app.key }}">{{ t.label }} {{ t.value }}</a>
+  {% elif t.value %}<a class="pill pill-{{ t.tone or 'blue' }}" href="{{ t.url or r.app.url }}">{{ t.label }} {{ t.value }}</a>{% endif %}
+  {% endfor %}{% endfor %}
 </div>
 
 {% if nudge %}
@@ -31,7 +34,7 @@
 {% endif %}
 {{ profile_gate(profile_empty, share) }}
 
-{{ pending_banner(pending, member) }}
+{{ banners_of(banners) }}
 
 <section class="card" id="today" aria-labelledby="h-today">
   <h2 id="h-today">다가오는 일{% if coming %} <span class="count">{{ coming|length }}</span>{% endif %}</h2>
@@ -43,52 +46,13 @@
   <p class="hint">앱의 일정과 혜택 신청 기한을 날짜순으로 모았어요. ✓를 누르면 여기서 숨겨요. "○○ 끝났어"라고 채팅하면 완료로 바꿀 수 있어요.</p>
 </section>
 
-<section class="card accent-{{ benefits_app.color }}" id="benefits" aria-labelledby="h-benefits">
-  <div class="card-head">
-    <h2 id="h-benefits"><a href="{{ benefits_app.url }}"><span aria-hidden="true">{{ benefits_app.icon }}</span> {{ benefits_app.name }}</a>{% if shown %} <span class="count">{{ shown }}</span>{% endif %}</h2>
-  </div>
-  {% if not view %}
-  <p class="card-why">아직 혜택 브리핑이 없어요. 평일 새벽 매일 실행이 끝나면 생겨요.</p>
-  {% else %}
-  {% if note %}<p class="note">{{ note }}</p>{% endif %}
-  {% set s = view.summary %}
-  {% if s.urgent or s.fresh or s.changed %}
-  <p class="brief-summary">
-    {%- if s.urgent %}<span>기한 가까움 <strong>{{ s.urgent }}</strong></span>{% endif -%}
-    {%- if s.fresh %}<span>새로 <strong>{{ s.fresh }}</strong></span>{% endif -%}
-    {%- if s.changed %}<span>바뀜 <strong>{{ s.changed }}</strong></span>{% endif -%}
-  </p>
-  {% endif %}
-  {% if view.open_questions %}
-  <a class="notice notice-link" href="/questions"><strong>답을 기다리는 질문이 {{ view.open_questions }}건 있어요.</strong> 답하면 더 정확하게 판정해요.</a>
-  {% endif %}
-  {% if top %}<ul class="rows">{% for e in top %}{{ entry_row(e) }}{% endfor %}</ul>
-  {% else %}<p class="card-why">지금 확인할 혜택이 없어요.</p>{% endif %}
-  {% endif %}
-  {% if wallet_flagged %}<p class="note"><a href="/wallet">쓰고 있는 혜택 중 살펴볼 것 {{ wallet_flagged }}건</a></p>{% endif %}
-  <a class="card-link" href="{{ benefits_app.url }}">{{ benefits_app.name }} 열기{% if shown > top|length %} · {{ shown - top|length }}건 더{% endif %} <span aria-hidden="true">›</span></a>
-</section>
+{% for r in reports %}{{ report_section(r, top) }}{% endfor %}
 
 <section id="apps" aria-labelledby="h-apps">
   <h2 id="h-apps">내 앱</h2>
-  {% if cards %}
+  {% if made %}
   <div class="app-cards">
-  {% for c in cards %}
-  <section class="card app-card accent-{{ c.app.spec.color or 'green' }}" aria-labelledby="h-app-{{ c.app.id }}">
-    <h3 id="h-app-{{ c.app.id }}"><a href="/apps/{{ c.app.id }}"><span aria-hidden="true">{{ c.app.icon or '📋' }}</span> {{ c.app.name }}</a></h3>
-    {% if c.progress %}
-    <p class="hub-progress"><progress value="{{ c.progress.done }}" max="{{ c.progress.total }}"></progress> 완료 {{ c.progress.done }}/{{ c.progress.total }}</p>
-    {% endif %}
-    {% set bits = [] %}
-    {% if c.next %}{% set _ = bits.append('다음: ' ~ c.next.title ~ ' ' ~ (c.next.date|dday)) %}{% endif %}
-    {% if c.week.coming %}{% set _ = bits.append('이번 주 ' ~ c.week.coming ~ '건') %}{% endif %}
-    {% if c.week.done %}{% set _ = bits.append('지난 7일 완료 ' ~ c.week.done ~ '건') %}{% endif %}
-    {% if c.week.late %}{% set _ = bits.append('지난 일 ' ~ c.week.late ~ '건') %}{% endif %}
-    {% if not bits %}{% set _ = bits.append('기록 ' ~ c.count ~ '건') %}{% endif %}
-    <p class="list-sub">{{ bits|join(' · ') }}</p>
-    {% if c.related %}<p class="note"><a href="/apps/{{ c.app.id }}/benefits">관련 혜택 {{ c.related }}건</a></p>{% endif %}
-  </section>
-  {% endfor %}
+  {% for r in made %}{{ report_card(r, top) }}{% endfor %}
   </div>
   {% else %}
   <p class="note">아직 만든 앱이 없어요. 채팅에서 "결혼 준비 앱 만들어줘"처럼 말하면 생기고, 여기에 앱마다 요약이 보여요.</p>

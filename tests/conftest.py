@@ -16,6 +16,19 @@ pytest_plugins = ["tests.support.web", "tests.support.pipeline", "tests.support.
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _every_domain_loaded():
+    """As in the real process (life.boot.create_app): every domain has registered what it offers (its
+    app and report, its actions, its sections of 설정) before anything runs. Importing them reads no
+    data home."""
+    try:
+        from life import boot
+
+        boot.load()
+    except Exception:  # noqa: BLE001 - a broken import is for the tests of that module to show
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _scratch_home(tmp_path_factory, monkeypatch):
     """No test may read or write the real data home: LIFE_HOME points at a temporary folder

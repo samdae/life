@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% from "_benefits.html" import pending_banner %}
+{% from "_report.html" import banners_of, report_widget %}
 {% from "_briefing.html" import coming_row %}
 {% from "_profile.html" import profile_gate %}
 {% block title %}홈 · life{% endblock %}
 {% block content %}
-{# The master's home: widgets over what is coming and the benefits, then every app at the same
-   level — 정부 혜택 (built in) first, then the apps the owner made — and the projects that ended. #}
+{# The master's home: what is coming, a widget per built-in app that has a headline number (its
+   report's first tile), then every app at the same level — the built-in ones first, then the apps
+   the owner made — and the projects that ended. Everything about an app comes from its report. #}
 <header class="page-head">
   <p class="eyebrow">{{ today|kdate }} {{ '월화수목금토일'[today.weekday()] }}요일</p>
-  <h1 class="home-title">{% if counts.todo or counts.benefits %}할 일 {{ counts.todo }}개, 확인할 혜택 {{ counts.benefits }}개{% else %}오늘은 챙길 게 없어요{% endif %}</h1>
+  <h1 class="home-title">{% if busy %}할 일 {{ counts.todo }}개{% for r, t in heads %}, {{ t.label }} {{ t.value }}개{% endfor %}{% else %}오늘은 챙길 게 없어요{% endif %}</h1>
 </header>
 
 {% if nudge %}
@@ -19,7 +20,7 @@
 </a>
 {% endif %}
 {{ profile_gate(profile_empty, share) }}
-{{ pending_banner(pending, member) }}
+{{ banners_of(banners) }}
 
 <section class="card" id="today" aria-labelledby="h-today">
   <div class="card-head">
@@ -35,17 +36,10 @@
 </section>
 
 <div class="widgets">
-  <a class="widget accent-{{ benefits_app.color }}" href="{{ benefits_app.url }}">
-    <span class="widget-icon" aria-hidden="true">{{ benefits_app.icon }}</span>
-    <span>
-      <span class="widget-num">{{ counts.benefits }}</span>
-      <span class="widget-label">확인할 혜택</span>
-      <span class="widget-sub">{% if open_questions %}질문 {{ open_questions }}개 기다림{% else %}{{ benefits_app.name }} · {{ shown }}건{% endif %}</span>
-    </span>
-  </a>
+  {% for r, t in heads %}{{ report_widget(r, t) }}{% endfor %}
   {% if ring %}
   {% set pct = (100 * ring.progress.done / ring.progress.total)|round|int %}
-  <a class="widget accent-{{ ring.app.spec.color or 'green' }}" href="/apps/{{ ring.app.id }}">
+  <a class="widget accent-{{ ring.app.color }}" href="{{ ring.app.url }}">
     <span class="ring">
       <svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true"><circle class="ring-track" cx="28" cy="28" r="23" fill="none" stroke-width="7"/><circle class="ring-fill" cx="28" cy="28" r="23" fill="none" stroke-width="7"{% if pct %} stroke-linecap="round"{% endif %} stroke-dasharray="{{ (pct * 1.445)|round(1) }} 144.5" transform="rotate(-90 28 28)"/></svg>
       <span class="ring-pct">{{ pct }}%</span>
@@ -74,7 +68,7 @@
   <a class="app-icon app-new" href="/chat?say={{ '앱 만들어줘: '|urlencode }}"><span class="app-glyph" aria-hidden="true">＋</span><span class="app-name">새 앱 만들기</span></a>
 </nav>
 <div class="grid-edit-bar" data-grid-done hidden><span class="meta-text">끌어서 자리를 옮겨요</span><button type="button" class="btn btn-primary btn-sm" data-grid-finish>완료</button></div>
-{% if not apps %}<p class="note">채팅에서 "육아일기 앱 만들어줘"처럼 말하면 여기에 생겨요. 모든 앱의 기록은 life 안에 함께 쌓여서 채팅에서 물어보거나 채팅으로 넣고 고칠 수 있어요.</p>{% endif %}
+{% if not made %}<p class="note">채팅에서 "육아일기 앱 만들어줘"처럼 말하면 여기에 생겨요. 모든 앱의 기록은 life 안에 함께 쌓여서 채팅에서 물어보거나 채팅으로 넣고 고칠 수 있어요.</p>{% endif %}
 
 {% if past %}
 <section class="card" id="past" aria-labelledby="h-past">
