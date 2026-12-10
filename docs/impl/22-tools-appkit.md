@@ -24,7 +24,7 @@ and runs them. Nothing here knows a particular app: one kit stands for all of th
 | `screen.py`, `frame_bridge.js`, `frame_base.css` | an app's own screen: the guard and the frame document (section 5) | `check_screen`, `compose`, `frame_response`, `version`, `FRAME_SANDBOX`, `FRAME_CSP`, `MAX_SCREEN_CHARS` |
 | `code.py` | the app's folder, its source (`src/`, a git repository), the members' account values (section 6) | `save`, `write_code`, `read_code`, `undo_code`, `history`, `app_dir`, `src_dir`, `read_account`, `accounts_view`, `remove_all` |
 | `runner.py` | one function of an app's code, run in a container or in a process of its own | `run`, `kind_of`, `failed`, `closed`, `Running` |
-| `containers.py` | the container runtime: whether one can run, the app image, one `docker run` (section 6) | `use_container`, `why_not`, `prepare`, `image`, `command`, `run` |
+| `containers.py` | the container runtime: whether one can run, the app image, one `docker run` (section 6) | `use_container`, `why_not`, `prepare`, `image`, `labels`, `clean_up`, `command`, `run` |
 | `api.py` | life's app API for a run in a container: sessions and their calls (section 6) | `open_session`, `close_session`, `find`, `answer`, `PATH` |
 | `jobs.py` | the scheduled jobs, their runs, the worker | `start_worker`, `stop_worker`, `check_now`, `run_job`, `jobs_view` |
 | `project.py` | an app as a project: due days, done, progress, the words that find related things (section 7) | `upcoming`, `overdue`, `next_due`, `due_for_reminder`, `progress`, `week`, `facts`, `terms`, `mentions`, `relates`, `REMIND_DAYS` |
@@ -411,12 +411,14 @@ def closed(app_id)                                # context manager around remov
 
 # jobs.py
 POLL_SECONDS = 60; MAX_PARALLEL = 3; FAILS_TO_STOP = 3; LOG_TAIL_LINES = 40
+INTERRUPTED = "life 서버가 다시 켜지느라 중간에 멈췄어요. ..."   # the error of a run a restart cut short
 def in_window(job, now) -> bool
-def stopped(runs) -> bool                         # the last three finished runs all failed
+def stopped(runs) -> bool                         # the last three finished runs all failed (INTERRUPTED ones not counted)
 def due(app, job, runs, now) -> bool
 def run_job(app, job_key, member_id, *, manual=False) -> dict
 def jobs_view(app) -> list[dict]                  # [{key, label, every, every_label, when, stopped, last}]
 def check_now(pool=None) -> int                   # start what is due; how many
+def recover() -> int                              # at the worker's start: end runs left without an end, remove leftover containers
 def start_worker(poll_seconds=POLL_SECONDS) -> None   # idempotent daemon thread 'life-jobs-worker'
 def stop_worker(timeout=5.0) -> None
 ```
@@ -470,6 +472,16 @@ def stop_worker(timeout=5.0) -> None
   leaves it alone, and the scheduled run that made it so pushes the owner once ("<app>: '<job>'을
   멈췄어요") and publishes the event `app.job_stopped` (`app_id`, `job`, `error`; the builder tries to fix
   the app: chapter 42 section 11). A 지금 실행 that succeeds starts it again.
+- **A restart** (2026-12-11). No app container stays up: each run is one `docker run --rm` that ends
+  with the run, so a restart has nothing to start again. What is kept is the database (`apps.status`,
+  `deleted_at`: only apps in use and not deleted have their jobs run, and an archived app's actions
+  are refused) and the folders; the images are built again the first time they are missing. Before
+  its first check the worker runs `recover`: a run the stopped life left without `finished_at` would
+  look running for ever (`due`), so it is ended as failed with `INTERRUPTED`, which `stopped` does not
+  count (a restart is not the code's fault); the job is due again at once. Every container life starts
+  (app runs, and Claude Code turns of chapter 42) has the labels `life.home=<hash of the home's path>`
+  and `life.boot=<this process>`; `containers.clean_up` removes those of this home from another process
+  (`docker rm -f`), so a test life on the same docker never touches the real one's.
 - **Accounts** (what the code signs in with at an outside site) are a member's own: a shared app's
   code runs with the values of the member it runs for. They are typed into life's own form (the 자동 작업
   · 계정 sheet), kept under `secrets`, and never leave `code.py` except to the app's code
@@ -764,10 +776,11 @@ links), `test_screen.py` (the screen guard, the frame document, the bridge's and
 texts), `test_screens_web.py` (the app pages, the frame, the records API, the frame's version, the
 keyed rows, the page-script rules), `test_project.py` and `test_projects_web.py` (due days, progress;
 archiving, finishing, deleting, restoring, purging on the pages), `test_code.py` and `test_code_web.py`
-(code files, accounts, the runner with real processes, jobs and the worker's rules, their API),
+(code files, accounts, the runner with real processes, jobs and the worker's rules, a restart's
+unfinished runs, their API),
 `test_app_container.py` (the container's side stood in for here, calling the app API through the test
 client: a real run and a test run reach life only through their session; what the API refuses; the
-docker line; the runtime setting; the SDK alone without life, and old code's imports; `src/` and its
+docker line and its labels; removing only this home's leftovers; the runtime setting; the SDK alone without life, and old code's imports; `src/` and its
 history),
 `test_actions.py` (every action both ways: through its route and through `actions.run(...,
 source="chat")`; who may; the purge leaving nothing; an id used again). Pages and API together with the
@@ -776,7 +789,9 @@ other domains: `tests/web` (the shell's).
 ## 15. Not built, and known gaps
 
 - APP_CONTAINER.md 3.2: the app store and copying an app (`apps.listed`, `origin_id`, `origin_version`,
-  `/apps/store`), the storage page (`/apps/storage`); 4.2: `ctx.browser` is there since 2026-12-10 (chapter 21 3.9).
+  `/apps/store`), the storage page (`/apps/storage`). A copy will be a new app id with its own `src/`,
+  `files/` and `state/` and no container of its own to keep up; an app's own image is named by app id
+  today (`life-app-<id>:<hash>`), so a copy with a `requirements.txt` builds its own (from cached layers); 4.2: `ctx.browser` is there since 2026-12-10 (chapter 21 3.9).
 - The frame bridge has no page-to-frame message, so an open screen does not follow records that change
   elsewhere until it reads again.
 - References by app id that other domains keep (chat cards, push links, the home's icon order) are

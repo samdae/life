@@ -196,10 +196,43 @@ def host_path(path: Path) -> str:
     return str(path)
 
 
+BOOT = uuid.uuid4().hex[:12]  # this life process: a container of another one is a leftover
+
+
+def home_id() -> str:
+    """Which life home a container belongs to (one docker can serve a test life beside the real one)."""
+    return hashlib.sha256(str(config.home().resolve()).encode("utf-8")).hexdigest()[:12]
+
+
+def labels() -> list[str]:
+    """The labels on every container this life starts (app runs and Claude Code turns)."""
+    return ["--label", f"life.home={home_id()}", "--label", f"life.boot={BOOT}"]
+
+
+def clean_up() -> list[str]:
+    """Remove the containers of this home that an earlier life process started (it stopped while they ran;
+    their run tokens died with it). Those of this process and of other homes stay. The ids removed."""
+    exe = docker()
+    if not exe or not api_url() or not engine_alive():
+        return []
+    try:
+        out = subprocess.run([exe, "ps", "-a", "--filter", f"label=life.home={home_id()}",
+                              "--format", '{{.ID}} {{.Label "life.boot"}}'], capture_output=True, text=True,
+                             timeout=30, **_quiet())
+    except (OSError, subprocess.SubprocessError):
+        return []
+    old = [line.split()[0] for line in out.stdout.splitlines()
+           if line.strip() and (line.split() + [""])[1] != BOOT]
+    if old:
+        log.info("removing %d containers an earlier life left", len(old))
+        subprocess.run([exe, "rm", "-f", *old], capture_output=True, timeout=60, **_quiet())
+    return old
+
+
 def command(name: str, *, src: Path, files: Path, state: Path, token: str, image_name: str | None = None) -> list[str]:
     """The docker run line of one run."""
     s = config.settings()
-    args = [docker() or "docker", "run", "--rm", "-i", "--name", name,
+    args = [docker() or "docker", "run", "--rm", "-i", "--name", name, *labels(),
             "--memory", s.app_memory, "--cpus", s.app_cpus, "--pids-limit", "512", "--shm-size", "256m",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "-e", f"LIFE_API={api_url()}", "-e", f"LIFE_RUN_TOKEN={token}", "-e", "TZ=Asia/Seoul",

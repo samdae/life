@@ -221,7 +221,7 @@ def write_guides() -> None:
 
 def command(name: str, draft: Path, env_names: list[str]) -> list[str]:
     """The docker run line of one turn (env values come from the environment, never this line)."""
-    args = [containers.docker() or "docker", "run", "--rm", "-i", "--name", name,
+    args = [containers.docker() or "docker", "run", "--rm", "-i", "--name", name, *containers.labels(),
             "--memory", "4g", "--cpus", "2", "--pids-limit", "1024", "--shm-size", "512m",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-e", "TZ=Asia/Seoul"]
     for env_name in env_names:

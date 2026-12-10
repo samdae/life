@@ -204,7 +204,8 @@ stdin (`{prompt, mode: plan | build, session, model, append, max_turns}`); each 
 (`session`, `progress {kind, text}`, `say`, `ask {questions}`, `plan {text}`, and always last `end
 {session, cost, turns, error}`). No container waits between turns: the next one resumes the session
 from `~/.claude` (same cwd, so the same project folder). Caps: 4 GB, 2 CPUs, 1024 processes, no
-capabilities, `no-new-privileges`, `TURN_SECONDS` 1800. The chat's 멈추기 kills the container.
+capabilities, `no-new-privileges`, `TURN_SECONDS` 1800, and life's container labels (chapter 22 section 6,
+"A restart": one a stopped life left is removed). The chat's 멈추기 kills the container.
 
 **The driver** (`drive.py`): `ClaudeSDKClient` with the `claude_code` system prompt plus `append`,
 `setting_sources=["user", "project"]` (without it CLAUDE.md and skills are not read),

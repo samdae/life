@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 from life.core import config, events
 from life.tools.appkit import code as app_code
+from life.tools.appkit import containers
 from life.tools.appkit import runner
 from life.tools.appkit import spec as app_spec
 from life.core.db import conn as db_conn
@@ -28,6 +29,7 @@ POLL_SECONDS = 60
 MAX_PARALLEL = 3
 FAILS_TO_STOP = 3
 LOG_TAIL_LINES = 40
+INTERRUPTED = "life 서버가 다시 켜지느라 중간에 멈췄어요. 다음 차례에 다시 해요."
 
 
 def _at(iso: str | None) -> datetime | None:
@@ -51,8 +53,9 @@ def in_window(job: dict, now: datetime) -> bool:
 
 
 def stopped(runs: list[dict]) -> bool:
-    """The last FAILS_TO_STOP finished runs (newest first) all failed."""
-    done = [r for r in runs if r.get("finished_at")][:FAILS_TO_STOP]
+    """The last FAILS_TO_STOP finished runs (newest first) all failed. A run cut short by a restart
+    (INTERRUPTED) is not the code's failure: it does not count."""
+    done = [r for r in runs if r.get("finished_at") and r.get("error") != INTERRUPTED][:FAILS_TO_STOP]
     return len(done) == FAILS_TO_STOP and not any(r["ok"] for r in done)
 
 
@@ -175,7 +178,29 @@ def check_now(pool: ThreadPoolExecutor | None = None) -> int:
     return started
 
 
+def recover() -> int:
+    """What a life that stopped mid-run left, made right before the first check: its runs without an end
+    are ended as INTERRUPTED (else `due` would think them running and never start the job again), and
+    its containers still there are removed (their tokens died with it). How many runs were ended."""
+    family = db_conn.connect_family()
+    try:
+        ended = app_repo.end_unfinished_runs(family, INTERRUPTED)
+    finally:
+        family.close()
+    if ended:
+        log.info("jobs: %d runs cut short by a restart were ended", ended)
+    try:
+        containers.clean_up()
+    except Exception:  # noqa: BLE001
+        log.exception("jobs: removing leftover containers failed")
+    return ended
+
+
 def _loop(poll_seconds: float) -> None:
+    try:
+        recover()
+    except Exception:  # noqa: BLE001
+        log.exception("jobs: recovering after a restart failed")
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL, thread_name_prefix="life-app-job") as pool:
         while not _stop.is_set():
             try:

@@ -166,6 +166,27 @@ def test_the_container_is_boxed_in(life_home, monkeypatch, tmp_path):
     assert "/srv/life/.life/apps/7/src:/app/src:ro" in line
 
 
+def test_a_restart_removes_only_this_homes_leftover_containers(life_home, monkeypatch):
+    line = containers.command("n", src=life_home / "s", files=life_home / "f", state=life_home / "t", token="t")
+    assert f"life.home={containers.home_id()}" in line and f"life.boot={containers.BOOT}" in line
+    monkeypatch.setenv("LIFE_APP_API", "http://host.docker.internal:8054")
+    monkeypatch.setattr(containers, "docker", lambda: "docker")
+    monkeypatch.setattr(containers, "engine_alive", lambda: True)
+    calls = []
+
+    def fake_run(args, **kw):
+        calls.append(args)
+        out = f"aaa oldboot\nbbb {containers.BOOT}\nccc \n" if args[1] == "ps" else ""
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(containers.subprocess, "run", fake_run)
+    assert containers.clean_up() == ["aaa", "ccc"]  # this process's own run stays
+    assert f"label=life.home={containers.home_id()}" in calls[0]
+    assert calls[1] == ["docker", "rm", "-f", "aaa", "ccc"]
+    monkeypatch.delenv("LIFE_APP_API")
+    assert containers.clean_up() == []  # no container runtime: nothing to look at
+
+
 def test_the_runtime_follows_the_settings(life_home, me_conn, monkeypatch):
     monkeypatch.delenv("LIFE_APP_API", raising=False)
     assert containers.why_not() == "life 서버 밖에서는 앱을 컨테이너로 돌리지 않아요." and not containers.use_container()

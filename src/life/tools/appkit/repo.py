@@ -252,6 +252,14 @@ def finish_job_run(conn, run_id: int, *, ok: bool, error: str | None, log_tail: 
     conn.commit()
 
 
+def end_unfinished_runs(conn, error: str) -> int:
+    """End every run that has no end (a life that stopped while they ran left them): failed, with `error`.
+    How many."""
+    cur = conn.execute("UPDATE job_runs SET finished_at=?, ok=0, error=? WHERE finished_at IS NULL", (now_iso(), error))
+    conn.commit()
+    return cur.rowcount
+
+
 def list_job_runs(conn, app_id: int, job_key: str | None = None, *, limit: int = 10) -> list[dict]:
     if job_key is None:
         rows = conn.execute("SELECT * FROM job_runs WHERE app_id=? ORDER BY id DESC LIMIT ?", (app_id, limit))

@@ -1,5 +1,5 @@
 """App server code (docs/impl/22-tools-appkit.md "Server code"): the runner, jobs and accounts."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -95,6 +95,25 @@ def test_a_job_runs_for_real_records_and_stops_after_three_failures(life_home, m
     assert len(pushed) == 1 and "멈췄어요" in pushed[0]["title"]
     now = datetime(2026, 12, 10, 12, 0, tzinfo=config.TZ)
     assert app_jobs.due_jobs(now) == []  # stopped: not due
+
+
+def test_a_restart_ends_the_runs_it_cut_short(life_home, me_conn, monkeypatch):
+    monkeypatch.delenv("LIFE_APP_API", raising=False)  # no containers to clean up here
+    app_id = app_repo.create_app(me_conn, watch_spec(), None)
+    app_code.write_code(app_id, CODE)
+    app = app_repo.get_app(me_conn, app_id)
+    app_repo.start_job_run(me_conn, app_id, "check", app["owner_id"])  # the life that ran it stopped
+    now = (datetime.now(config.TZ) + timedelta(days=1)).replace(hour=12)
+    assert app_jobs.due_jobs(now) == []  # it looks running
+    assert app_jobs.recover() == 1 and app_jobs.recover() == 0
+    last = app_repo.list_job_runs(me_conn, app_id, "check")[0]
+    assert last["finished_at"] and not last["ok"] and last["error"] == app_jobs.INTERRUPTED
+    assert [a["id"] for a, _ in app_jobs.due_jobs(now)] == [app_id]  # due again
+
+    failed = {"finished_at": "x", "ok": 0, "error": "boom"}
+    cut = {"finished_at": "x", "ok": 0, "error": app_jobs.INTERRUPTED}
+    assert not app_jobs.stopped([failed, cut, failed])  # a restart is not the code's failure
+    assert app_jobs.stopped([failed, cut, failed, failed])
 
 
 def test_due_windows_and_gaps():
