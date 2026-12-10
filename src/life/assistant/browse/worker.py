@@ -66,7 +66,7 @@ def run(family, task: dict, provider: LLMProvider | None = None, browser: Browse
     except (agent.Stopped, repo.TaskGone):
         log.info("browse: task %s was stopped or deleted while it ran", tid)
     except Exception as exc:  # noqa: BLE001 - the page shows it
-        log.warning("browse: task %s failed: %s", tid, exc)
+        log.warning("browse: task %s failed: %s", tid, exc, exc_info=not isinstance(exc, (BrowserError, LLMError)))
         if isinstance(exc, (BrowserError, LLMError)):
             message = f"{FAILED} {exc}"
         else:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -136,6 +137,7 @@ class Browser:
     def __init__(self, *, headless: bool = True):
         self.headless = headless
         self._pw = self._browser = self._context = self.page = None
+        self._cdp = None
         self._items: dict[int, dict] = {}
 
     def __enter__(self) -> "Browser":
@@ -183,7 +185,7 @@ class Browser:
                     getattr(thing, how)()
                 except Exception:  # noqa: BLE001
                     pass
-        self._pw = self._browser = self._context = self.page = None
+        self._pw = self._browser = self._context = self.page = self._cdp = None
 
     # ---- looking ----
 
@@ -191,11 +193,47 @@ class Browser:
     def url(self) -> str:
         return self.page.url if self.page else ""
 
+    def _isolated(self, expression: str):
+        """Runs `expression` in a world of its own on the page (Chromium's isolated world): it sees the
+        same DOM but none of the page's scripts, so a page that changed the built-ins (some return
+        nothing through Playwright's evaluate) or that watches its globals cannot get in the way."""
+        if self._cdp is None:
+            self._cdp = self._context.new_cdp_session(self.page)
+        frame = self._cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        world = self._cdp.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": "life"})
+        answer = self._cdp.send("Runtime.evaluate", {"expression": expression, "returnByValue": True,
+                                                      "contextId": world["executionContextId"]})
+        if answer.get("exceptionDetails"):
+            raise RuntimeError(answer["exceptionDetails"].get("text") or "script failed")
+        return answer["result"].get("value")
+
+    def _marked_items(self) -> list[dict]:
+        script = _SNAPSHOT_JS.strip()
+        try:
+            items = self._isolated(f"({script})({MAX_ITEMS})")
+        except Exception as exc:  # noqa: BLE001 - the page's own world is the fallback
+            log.info("browser: isolated snapshot failed (%s); using the page's world", type(exc).__name__)
+            items = None
+        if not isinstance(items, list):
+            raw = self.page.evaluate(f"(m) => JSON.stringify(({script})(m))", MAX_ITEMS)
+            items = json.loads(raw) if isinstance(raw, str) else []
+        return [it for it in items if isinstance(it, dict) and "ref" in it]
+
+    def _follow_new_tab(self) -> None:
+        """A link that opened a new tab: go on in it (the old one is closed)."""
+        pages = self._context.pages
+        if pages and pages[-1] is not self.page:
+            old, self.page, self._cdp = self.page, pages[-1], None
+            try:
+                old.close()
+            except Exception:  # noqa: BLE001
+                pass
+
     def snapshot(self) -> dict:
         """{url, title, text, items}: what the model reads of the page now."""
         self.start()
         try:
-            items = self.page.evaluate(_SNAPSHOT_JS, MAX_ITEMS)
+            items = self._marked_items()
             text = self.page.inner_text("body", timeout=ACT_TIMEOUT_MS)
         except Exception as exc:  # noqa: BLE001
             raise BrowserError(f"페이지를 읽지 못했어요: {type(exc).__name__}") from exc
@@ -245,6 +283,8 @@ class Browser:
             raise
         except Exception as exc:  # noqa: BLE001
             raise BrowserError(f"[{ref}]번을 누르지 못했어요: {type(exc).__name__}") from exc
+        self.page.wait_for_timeout(300)
+        self._follow_new_tab()
         self._settle()
 
     def fill(self, ref: int, text: str) -> None:
@@ -278,6 +318,8 @@ class Browser:
         if key not in ("Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "PageDown", "PageUp"):
             raise BrowserError(f"'{key}' 키는 누르지 않아요.")
         self.page.keyboard.press(key)
+        self.page.wait_for_timeout(300)
+        self._follow_new_tab()
         self._settle()
 
     def scroll(self, down: bool = True) -> None:

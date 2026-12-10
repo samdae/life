@@ -72,8 +72,10 @@ data: the prompt says so, and the rules that matter are kept in code whatever th
   number, CVC, account, 주민등록번호, 인증번호 or OTP (`SECRET_FIELD`, `cc-*`).
 - no downloads; only the keys Enter, Tab, Escape, arrows and Page Up/Down.
 - the `RISKY` stop above.
-- the prompt also says: no logins, no captchas or bot checks (stop instead), no going round in
-  circles, quote what was found as the page says it and say where.
+- the prompt also says: open the official site when its address is known, else search Naver first
+  (then Daum, DuckDuckGo); no logins; a captcha or bot check is never solved: leave that site for
+  another one, stop only when there is nowhere else (Google showed one to the headless browser on
+  2026-12-10); no going round in circles; quote what was found as the page says it and say where.
 
 ## 4. Pages and API
 
@@ -121,4 +123,8 @@ fake provider; no real browser, no network:
 
 A real run (2026-12-10, a scratch home, GPT through the router): "대한민국 국회의원 정수와 지역구
 의원 수" from the Korean Wikipedia took two steps and 25 seconds and answered 300 and 254 with the page
-it read.
+it read. Through the screen on a scratch server the same day, with Gemini on at share 100 and not installed:
+Gemini failed, GPT answered every step (Gemini rested), and the 국립중앙박물관 hours came from the museum's
+own page in three steps. The 국립중앙도서관 site returned nothing through Playwright's `evaluate` for
+objects; the snapshot now runs in an isolated world (`Browser._isolated`, CDP), with the page's
+world and `JSON.stringify` as the fallback.

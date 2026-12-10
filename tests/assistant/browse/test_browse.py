@@ -252,3 +252,34 @@ def test_the_chat_gives_a_task_and_its_limits(me_conn, monkeypatch):
     other = Ctx(me=me_conn, member_id=2)
     with pytest.raises(ActionError, match="찾을 수 없어요"):
         actions.run(other, "browse.delete", {"task_id": repo.list_for(me_conn, 1)[0]["id"]})
+
+
+def test_the_snapshot_falls_back_to_the_pages_world_and_follows_a_new_tab():
+    class Cdp:
+        def send(self, method, params=None):
+            raise RuntimeError("no isolated world")
+
+    class Page:
+        def __init__(self, items):
+            self.items, self.closed = items, False
+
+        def evaluate(self, script, arg):
+            assert script.startswith("(m) => JSON.stringify(") and arg == browser.MAX_ITEMS
+            return self.items
+
+        def close(self):
+            self.closed = True
+
+    b = Browser()
+    b._cdp, b.page = Cdp(), Page('[{"ref": 1, "tag": "a", "name": "x"}, "junk"]')
+    assert b._marked_items() == [{"ref": 1, "tag": "a", "name": "x"}]
+    b.page = Page(None)
+    assert b._marked_items() == []
+
+    old, new = Page("[]"), Page("[]")
+    b.page, b._cdp = old, Cdp()
+    b._context = type("Context", (), {"pages": [old, new]})()
+    b._follow_new_tab()
+    assert b.page is new and old.closed and b._cdp is None
+    b._follow_new_tab()  # the page in front is ours: nothing changes
+    assert b.page is new and not new.closed

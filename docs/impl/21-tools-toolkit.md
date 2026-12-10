@@ -227,6 +227,10 @@ def installed() -> bool
   `{ref, tag, type, role, name, field, inView}` each (`href` for links, `value` but never a
   password's, `options` of a select, `checked`); the text is the body's, empty lines dropped, at most
   `TEXT_CHARS` 6,000. Acting is by that number, so a snapshot comes first.
+- The snapshot's script runs in an isolated world of its own (`_isolated`, through a CDP session:
+  the same DOM, none of the page's scripts): some pages break Playwright's `evaluate` for objects
+  (국립중앙도서관 returned nothing). The page's world with `JSON.stringify` is the fallback. A click or
+  key that opens a new tab goes on in it (`_follow_new_tab`).
 - A fresh context each time (`ko-KR`, `Asia/Seoul`, 1280×900, no downloads); 30 s to load a page,
   10 s for an action; after a load, click, select or key it waits for the page to settle (network
   quiet up to 4 s).
