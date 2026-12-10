@@ -1,10 +1,12 @@
+"""The source adapters, with the attachments they pick (collect/adapters.py, collect/attachments.py)."""
+
 import copy
 from datetime import date
 
 import pytest
 
 from life.core import config
-from life.apps.benefits.collect.adapters import Fetched, discover, sniff_format, unwrap_archive
+from life.apps.benefits.collect.adapters import discover
 from life.core.http import FetchError
 from life.apps.benefits.collect.sources import SEED_SOURCES
 
@@ -26,27 +28,6 @@ def never_known(url: str) -> bool:
 @pytest.fixture
 def today(monkeypatch):
     monkeypatch.setattr(config, "today_local", lambda: date(2026, 12, 3))
-
-
-# --- format sniffing ---------------------------------------------------------------------------
-
-
-def test_sniff_format(pdf_factory, hwpx_factory, zip_factory, hwp_bytes):
-    assert sniff_format(pdf_factory(["x"])) == "pdf"
-    assert sniff_format(hwpx_factory([["a"]])) == "hwpx"
-    assert sniff_format(hwp_bytes) == "hwp"
-    assert sniff_format(zip_factory({"a.txt": b"x"})) == "zip"
-    assert sniff_format(b"<!DOCTYPE html><html></html>") == "html"
-    assert sniff_format(b"plain", "text/plain; charset=utf-8") == "txt"
-    assert sniff_format(b"\x00\x01binary", "application/octet-stream") is None
-
-
-def test_unwrap_archive_prefers_pdf_over_hwp(zip_factory, pdf_factory, hwp_bytes):
-    pdf = pdf_factory(["inside"])
-    data = zip_factory({"note.hwp": hwp_bytes, "book.pdf": pdf})
-    assert unwrap_archive(data) == ("pdf", pdf)
-    assert unwrap_archive(zip_factory({"forms.hwp": hwp_bytes})) is None
-    assert unwrap_archive(b"not a zip") is None
 
 
 # --- file adapter ----------------------------------------------------------------------------------
@@ -350,8 +331,3 @@ def test_korea_press_adapter(site_factory, fixture_bytes, pdf_factory):
     assert not any("198519646" in u or "198519648" in u or "198519650" in u or "198519654" in u for u in site.urls)
     assert not any("docViewer" in u for u in site.urls)
     assert all(c.published_at == "2026-08-03" and c.publisher == "재정경제부" for c in page.children)
-
-
-def test_fetched_defaults():
-    item = Fetched(url="u", title="t", format="html", content=b"")
-    assert item.meta == {} and item.children == [] and item.publisher is None

@@ -1,126 +1,24 @@
-"""Source adapters: turn a configured source into Fetched documents. See IMPLEMENTATION.md 7.2."""
+"""Source adapters: turn a configured source into Fetched documents, one adapter for each kind of source
+(a page, a file, the 국세청 board, a korea.kr press release). `discover` picks the adapter a source names.
+
+docs/impl/31-apps-benefits-collect.md"""
 
 from __future__ import annotations
 
-import io
 import logging
 import re
-import zipfile
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
 from datetime import date, timedelta
-from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
-import httpx
 from bs4 import BeautifulSoup, Tag
 
+from life.apps.benefits.collect.attachments import fetch_attachments
+from life.apps.benefits.collect.fetched import Fetched, classify, response_filename, split_ext
 from life.core import config as life_config
 from life.core.http import FetchError, PoliteClient
 
 log = logging.getLogger("life.collect.adapters")
-
-FORMAT_PREFERENCE = ("pdf", "hwpx", "hwp")
-SUPPORTED_FORMATS = ("html", "pdf", "hwpx", "hwp", "txt")
-DEFAULT_MAX_ATTACHMENTS = 10
-MAX_ARCHIVE_MEMBER_BYTES = 120 * 1024 * 1024
-KNOWN_EXTENSIONS = {
-    "pdf", "hwpx", "hwp", "zip", "xls", "xlsx", "xlsm", "doc", "docx", "ppt", "pptx", "hwt",
-    "jpg", "jpeg", "png", "gif", "mp4", "txt",
-}
-
-
-@dataclass
-class Fetched:
-    url: str  # canonical URL used for de-duplication
-    title: str
-    format: str  # 'html' | 'pdf' | 'hwpx' | 'hwp' | 'txt'
-    content: bytes
-    publisher: str | None = None
-    published_at: str | None = None
-    meta: dict = field(default_factory=dict)
-    children: list["Fetched"] = field(default_factory=list)  # attachments
-
-
-# --- format detection ------------------------------------------------------------------------------
-
-
-def sniff_format(content: bytes, content_type: str | None = None) -> str | None:
-    """Return 'pdf', 'hwpx', 'hwp', 'html', 'txt', 'zip' (a plain archive) or None."""
-    head = content[:2048]
-    # Container signatures first: a stored (uncompressed) PDF inside a zip would match "%PDF".
-    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
-        return "hwp"
-    if head.startswith(b"PK\x03\x04"):
-        try:
-            with zipfile.ZipFile(io.BytesIO(content)) as archive:
-                names = archive.namelist()
-                if "mimetype" in names:
-                    if b"hwp" in archive.read("mimetype").lower():
-                        return "hwpx"
-                if any(n.startswith("Contents/") for n in names):
-                    return "hwpx"
-        except zipfile.BadZipFile:
-            return None
-        return "zip"
-    if b"%PDF" in head[:1024]:
-        return "pdf"
-    lowered = head.lstrip().lower()
-    if lowered.startswith((b"<!doctype html", b"<html")):
-        return "html"
-    if content_type and content_type.lower().startswith("text/plain"):
-        return "txt"
-    if content_type and content_type.lower().startswith("text/html"):
-        return "html"
-    return None
-
-
-def unwrap_archive(content: bytes) -> tuple[str, bytes] | None:
-    """Pick the document inside a zip archive: a PDF first, then HWPX. None if there is none."""
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(content))
-    except zipfile.BadZipFile:
-        return None
-    with archive:
-        for ext in ("pdf", "hwpx"):
-            members = [
-                i
-                for i in archive.infolist()
-                if not i.is_dir()
-                and i.filename.lower().endswith("." + ext)
-                and i.file_size <= MAX_ARCHIVE_MEMBER_BYTES
-            ]
-            if members:
-                biggest = max(members, key=lambda i: i.file_size)
-                return ext, archive.read(biggest)
-    return None
-
-
-def _classify(content: bytes, content_type: str | None) -> tuple[str, bytes] | None:
-    """(format, bytes) ready to store, or None when the content cannot be used."""
-    fmt = sniff_format(content, content_type)
-    if fmt == "zip":
-        return unwrap_archive(content)
-    if fmt in SUPPORTED_FORMATS:
-        return fmt, content
-    return None
-
-
-def _filename(response: httpx.Response) -> str | None:
-    disposition = response.headers.get("content-disposition") or ""
-    match = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", disposition, re.IGNORECASE)
-    if match:
-        return unquote(match.group(1).strip().strip('"'))
-    match = re.search(r'filename\s*=\s*"?([^";]+)"?', disposition, re.IGNORECASE)
-    return match.group(1).strip() if match else None
-
-
-def _split_ext(name: str) -> tuple[str, str | None]:
-    """('stem', 'pdf') for 'stem.pdf'; the extension is None when it is not a known one."""
-    name = " ".join(name.split())
-    match = re.match(r"^(.*)\.([A-Za-z0-9]{2,5})$", name)
-    if match and match.group(2).lower() in KNOWN_EXTENSIONS:
-        return match.group(1).strip(), match.group(2).lower()
-    return name, None
 
 
 # --- helpers ---------------------------------------------------------------------------------------
@@ -166,107 +64,6 @@ def _links(root: Tag, base_url: str) -> list[tuple[str, str]]:
     return found
 
 
-def _matches_any(patterns: list[str], *haystacks: str) -> bool:
-    return any(re.search(p, h) for p in patterns for h in haystacks if h)
-
-
-def _fetch_attachments(
-    client: PoliteClient,
-    links: list[tuple[str, str]],
-    *,
-    referer: str,
-    cfg: dict,
-    publisher: str | None,
-    published_at: str | None,
-    skipped: list[dict],
-    is_known: Callable[[str], bool] | None = None,
-) -> list[Fetched]:
-    """Download the attachments among `links` after filtering, de-duplicating and choosing formats.
-
-    A file whose URL is already stored is not downloaded again: these sites give a replaced
-    file a new download URL, and fetching tens of megabytes every day to compare hashes would
-    be a burden on them for nothing.
-    """
-    patterns = list(cfg.get("attachment_patterns") or [])
-    excludes = list(cfg.get("attachment_exclude") or [])
-    href_filter = cfg.get("attachment_href")  # links must also match this regex on the URL
-    limit = int(cfg.get("max_attachments") or DEFAULT_MAX_ATTACHMENTS)
-
-    candidates: list[dict] = []
-    seen_urls: set[str] = set()
-    for url, text in links:
-        if href_filter and not re.search(href_filter, url):
-            continue
-        if patterns and not _matches_any(patterns, url, text):
-            continue
-        if excludes and _matches_any(excludes, url, text):
-            continue
-        if url in seen_urls:
-            continue
-        seen_urls.add(url)
-        stem, ext = _split_ext(text) if text else ("", None)
-        if ext is None:
-            _, ext = _split_ext(urlsplit(url).path.rsplit("/", 1)[-1])
-        candidates.append({"url": url, "text": text, "stem": stem or text, "ext": ext})
-
-    # The same file offered in several formats: keep one (PDF, then HWPX, then HWP).
-    best: dict[str, dict] = {}
-    for cand in candidates:
-        if cand["ext"] not in FORMAT_PREFERENCE:
-            continue
-        current = best.get(cand["stem"])
-        if current is None or FORMAT_PREFERENCE.index(cand["ext"]) < FORMAT_PREFERENCE.index(current["ext"]):
-            best[cand["stem"]] = cand
-    chosen = []
-    for cand in candidates:
-        if cand["ext"] in FORMAT_PREFERENCE:
-            if best[cand["stem"]] is not cand:
-                continue
-        elif cand["ext"] not in (None, "zip"):
-            skipped.append({"title": cand["stem"], "reason": f"지원하지 않는 형식(.{cand['ext']})"})
-            continue
-        chosen.append(cand)
-
-    attachments: list[Fetched] = []
-    for cand in chosen[:limit]:
-        if is_known is not None and is_known(cand["url"]):
-            continue
-        try:
-            response = client.get(cand["url"], referer=referer)
-        except FetchError as exc:
-            status = getattr(exc, "status", None)
-            if status is not None and 400 <= status < 500:
-                log.warning("attachment skipped (%s): %s", exc, cand["url"])
-                skipped.append({"title": cand["stem"], "reason": "내려받을 수 없음"})
-                continue
-            raise
-        classified = _classify(response.content, response.headers.get("content-type"))
-        if classified is not None and classified[0] == "html":
-            classified = None  # a web page behind a link is not an attachment
-        if classified is None:
-            log.warning("attachment has no usable format: %s", cand["url"])
-            skipped.append({"title": cand["stem"], "reason": "읽을 수 있는 형식이 아님"})
-            continue
-        fmt, data = classified
-        title = cand["stem"]
-        if not title:
-            name = _filename(response)
-            title = _split_ext(name)[0] if name else cand["url"]
-        attachments.append(
-            Fetched(
-                url=cand["url"],
-                title=title,
-                format=fmt,
-                content=data,
-                publisher=publisher,
-                published_at=published_at,
-            )
-        )
-    for cand in chosen[limit:]:
-        skipped.append({"title": cand["stem"], "reason": "첨부 수 제한"})
-    return attachments
-
-
 def _merge_meta(item: Fetched, extra: dict) -> None:
     item.meta = {**extra, **item.meta}
     for child in item.children:
@@ -284,7 +81,7 @@ def _page(source: dict, client: PoliteClient, *, is_known: Callable[[str], bool]
     title = _fill_year(cfg.get("title") or "") or _text(soup.title) or source.get("name") or url
     publisher = cfg.get("publisher")
     skipped: list[dict] = []
-    children = _fetch_attachments(
+    children = fetch_attachments(
         client,
         _links(soup, str(response.url)),
         referer=url,
@@ -311,14 +108,14 @@ def _file(source: dict, client: PoliteClient, *, is_known: Callable[[str], bool]
     cfg = _config(source)
     url = _page_url(source)
     response = client.get(url)
-    classified = _classify(response.content, response.headers.get("content-type"))
+    classified = classify(response.content, response.headers.get("content-type"))
     if classified is None:
         raise FetchError(f"unsupported or empty file content from {url}")
     fmt, data = classified
     title = _fill_year(cfg.get("title") or "")
     if not title:
-        name = _filename(response)
-        title = _split_ext(name)[0] if name else source.get("name") or url
+        name = response_filename(response)
+        title = split_ext(name)[0] if name else source.get("name") or url
     yield Fetched(
         url=url,
         title=title,
@@ -418,7 +215,7 @@ def _nts_board(source: dict, client: PoliteClient, *, is_known: Callable[[str], 
             attach_root = soup.select_one(".bbsV_atchmnfl")
             links = _links(attach_root, str(response.url)) if attach_root is not None else []
             skipped: list[dict] = []
-            children = _fetch_attachments(
+            children = fetch_attachments(
                 client,
                 links,
                 referer=post_url,
@@ -476,7 +273,7 @@ def _korea_press(source: dict, client: PoliteClient, *, is_known: Callable[[str]
         if "/download.do" in u and t not in ("내려받기", "바로보기", "")
     ]
     skipped: list[dict] = []
-    children = _fetch_attachments(
+    children = fetch_attachments(
         client, links, referer=url, cfg=cfg, publisher=publisher, published_at=published_at,
         skipped=skipped, is_known=is_known,
     )

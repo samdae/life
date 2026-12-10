@@ -5,7 +5,7 @@ import pytest
 
 from life.core import config
 from life.apps.benefits.collect import run as run_module
-from life.apps.benefits.collect.adapters import Fetched
+from life.apps.benefits.collect.fetched import Fetched
 from life.apps.benefits.collect.run import collect_all, content_hash_for
 from life.apps.benefits.collect.sources import SEED_SOURCES, seed_sources
 from life.apps.benefits.repo import policy as policy_repo

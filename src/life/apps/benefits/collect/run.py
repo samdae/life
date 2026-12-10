@@ -7,7 +7,8 @@ import logging
 from collections.abc import Sequence
 
 from life.core import config
-from life.apps.benefits.collect.adapters import Fetched, discover
+from life.apps.benefits.collect.adapters import discover
+from life.apps.benefits.collect.fetched import Fetched
 from life.core.http import PoliteClient
 from life.apps.benefits.collect.parse import html_to_text
 from life.apps.benefits.repo import policy as policy_repo
