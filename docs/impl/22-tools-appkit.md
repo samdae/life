@@ -437,7 +437,8 @@ def stop_worker(timeout=5.0) -> None
 - **In a container** (2026-12-11, docs/APP_CONTAINER.md): `docker run --rm -i` of the app image
   `life-app-base:<hash>` (docker/app-base.Dockerfile: Python, requests, bs4, Playwright with Chromium,
   and the app SDK `src/life_app` only; the hash is of the Dockerfile and the SDK, so an SDK change
-  is a new image) with `python -m life_app.run`: the request on stdin, the answer as the last line of
+  is a new image), or `life-app-<id>:<hash>` built on it the first time when the app's `src/` has a
+  `requirements.txt` with `python -m life_app.run`: the request on stdin, the answer as the last line of
   stdout. Mounted: the app's `src/` read only at `/app/src`, its `files/` and `state/`; nothing else
   of the home. No port, no docker socket, `--cap-drop ALL`, `no-new-privileges`, `--memory`
   (`app_memory`, 1g), `--cpus` (`app_cpus`, 1), 512 processes. The code reaches the records, the

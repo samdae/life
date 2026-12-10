@@ -210,3 +210,37 @@ def test_an_app_source_is_a_folder_with_its_history(life_home, me_conn):
     old.mkdir()
     (old / "app.py").write_text("def check(ctx):\n    pass\n", encoding="utf-8")
     assert app_code.read_code(99).startswith("def check") and not (old / "app.py").exists()
+
+
+def test_the_answer_is_read_from_the_containers_output(life_home, monkeypatch, tmp_path):
+    """The answer is the last line after the marker; the marker's own separator is no line break."""
+    import json
+    from types import SimpleNamespace
+
+    from life_app.run import ANSWER
+
+    monkeypatch.setenv("LIFE_APP_API", "http://host.docker.internal:8054")
+    calls = []
+
+    def fake_subprocess_run(args, **kw):
+        calls.append(args)
+        body = json.loads(kw["input"].decode("utf-8"))
+        assert body["code_path"] == "/app/src/app.py" and body["folder"] == "/app"
+        out = "noise\n" + ANSWER + json.dumps({"ok": True, "result": 3, "logs": ["a"]}) + "\n"
+        return SimpleNamespace(stdout=out.encode("utf-8"), stderr=b"", returncode=0)
+
+    monkeypatch.setattr(containers.subprocess, "run", fake_subprocess_run)
+    src = tmp_path / "src"
+    src.mkdir()
+    got = containers.run({"app": {"id": 3}, "func": "f"}, src=src, files=tmp_path / "files",
+                         state=tmp_path / "state", token="t", timeout=10)
+    assert got == {"ok": True, "result": 3, "logs": ["a"]}
+    assert containers.image() in calls[-1]
+
+    (src / "requirements.txt").write_text("feedparser\n", encoding="utf-8")
+    monkeypatch.setattr(containers, "image_ready", lambda name=None: True)
+    name = containers.image_for(src, 3)
+    assert name.startswith("life-app-3:") and name != containers.image()
+    containers.run({"app": {"id": 3}, "func": "f"}, src=src, files=tmp_path / "files", state=tmp_path / "state",
+                   token="t", timeout=10)
+    assert name in calls[-1]

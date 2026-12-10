@@ -101,22 +101,22 @@
   **누가 짜는가**(D: Claude Code).
 - Docker가 없는 설치본은 지금처럼 프로세스로 돈다(runtime = auto|container|process).
 
-- [ ] C1. 지금 구조 읽기: appkit runner/code/jobs/actions/screen/repo, toolkit ctx/records/http/browser/run — 어디가
+- [x] C1. 지금 구조 읽기: appkit runner/code/jobs/actions/screen/repo, toolkit ctx/records/http/browser/run — 어디가 — 06105e0
       DB·파일·비밀에 직접 닿는지 표로 이 문서 아래(부록 1)에 적기
-- [ ] C2. `sdk/life_app`(설치 가능한 패키지, life를 import하지 않음): toolkit Ctx의 원격판. 기록·알림·계정·AI·뉴스는
+- [x] C2. `sdk/life_app`(설치 가능한 패키지, life를 import하지 않음): toolkit Ctx의 원격판. 기록·알림·계정·AI·뉴스는 — 06105e0
       life API로, http·브라우저·파싱·diff·files는 컨테이너 안에서. 시험 실행(test)은 지금처럼 기록은 메모리, 알림은 모음.
       toolkit와 같은 API(`ctx.http`, `ctx.records`, …)라 기존 app.py가 그대로 돈다.
-- [ ] C3. life 쪽 앱 API `/internal/apps/…`: 실행마다 토큰(앱·회원·실행 범위, 짧은 수명), 터널로 들어온 요청
+- [x] C3. life 쪽 앱 API `/internal/apps/…`: 실행마다 토큰(앱·회원·실행 범위, 짧은 수명), 터널로 들어온 요청 — 06105e0
       (Cf-Connecting-Ip 등)은 거절, 비밀 값은 그 앱 계정만. 시험.
 - [ ] C4. 이미지: `docker/app-base.Dockerfile`(python + requests·bs4·playwright+chromium + sdk), 앱에 requirements.txt가
       있으면 `life-app-<id>:<해시>` FROM base. 실행 규칙은 life가 정함: 호스트 마운트는 그 앱의 src(읽기)·files·state만,
       포트 공개·privileged·docker 소켓 없음, 메모리·CPU 상한, `--rm`.
-- [ ] C5. runner에 컨테이너 백엔드: 지금의 run 요청 JSON을 그대로 컨테이너 안 `python -m life_app.run`에 넘김.
+- [x] C5. runner에 컨테이너 백엔드: 지금의 run 요청 JSON을 그대로 컨테이너 안 `python -m life_app.run`에 넘김. — 06105e0
       `apps.runtime` 설정(auto: docker 엔진이 살아 있으면 container). 시험 실행도 컨테이너로.
-- [ ] C6. 앱 소스 자리 옮기기: `<life home>/apps/<id>/app.py` → `<life home>/apps/<id>/src/app.py`(+spec.json 사본,
+- [x] C6. 앱 소스 자리 옮기기: `<life home>/apps/<id>/app.py` → `<life home>/apps/<id>/src/app.py`(+spec.json 사본, — 06105e0
       screen.html 사본, tests/), 앱마다 git 저장소(life가 커밋). 옛 자리는 읽어서 옮김(마이그레이션, 시험).
 - [ ] C7. Docker 엔진 켜기·확인(사용자 PC의 Docker Desktop), 실제 앱 하나를 컨테이너로 돌려 확인(scratch 홈).
-- [ ] C8. 문서: 21·22 챕터, APP_CONTAINER.md, 00 챕터 층 규칙(sdk 층 추가: 앱 코드는 sdk만 import).
+- [x] C8. 문서: 21·22 챕터, APP_CONTAINER.md, 00 챕터 층 규칙(sdk 층 추가: 앱 코드는 sdk만 import). — 06105e0
 
 ## D. 앱 만들기 엔진: Claude Code (컨테이너 안, Agent SDK)
 
@@ -201,6 +201,12 @@
 - life 쪽: `toolkit.Ctx(BaseCtx)`가 넷을 직접(DB·공급자·push·계정 파일). 앱 API는 실행마다 세션 하나 =
   `toolkit.Ctx` 하나(토큰 → 세션), `POST /internal/apps/run/{op}` (Bearer 토큰, Cf-Connecting-Ip가 있으면 거절).
 - 프로세스판은 지금처럼(테스트·Docker 없는 설치본). 컨테이너판은 서버가 듣는 포트를 알 때만(서버 안에서 돌 때).
+
+C7 확인(12-11, scratch 홈, Docker Desktop 27.5): 이 프로세스 안의 life 서버(127.0.0.1:18077) + 진짜 컨테이너
+(`life-app-base:01c2b71368fb`, 1.9GB). 앱 코드가 컨테이너 안에서 `ctx.http`(example.com 200)와 `ctx.browser`(Chromium)
+둘 다 돌고, `ctx.store`는 life API를 거쳐 DB에(검사는 life 쪽 spec), `ctx.notify`는 life가 보냄, 계정 없음, 시험 실행은
+기록이 메모리. 컨테이너 안: uid 1000, `/app`에는 src(읽기 전용)·files·state만, life 홈 없음. 실행 한 번 5초(브라우저 포함).
+고친 것: 답 줄 표시 `\x1e`를 `splitlines()`가 줄바꿈으로 봐서 답을 못 읽음 → `split("\n")`(시험 추가).
 
 ## 부록 2. 스파이크 결과 (D1에서 채움)
 

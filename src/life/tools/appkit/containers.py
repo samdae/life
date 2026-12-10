@@ -158,6 +158,34 @@ def use_container() -> bool:
     return why_not() is None
 
 
+APP_DOCKERFILE = """FROM {base}
+USER root
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -rf /root/.cache
+USER app
+"""
+
+
+def image_for(src: Path, app_id) -> str:
+    """The image an app runs in: the base, or `life-app-<id>:<hash>` built on it when the app's source has
+    a requirements.txt (built the first time; the hash is of the base and the requirements)."""
+    base = image()
+    req = Path(src) / "requirements.txt"
+    if not req.is_file():
+        return base
+    h = hashlib.sha256(base.encode() + b"\n" + req.read_bytes().replace(b"\r", b"")).hexdigest()[:12]
+    name = f"life-app-{app_id or 'test'}:{h}"
+    if not image_ready(name):
+        exe = docker() or "docker"
+        out = subprocess.run([exe, "build", "-t", name, "-f", "-", str(src)],
+                             input=APP_DOCKERFILE.format(base=base).encode("utf-8"), capture_output=True,
+                             timeout=BUILD_TIMEOUT, **_quiet())
+        if out.returncode != 0:
+            raise RuntimeError("앱의 requirements.txt를 설치하지 못했어요: "
+                               + (out.stderr or b"").decode("utf-8", "replace")[-800:])
+    return name
+
+
 def host_path(path: Path) -> str:
     """The path docker must be given for a folder of life's (life itself may be in a container)."""
     host_home = os.environ.get("LIFE_HOST_HOME")
@@ -168,7 +196,7 @@ def host_path(path: Path) -> str:
     return str(path)
 
 
-def command(name: str, *, src: Path, files: Path, state: Path, token: str) -> list[str]:
+def command(name: str, *, src: Path, files: Path, state: Path, token: str, image_name: str | None = None) -> list[str]:
     """The docker run line of one run."""
     s = config.settings()
     args = [docker() or "docker", "run", "--rm", "-i", "--name", name,
@@ -179,7 +207,7 @@ def command(name: str, *, src: Path, files: Path, state: Path, token: str) -> li
             "-v", f"{host_path(state)}:/app/state"]
     network = os.environ.get("LIFE_APP_NETWORK")
     args += ["--network", network] if network else ["--add-host", "host.docker.internal:host-gateway"]
-    return args + [image(), "python", "-X", "utf8", "-m", "life_app.run"]
+    return args + [image_name or image(), "python", "-X", "utf8", "-m", "life_app.run"]
 
 
 def run(request: dict, *, src: Path, files: Path, state: Path, token: str, timeout: int) -> dict:
@@ -191,7 +219,11 @@ def run(request: dict, *, src: Path, files: Path, state: Path, token: str, timeo
         folder.mkdir(parents=True, exist_ok=True)
     body = json.dumps({**request, "code_path": "/app/src/app.py", "folder": "/app"}, ensure_ascii=False)
     try:
-        proc = subprocess.run(command(name, src=src, files=files, state=state, token=token),
+        image_name = image_for(src, request["app"].get("id"))
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {"error": str(exc)}
+    try:
+        proc = subprocess.run(command(name, src=src, files=files, state=state, token=token, image_name=image_name),
                               input=body.encode("utf-8"), capture_output=True, timeout=timeout + START_SECONDS,
                               **_quiet())
     except subprocess.TimeoutExpired:
@@ -200,7 +232,8 @@ def run(request: dict, *, src: Path, files: Path, state: Path, token: str, timeo
     except OSError as exc:
         return {"error": f"컨테이너를 띄우지 못했어요: {exc}"}
     out = proc.stdout.decode("utf-8", "replace")
-    line = next((l for l in reversed(out.splitlines()) if l.startswith(ANSWER)), None)
+    # split("\n"), not splitlines(): that also breaks at the marker's own \x1e
+    line = next((l for l in reversed(out.split("\n")) if l.startswith(ANSWER)), None)
     if line is None:
         tail = (proc.stderr or b"").decode("utf-8", "replace")[-1500:]
         return {"error": "앱 코드가 답 없이 끝났어요.", "traceback": tail}
