@@ -246,23 +246,14 @@ def chat_discard(turn_id: int, me=Depends(me_db)):
 
 @router.post("/api/chat/{turn_id}/apply")
 def chat_apply(turn_id: int, payload: Any = Body(default=None), me=Depends(me_db)):
-    data = as_dict(payload)
-    if data is None:
-        return bad_request()
-    keys, questions, records = data.get("fields", []), data.get("questions", []), data.get("records", [])
-    build, seed, finish = data.get("build", False), data.get("seed", True), data.get("finish", False)
-    shared = data.get("shared")
-    if (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)
-            or not isinstance(questions, list) or not isinstance(records, list)
-            or any(isinstance(q, bool) or not isinstance(q, int) for q in questions)
-            or any(isinstance(r, bool) or not isinstance(r, int) for r in records)
-            or not isinstance(build, bool) or not isinstance(seed, bool) or not isinstance(finish, bool)
-            or not (shared is None or isinstance(shared, bool))):
+    """적용: what was ticked on a turn's card is done, once. Body {fields, questions, records, build,
+    seed, finish, shared, actions: [{index, typed}]}; the answer says what was done, and for each
+    action card whether it ran (`actions`: [{index, key, label, ok, error}])."""
+    ticked = apply.ticked(payload)
+    if ticked is None:
         return bad_request()
     try:
-        result = apply.apply_turn(me, turn_id, field_keys=keys, question_ids=questions,
-                                            record_indexes=records, build=build, seed=seed, finish=finish,
-                                            shared=shared)
+        result = apply.apply_turn(me, turn_id, **ticked)
     except KeyError:
         return json_error(404, "그 대화를 찾을 수 없어요.")
     except apply.ChatStateError as exc:

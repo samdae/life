@@ -350,8 +350,9 @@
   document.querySelectorAll("[data-apply]").forEach(function (card) {
     card.addEventListener("submit", function (event) {
       event.preventDefault();
-      var body = { fields: [], questions: [], records: [], build: card.hasAttribute("data-build"), seed: false,
-                   finish: false };
+      var body = { fields: [], questions: [], records: [], actions: [], build: card.hasAttribute("data-build"),
+                   seed: false, finish: false };
+      var unnamed = null; /* a ticked action that wants its name typed, and the name is not there */
       card.querySelectorAll("input[type=checkbox]:checked").forEach(function (box) {
         var kind = box.dataset.kind;
         if (kind === "field") body.fields.push(box.value);
@@ -359,11 +360,25 @@
         else if (kind === "record") body.records.push(Number(box.value));
         else if (kind === "seed") body.seed = true;
         else if (kind === "finish") body.finish = true;
+        else if (kind === "action") {
+          var pick = { index: Number(box.value) };
+          var typed = card.querySelector('[data-action-typed="' + box.value + '"]');
+          if (typed) {
+            pick.typed = typed.value.trim();
+            if (pick.typed !== typed.dataset.typeName) unnamed = unnamed || typed;
+          }
+          body.actions.push(pick);
+        }
       });
       var sharedBox = card.querySelector("input[data-kind=shared]");
       if (sharedBox) body.shared = sharedBox.checked;
       var errorBox = card.querySelector("[data-error]");
       Life.showError(errorBox, "");
+      if (unnamed) {
+        Life.showError(errorBox, "'" + unnamed.dataset.typeName + "'을(를) 그대로 적어야 할 수 있어요. 하지 않으려면 표시를 꺼 주세요.");
+        unnamed.focus();
+        return;
+      }
       var button = card.querySelector("button[type=submit]");
       Life.busy(button, async function () {
         try {

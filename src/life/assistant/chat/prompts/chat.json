@@ -188,6 +188,28 @@
         "date_to"
       ],
       "additionalProperties": false
+    },
+    "actions": {
+      "type": "array",
+      "description": "\"그 밖에 할 수 있는 일\"에서 고른 일. 고를 것이 없으면 [].",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "\"그 밖에 할 수 있는 일\"에 있는 키 그대로."
+          },
+          "args_json": {
+            "type": "string",
+            "description": "값 이름을 키로 하는 JSON 객체 글자. 값이 없거나 \"화면에서만\"인 일이면 \"{}\"."
+          }
+        },
+        "required": [
+          "key",
+          "args_json"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -199,7 +221,8 @@
     "records",
     "build",
     "finish",
-    "lookup"
+    "lookup",
+    "actions"
   ],
   "additionalProperties": false
 }

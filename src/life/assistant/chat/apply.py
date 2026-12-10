@@ -2,15 +2,16 @@
 docs/impl/41-assistant-chat.md
 
 A turn is applied once. Only what was ticked is done: profile values, answers to open questions,
-records (new, changed, removed), the app (made or changed, with its code and starter records) and
-finishing a project. What was done is kept on the turn (chat_turns.applied).
+records (new, changed, removed), the app (made or changed, with its code and starter records),
+finishing a project, and the action cards (cards.py), each of which says for itself whether it was
+done. What was done is kept on the turn (chat_turns.applied).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from life.assistant.chat import judging
+from life.assistant.chat import cards, judging
 from life.assistant.chat import repo as chat_repo
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
@@ -110,12 +111,41 @@ def _apply_build(me_conn, plan: dict, *, seed: bool, shared: bool | None) -> tup
     return app_id, seeded
 
 
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def ticked(data: Any) -> dict | None:
+    """The body of an apply request as apply_turn's arguments, or None when it is not in shape:
+    {fields: [key], questions: [id], records: [index], build, seed, finish, shared,
+    actions: [{index, typed}]}, every key optional."""
+    if not isinstance(data, dict):
+        return None
+    keys, questions, records = data.get("fields", []), data.get("questions", []), data.get("records", [])
+    build, seed, finish = data.get("build", False), data.get("seed", True), data.get("finish", False)
+    shared, actions = data.get("shared"), data.get("actions", [])
+    if (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)
+            or not isinstance(questions, list) or not isinstance(records, list)
+            or not all(_is_int(q) for q in questions) or not all(_is_int(r) for r in records)
+            or not isinstance(build, bool) or not isinstance(seed, bool) or not isinstance(finish, bool)
+            or not (shared is None or isinstance(shared, bool))
+            or not isinstance(actions, list)
+            or not all(isinstance(a, dict) and _is_int(a.get("index"))
+                       and (a.get("typed") is None or isinstance(a.get("typed"), str)) for a in actions)):
+        return None
+    return {"field_keys": keys, "question_ids": questions, "record_indexes": records, "build": build,
+            "seed": seed, "finish": finish, "shared": shared,
+            "actions": [{"index": a["index"], "typed": a.get("typed")} for a in actions]}
+
+
 def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: list[int],
                record_indexes: list[int], build: bool, seed: bool = True, finish: bool = False,
-               shared: bool | None = None) -> dict:
+               shared: bool | None = None, actions: list[dict] | None = None) -> dict:
     """Apply the values, answers, records (new, changed, removed) and app (with its starter
     records when `seed`) of a finished turn that the owner ticked, and finish the project when
-    `finish`. A new app is shared with the family as `shared` says, else as the plan guessed."""
+    `finish`. A new app is shared with the family as `shared` says, else as the plan guessed.
+    `actions`: the ticked action cards, [{index, typed}] (`typed`: the name the member typed for a
+    type_name card); they run last, and one that is refused does not undo the rest."""
     chosen_questions = set(question_ids)
     turn = chat_repo.get_chat_turn(me_conn, turn_id)
     if turn is None:
@@ -143,9 +173,15 @@ def apply_turn(me_conn, turn_id: int, *, field_keys: list[str], question_ids: li
     if build and plan:
         app_id, seeded = _apply_build(me_conn, plan, seed=seed, shared=shared)
 
+    ran: list[dict] = []
+    if actions and reply.get("actions"):
+        with cards.ctx_of(me_conn, turn.get("member_id")) as ctx:
+            ran = cards.run(ctx, reply["actions"], actions)
+
     chat_repo.mark_chat_applied(me_conn, turn_id, {"fields": sorted(values), "questions": answered,
                                                   "records": recorded, "changed": changed, "removed": removed,
-                                                  "app_id": app_id, "seeded": seeded, "finished": finished})
+                                                  "app_id": app_id, "seeded": seeded, "finished": finished,
+                                                  "actions": ran})
     return {"saved": len(values), "answered": len(answered), "recorded": len(recorded),
             "changed": len(changed), "removed": len(removed), "app_id": app_id, "seeded": seeded,
-            "finished": finished, "profile_hash": profile_repo.profile_hash(me_conn)}
+            "finished": finished, "actions": ran, "profile_hash": profile_repo.profile_hash(me_conn)}

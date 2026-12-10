@@ -4,9 +4,10 @@ docs/impl/41-assistant-chat.md
 One message, one model call (`chat`, mid). The answer carries everything the message asked for at
 once: a reply, profile values and answers to open questions (each with the member's own words as its
 quote), a question for the ask worker, a screen to open, records for the member's apps, a project
-to finish, a lookup, and a request to make or change an app, which goes on to the builder
-(life.assistant.builder). What comes back is checked (clean.py, life.core.profile.text) and kept as
-proposals: nothing changes until the member applies them (apply.py).
+to finish, a lookup, a request to make or change an app, which goes on to the builder
+(life.assistant.builder), and the other things life can do (cards.py: life.core.actions). What
+comes back is checked (clean.py, cards.py, life.core.profile.text) and kept as proposals: nothing
+changes until the member applies them (apply.py).
 """
 
 from __future__ import annotations
@@ -14,9 +15,10 @@ from __future__ import annotations
 import logging
 
 from life.assistant.builder import make, plan
-from life.assistant.chat import attach, clean, lookup, material
+from life.assistant.chat import attach, cards, clean, lookup, material
 from life.assistant.chat import repo as chat_repo
 from life.core import config
+from life.core.context import Ctx
 from life.core.db import conn as db_conn
 from life.core.llm import cancel
 from life.core.llm.provider import LLMCancelled, LLMProvider, load_schema, render_prompt
@@ -47,7 +49,7 @@ def empty_reply(reply: str) -> dict:
     """A reply with words only: every key a kept reply has."""
     return {"reply": reply, "values": [], "answers": [], "ask_id": None, "open": None, "records": [],
             "build": None, "build_error": None, "build_questions": None, "build_plan": None,
-            "finish": None, "finish_error": None, "lookup": None}
+            "finish": None, "finish_error": None, "lookup": None, "actions": [], "action_errors": []}
 
 
 def _progress(me_conn, turn_id: int):
@@ -87,9 +89,27 @@ def _said_first(me_conn, earlier: list[dict]) -> str:
         return ""
 
 
-def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
+def chat_schema(strict: bool) -> dict:
+    """chat.json. Every key is required there, as a real model's structured output asks. A reply
+    scripted by hand before `actions` was added (a test's fake) has no such key, so for a provider
+    that is handed in the key may be missing."""
+    schema = load_schema("chat")
+    if strict:
+        return schema
+    return {**schema, "required": [key for key in schema["required"] if key != "actions"]}
+
+
+def reply_to(me_conn, turn: dict, provider: LLMProvider, *, strict: bool = False) -> dict:
+    """The reply to keep for a turn. `strict`: the model must give every key of chat.json (the
+    worker's own provider); else `actions` may be missing (chat_schema)."""
     if turn.get("plan_turn"):
         return build_from_plan(me_conn, turn, provider)
+    with cards.ctx_of(me_conn, turn.get("member_id")) as ctx:  # who may do what: the catalog and the cards
+        return _answer(ctx, turn, provider, strict)
+
+
+def _answer(ctx: Ctx, turn: dict, provider: LLMProvider, strict: bool) -> dict:
+    me_conn = ctx.me
     profile = profile_repo.get_profile(me_conn)
     earlier = material.earlier_turns(me_conn, turn["id"])
     active = app_repo.list_apps(me_conn, status="active")
@@ -109,10 +129,11 @@ def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
         profile_lines=profile_lines(profile), wanted=material.wanted(me_conn, profile),
         apps=apps_text(active, records),
         past_apps=material.past_apps_text(me_conn, app_repo.list_apps(me_conn, status="archived", deleted=None), said),
-        stocks=material.stocks_text(me_conn), targets=material.targets_text(), history=history,
+        stocks=material.stocks_text(me_conn), targets=material.targets_text(),
+        actions=cards.catalog_text(ctx), history=history,
         message=turn["message"] or "(글 없이 파일만 보냄)", attachments=attach.prompt_text(files))
     extra = {"images": images} if images else {}
-    data = provider.run("chat", prompt, schema=load_schema("chat"), tier="mid", **extra).data
+    data = provider.run("chat", prompt, schema=chat_schema(strict), tier="mid", **extra).data
     cancel.check()  # stopped during the call: no ask, lookup or build after it
     reply = (data.get("reply") or "").strip() or "알려 주셔서 고마워요."
 
@@ -182,10 +203,12 @@ def reply_to(me_conn, turn: dict, provider: LLMProvider) -> dict:
     # read the whole project).
     values = {v["field"]: v for v in clean_values(data, profile, said, photos)}
     values.update({v["field"]: v for v in (finish or {}).pop("values", None) or []})
+    action_cards, action_errors = cards.from_picks(ctx, data.get("actions") or [])
     return {"reply": reply, "values": list(values.values()),
             "answers": clean.answers(data, me_conn, said, photos), "ask_id": ask_id,
             "open": clean.open_target(data.get("open"), material.TARGETS, apps),
             "records": clean.records(data, apps, said, me_conn, photos),
             "build": build, "build_error": build_error, "build_questions": build_questions,
             "build_plan": build_plan,
-            "finish": finish, "finish_error": finish_error, "lookup": found}
+            "finish": finish, "finish_error": finish_error, "lookup": found,
+            "actions": action_cards, "action_errors": action_errors}

@@ -135,6 +135,18 @@
   {% if r.build_error %}<div class="bubble bubble-error" role="alert">앱 설계도를 만들지 못했어요. {{ r.build_error }}</div>{% endif %}
   {% if r.finish_error %}<div class="bubble bubble-error" role="alert">{{ r.finish_error }}</div>{% endif %}
   {% if r.build_discarded %}{% set bd = r.build_discarded %}<p class="note">{{ bd.icon }} {{ bd.name }} {{ '고치기' if bd.app_id else '만들기' }}를 취소했어요.</p>{% endif %}
+  {# action cards (life.core.actions): the ones the chat can run are ticked in the form below; a
+     screen-only one is a link, before and after the turn is applied #}
+  {% set acts = r.actions or [] %}
+  {% set runnable = acts|rejectattr('screen_only', 'defined')|list %}
+  {% for msg in r.action_errors or [] %}<div class="bubble bubble-error" role="alert">부탁한 일 중에 여기서 할 수 없는 것이 있어요. {{ msg }}</div>{% endfor %}
+  {% for ac in acts %}{% if ac.screen_only %}
+  <div class="card proposal" data-action-link="{{ ac.key }}">
+    <p><strong>{{ ac.label }}</strong>{% if ac.text and ac.text != ac.label %}<br>{{ ac.text }}{% endif %}</p>
+    <p class="meta-text">이 일은 채팅으로 대신 할 수 없어요. 화면에서 직접 해 주세요.</p>
+    <div class="actions"><a class="btn" href="{{ ac.url }}">화면에서 하기</a></div>
+  </div>
+  {% endif %}{% endfor %}
 
   {% if r.build_questions and loop.last %}
   {% set bq = r.build_questions %}
@@ -195,7 +207,7 @@
   {% endif %}
 
   {# r['values'], not r.values: the dot finds the dict's own values() method first #}
-  {% if (r['values'] or r.answers or r.records or r.build or r.finish) and t.applied is none %}
+  {% if (r['values'] or r.answers or r.records or r.build or r.finish or runnable) and t.applied is none %}
   <form class="card proposal{% if r.build %} build-card{% endif %}" id="turn-{{ t.id }}" data-apply data-turn-id="{{ t.id }}"{% if r.build %} data-build{% if r.build.spec.accounts and not r.build.app_id %} data-needs-accounts{% endif %}{% endif %}>
     {% if r.finish %}
     {% set fi = r.finish %}
@@ -263,7 +275,7 @@
       <span>가족과 같이 쓰기 <span class="meta-text">(끄면 나만 봐요. 나중에 앱 메뉴에서 바꿀 수 있어요)</span></span></label>
     {% endif %}
     {% endif %}
-    {% if r['values'] or r.answers or r.records %}<p class="card-why">고른 것만 적용돼요.{% if r.finish and r['values']|selectattr('source', 'defined')|selectattr('source', 'equalto', 'finish')|list %} 마무리로 바뀐 내 정보를 넣으면 그 값에 기대는 혜택이 다시 판정할 항목으로 잡혀요.{% endif %}</p>{% endif %}
+    {% if r['values'] or r.answers or r.records or runnable %}<p class="card-why">고른 것만 적용돼요.{% if r.finish and r['values']|selectattr('source', 'defined')|selectattr('source', 'equalto', 'finish')|list %} 마무리로 바뀐 내 정보를 넣으면 그 값에 기대는 혜택이 다시 판정할 항목으로 잡혀요.{% endif %}</p>{% endif %}
     {% if ((r['values'] or []) + (r.answers or []) + (r.records or []))|selectattr('from_photo', 'defined')|list %}<p class="notice">{{ badge('사진에서 읽음', 'warn') }} 표시는 사진에서 읽은 거라 글자와 대조하지 못했어요. 숫자와 날짜가 맞는지 보고 적용해 주세요.</p>{% endif %}
     {% for v in r['values'] %}
     <label class="check"><input type="checkbox" checked data-kind="field" value="{{ v.field }}">
@@ -293,9 +305,18 @@
         <span class="quote">“{{ rec.quote }}”</span></span>
       {% endif %}</label>
     {% endfor %}
+    {% for ac in acts %}{% if not ac.screen_only %}
+    <label class="check"><input type="checkbox" checked data-kind="action" value="{{ loop.index0 }}">
+      <span><strong{% if ac.confirm == 'type_name' %} class="menu-danger"{% endif %}>{{ ac.label }}</strong>{% if ac.text and ac.text != ac.label %}<br>{{ ac.text }}{% endif %}</span></label>
+    {% if ac.confirm == 'type_name' %}
+    <label class="label" for="act-{{ t.id }}-{{ loop.index0 }}">하려면 <strong>{{ ac.type }}</strong>을(를) 그대로 적어 주세요</label>
+    <input id="act-{{ t.id }}-{{ loop.index0 }}" type="text" maxlength="100" autocomplete="off"
+           data-action-typed="{{ loop.index0 }}" data-type-name="{{ ac.type }}">
+    {% endif %}
+    {% endif %}{% endfor %}
     <p class="error" role="alert" data-error hidden></p>
     <div class="actions">
-      <button type="submit" class="btn btn-primary">{% if r.build %}{% if r.build.app_id %}이대로 고치기{% else %}이대로 만들기{% endif %}{% elif r.finish and not (r['values'] or r.answers or r.records) %}이대로 마무리하기{% else %}적용{% endif %}</button>
+      <button type="submit" class="btn btn-primary">{% if r.build %}{% if r.build.app_id %}이대로 고치기{% else %}이대로 만들기{% endif %}{% elif r.finish and not (r['values'] or r.answers or r.records or runnable) %}이대로 마무리하기{% else %}적용{% endif %}</button>
       {% if r.build %}<button type="button" class="btn" data-say="{{ r.build.spec.name }} 이렇게 바꿔줘: ">다시 말하기</button>
       <button type="button" class="btn btn-quiet menu-danger" data-discard data-name="{{ r.build.spec.name }}"
               data-change="{{ 1 if r.build.app_id else '' }}">{{ '고치기 취소' if r.build.app_id else '만들기 취소' }}</button>{% endif %}
@@ -303,6 +324,7 @@
   </form>
   {% elif t.applied %}
   {% set ap = t.applied %}
+  {% set acts_done = (ap.actions or [])|selectattr('ok')|list|length %}
   <p class="note">적용했어요:
     {%- if ap.fields %} 프로필 {{ ap.fields|length }}개{% endif %}
     {%- if ap.questions %} 질문 답 {{ ap.questions|length }}개{% endif %}
@@ -312,7 +334,13 @@
     {%- if ap.seeded %} 미리 채운 기록 {{ ap.seeded }}건{% endif %}
     {%- if ap.app_id %} <a href="/apps/{{ ap.app_id }}">{{ app_names.get(ap.app_id) or '앱' }} 열기</a>{% endif %}
     {%- if ap.finished %} <a href="/apps/{{ ap.finished }}">{{ app_names.get(ap.finished) or '앱' }}</a> 마무리{% endif %}
-    {%- if not (ap.fields or ap.questions or ap.records or ap.changed or ap.removed or ap.app_id or ap.finished) %} 고른 것이 없었어요{% endif %}</p>
+    {%- if acts_done %} 그 밖의 일 {{ acts_done }}건{% endif %}
+    {%- if not (ap.fields or ap.questions or ap.records or ap.changed or ap.removed or ap.app_id or ap.finished or acts_done) %} {{ '된 것이 없어요' if ap.actions else '고른 것이 없었어요' }}{% endif %}</p>
+  {# each action card says for itself whether it was done #}
+  {% for ac in acts %}{% if not ac.screen_only %}
+  {% set done = (ap.actions or [])|selectattr('index', 'equalto', loop.index0)|first %}
+  <p class="note" data-action-done="{{ ac.key }}">{{ ac.label }}: {% if not done %}고르지 않아서 하지 않았어요.{% elif done.ok %}했어요.{% else %}하지 못했어요. {{ done.error }}{% endif %}</p>
+  {% endif %}{% endfor %}
   {% endif %}
   {% endif %}
   {% endfor %}
