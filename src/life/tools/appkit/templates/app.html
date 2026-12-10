@@ -81,7 +81,7 @@
 </div>
 {% endif %}
 {% for l in links %}
-<div class="notice" data-app-panel data-app-id="{{ app.id }}">
+<div class="notice" data-app-panel data-app-id="{{ app.id }}" data-key="link-{{ l.index }}">
   <p>{{ l.what }}가 <strong>{{ l.total_text }}</strong>이에요. 프로필 &lsquo;{{ l.label }}&rsquo;(지금: {{ l.current or '모름' }})에 넣을까요? 넣으면 이 값에 기대는 판정만 다시 해요.</p>
   <button type="button" class="btn btn-primary" data-app-link="{{ l.index }}">프로필에 넣기</button>
   <p class="error" role="alert" data-error hidden></p>
@@ -111,7 +111,7 @@
   {% if not s.rows %}<p class="card-why">아직 기록이 없어요.</p>{% endif %}
   <div data-app-panel data-app-id="{{ app.id }}">
     {% for row in s.rows %}
-    <div class="rec-row">
+    <div class="rec-row" data-key="{{ row.id }}">
       {% for cell in row.cells %}<span class="rec-cell"><span>{{ cell[0] }}</span>{{ cell[1] }}</span>{% endfor %}
       {% if app.shared and row.member_id and member_names.get(row.member_id) %}<span class="rec-cell rec-by"><span>적은 사람</span>{{ member_names[row.member_id] }}</span>{% endif %}
       {% if app.status == 'active' %}

@@ -3,7 +3,7 @@
 {% block content %}
 {% include "_appbar.html" %}
 <iframe class="app-frame" src="/apps/{{ app.id }}/frame" sandbox="{{ sandbox }}" title="{{ app.name }}"
-        data-app-frame data-app-id="{{ app.id }}"></iframe>
+        data-app-frame data-app-id="{{ app.id }}" data-version="{{ frame_version }}"></iframe>
 <div class="frame-error" role="alert" data-frame-error hidden>
   <p>화면에서 오류가 났어요: <span data-frame-error-text></span></p>
   <p><a href="/apps/{{ app.id }}?view=basic">기본 화면으로 보기</a> · <a href="/chat?say={{ fix_say|urlencode }}" data-fix-link>채팅으로 고치기</a></p>

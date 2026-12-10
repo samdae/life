@@ -69,7 +69,8 @@ def app_page(app_id: int, request: Request, edit: int | None = None, view: str |
               "family_size": sum(1 for m in members if m["status"] == "active"),
               "member_names": {m["id"]: m["name"] for m in members}}
     if has_screen and row["status"] == "active" and view != "basic" and edit is None:
-        return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX, **common)
+        return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX,
+                      frame_version=app_screen.version(spec, row["screen_html"]), **common)
     today = config.today_local()
     records = app_repo.list_records(me, app_id)
     editing = next((r for r in records if r["id"] == edit), None) if edit is not None else None
