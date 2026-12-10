@@ -9,10 +9,10 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from life.core import config, push, registry
+from life.assistant.settings import actions as settings_actions
+from life.core import actions, config, push, registry
 from life.core.context import Ctx
-from life.core.db import kv
-from life.core.web.server import KV_THEME, THEME_CHOICES, as_dict, bad_request, me_db, member_of, render
+from life.core.web.server import THEME_CHOICES, as_dict, bad_request, me_db, member_of, render
 
 router = APIRouter()
 
@@ -32,13 +32,13 @@ def settings_page(request: Request, me=Depends(me_db)):
 
 
 @router.post("/api/prefs/theme")
-def theme_choice(payload: Any = Body(default=None), me=Depends(me_db)):
+def theme_choice(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
     """화면 테마: follow the phone (system), light or dark. App screens follow it too."""
-    data = as_dict(payload)
-    if data is None or data.get("value") not in THEME_CHOICES:
-        return bad_request("화면 테마는 시스템, 밝게, 어둡게 중에서 골라 주세요.")
-    kv.set(me, KV_THEME, data["value"])
-    return {"ok": True, "value": data["value"]}
+    value = (as_dict(payload) or {}).get("value")
+    if value not in THEME_CHOICES:  # in this screen's words (the action's own check answers in the general ones)
+        return bad_request(settings_actions.CHOOSE_THEME)
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "prefs.theme", {"value": value})
 
 
 TASK_LABELS = {"build": "앱 만들기", "build_screen": "앱 만들기", "chat": "채팅", "judge": "판정"}

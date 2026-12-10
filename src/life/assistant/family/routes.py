@@ -1,5 +1,5 @@
 """가족: joining with an invitation link, the members and invitations of 설정, one's own name and password.
-The data is in life.core.family.
+The data is in life.core.family; what the API addresses do is an action each (actions.py).
 
 docs/impl/45-assistant-family.md"""
 
@@ -11,13 +11,15 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from life.core import auth, config, registry
+from life.assistant.family import actions as family_actions  # noqa: F401 - registers the family's actions
+from life.core import actions, auth, registry
 from life.core import family as family_repo
+from life.core.context import Ctx
 from life.core.db import util as db_util
 from life.core.db.conn import connect_member
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
-from life.core.web.server import as_dict, bad_request, family_db, json_error, member_of, render
+from life.core.web.server import as_dict, family_db, me_db, member_of, render
 
 log = logging.getLogger("life.web")
 router = APIRouter()
@@ -47,11 +49,6 @@ def _family_view(me_conn, member: dict) -> dict:
             "invites": family_repo.list_invites(me_conn) if member["is_admin"] else []}
 
 
-def _invite_url(request: Request, token: str) -> str:
-    base = config.settings().public_url or str(request.base_url)
-    return f"{base.rstrip('/')}/join/{token}"
-
-
 # ---- joining the family with an invitation link ----
 
 
@@ -72,7 +69,8 @@ def join_page(request: Request, token: str, family=Depends(family_db)):
 
 @router.post("/join/{token}")
 async def join_submit(request: Request, token: str, family=Depends(family_db)):
-    """A new member: their row, password and own file, then they are logged in."""
+    """A new member: their row, password and own file, then they are logged in. Not an action: whoever
+    sends this form is not a member yet."""
     invite = family_repo.find_invite(family, token)
     if invite is None:
         return _join_page(request, token=None, invite=None)
@@ -101,87 +99,55 @@ async def join_submit(request: Request, token: str, family=Depends(family_db)):
     return response
 
 
-# ---- members, invitations, one's own name and password ----
-
-
-def _not_admin(request: Request) -> JSONResponse | None:
-    if not member_of(request)["is_admin"]:
-        return json_error(403, "관리자만 할 수 있어요.")
-    return None
+# ---- members, invitations, one's own name and password: each is an action (actions.py) ----
 
 
 @router.post("/api/family/invites")
-def family_invite(request: Request, payload: Any = Body(default=None), family=Depends(family_db)):
+def family_invite(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
     """A one-time link for a new member (only its hash is kept: the link is shown once)."""
-    denied = _not_admin(request)
-    if denied:
-        return denied
-    data = as_dict(payload) or {}
-    try:
-        token = family_repo.create_invite(family, data.get("name"), created_by=member_of(request)["id"])
-    except ValueError as exc:
-        return bad_request(str(exc))
-    return {"ok": True, "url": _invite_url(request, token), "days": family_repo.INVITE_DAYS}
+    name = str((as_dict(payload) or {}).get("name") or "")
+    with Ctx.of(request, me) as ctx:
+        made = actions.run(ctx, "family.invite", {"name": name})
+    # the whole address: under life's public address, else under the one this request came to
+    url = made["url"] or f"{str(request.base_url).rstrip('/')}{made['path']}"
+    return {"ok": True, "url": url, "days": made["days"]}
 
 
 @router.post("/api/family/invites/{invite_id}/cancel")
-def family_invite_cancel(invite_id: int, request: Request, family=Depends(family_db)):
-    denied = _not_admin(request)
-    if denied:
-        return denied
-    family_repo.cancel_invite(family, invite_id)
-    return {"ok": True}
+def family_invite_cancel(invite_id: int, request: Request, me=Depends(me_db)):
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "family.invite_cancel", {"invite_id": invite_id})
 
 
 @router.post("/api/family/members/{member_id}/remove")
-def family_remove(member_id: int, request: Request, family=Depends(family_db)):
-    denied = _not_admin(request)
-    if denied:
-        return denied
-    target = family_repo.get_member(family, member_id)
-    if target is None or target["status"] != "active":
-        return json_error(404, "그 구성원을 찾을 수 없어요.")
-    if member_id == member_of(request)["id"]:
-        return bad_request("자기 자신은 뺄 수 없어요.")
-    try:
-        family_repo.remove_member(family, member_id)
-    except ValueError as exc:
-        return bad_request(str(exc))
-    log.info("member %s removed by %s", member_id, member_of(request)["id"])
-    return {"ok": True}
+def family_remove(member_id: int, request: Request, me=Depends(me_db)):
+    """The action goes on only with the member's name typed (the chat has the admin type it). This
+    screen asked in a dialog instead (family.js, Life.confirm), so the route gives the name itself."""
+    target = family_repo.get_member(me, member_id)
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "family.member_remove", {"member_id": member_id},
+                           typed=(target or {}).get("name"))
 
 
 @router.post("/api/family/me/name")
-def family_rename(request: Request, payload: Any = Body(default=None), family=Depends(family_db)):
-    data = as_dict(payload) or {}
-    try:
-        family_repo.rename_member(family, member_of(request)["id"], data.get("name"))
-    except ValueError as exc:
-        return bad_request(str(exc))
-    return {"ok": True, "name": family_repo.get_member(family, member_of(request)["id"])["name"]}
+def family_rename(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
+    name = str((as_dict(payload) or {}).get("name") or "")
+    with Ctx.of(request, me) as ctx:
+        return actions.run(ctx, "family.rename_me", {"name": name})
 
 
 @router.post("/api/family/me/password")
-def family_password(request: Request, payload: Any = Body(default=None), family=Depends(family_db)):
+def family_password(request: Request, payload: Any = Body(default=None), me=Depends(me_db)):
     """A new password for the member who is logged in. Their other devices log out; this one
     gets a new cookie."""
     data = as_dict(payload) or {}
-    current, new = data.get("current"), data.get("password")
-    if not isinstance(current, str) or not isinstance(new, str):
-        return bad_request()
-    member_id = member_of(request)["id"]
-    address = auth.client_address(request)
-    if auth.is_locked_out(address):
-        return json_error(429, "여러 번 틀렸어요. 15분 뒤에 다시 시도하세요.")
-    if not auth.check_password(family, current, member_id):
-        auth.record_failure(address)
-        return bad_request("지금 비밀번호가 맞지 않아요.")
-    try:
-        auth.set_password(family, new, member_id)
-    except ValueError as exc:
-        return bad_request(str(exc))
+    with Ctx.of(request, me) as ctx:
+        ctx.address = auth.client_address(request)  # wrong guesses count against this address too, as at the login
+        actions.run(ctx, "family.password",
+                    {"passwords": {"current": data.get("current"), "password": data.get("password")}})
+        member = family_repo.get_member(me, ctx.member_id)
     response = JSONResponse({"ok": True})
-    auth.set_session_cookie(response, request, family_repo.get_member(family, member_id))
+    auth.set_session_cookie(response, request, member)
     return response
 
 

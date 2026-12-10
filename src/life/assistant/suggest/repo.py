@@ -95,12 +95,15 @@ def mark_pushed(conn, nudge_id: int) -> None:
 
 
 def history_text(conn, since: str | None) -> str:
-    """What the assistant said first since `since`, for the chat's prompt."""
+    """What the assistant said first since `since`, for the chat's prompt. Each message and item
+    carries its number (메시지 N, 항목 N): what the actions nudge.react, nudge.less and prefs.nudge
+    take, so the member can answer in words what the bubble's buttons answer."""
     lines = []
     for n in reversed(list_nudges(conn, since=since, limit=5)):
-        lines.append(f"비서(먼저 보냄, {n['day']}): {n['intro']}")
+        lines.append(f"비서(먼저 보냄, {n['day']}, 메시지 {n['id']}): {n['intro']}")
         for it in n["items"]:
-            lines.append(f"  - {it['title']}: {it['body']}" + (f" (해 줘 = \"{it['say']}\")" if it.get("say") else ""))
+            lines.append(f"  - (항목 {it['id']}) {it['title']}: {it['body']}"
+                         + (f" (해 줘 = \"{it['say']}\")" if it.get("say") else ""))
     return "\n".join(lines)
 
 
