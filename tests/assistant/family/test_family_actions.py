@@ -239,7 +239,7 @@ def test_the_password_never_goes_through_the_chat_and_the_screen_still_changes_i
 
     # what the chat gets instead: where to go. Nothing to fill in is told to the model.
     about = actions.describe(ctx, "family.password")
-    assert about["screen_only"] is True and about["url"] == "/settings" and about["args"] == {}
+    assert about["screen_only"] is True and about["url"] == "/settings#account" and about["args"] == {}
     assert about["text"] == "비밀번호는 설정 화면의 '계정'에서 직접 바꿔요. 채팅에는 비밀번호를 적지 마세요."
     row = next(r for r in actions.catalog(ctx) if r["key"] == "family.password")
     assert row["screen_only"] is True and row["params"] == {} and "채팅에서는 하지 않는다" in row["help"]

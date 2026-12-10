@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 
+from life.core import actions
 from life.core.config import today_local
 from life.apps.benefits.repo import member as benefit_repo
 from life.core.profile import repo as profile_repo
@@ -16,7 +17,6 @@ from life.apps.benefits.repo import runs as runs_repo
 from life.apps.benefits import runner as benefit_runner
 from life.apps.benefits import views as benefit_views
 from life.assistant.chat import routes as chat_routes
-from life.core import push
 
 XLIFE = {"X-Life": "1"}
 
@@ -273,6 +273,18 @@ def test_push_test_uses_fake_sender(client, me_conn, monkeypatch):
     assert r.json() == {"sent": 1, "removed": 0, "failed": 0}
     assert sent[0][0]["endpoint"] == SUB["endpoint"]
     assert push.list_subscriptions(me_conn)[0]["last_ok_at"]
+
+
+def test_the_chat_says_of_a_test_push_what_the_card_says():
+    """"했어요" is not all of it when no device got the notice: the chat tells which of the four it was."""
+    def told(**counts):
+        return actions.outcome(None, "push.test", {}, {"sent": 0, "removed": 0, "failed": 0, **counts})
+
+    assert told(sent=2) == {"text": "테스트 알림을 보냈어요."}
+    assert told(sent=1, failed=1) == {"text": "테스트 알림을 보냈어요."}
+    assert told(removed=1) == {"text": "만료된 구독을 지웠어요. 알림을 다시 켜 주세요.", "url": "/settings#push"}
+    assert told(failed=1) == {"text": "알림을 보내지 못했어요. 잠시 뒤에 다시 시도하세요."}
+    assert told() == {"text": "등록된 기기가 없어요. 알림을 먼저 켜 주세요.", "url": "/settings#push"}
 
 
 # --- run ----------------------------------------------------------------------------------------

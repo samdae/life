@@ -138,7 +138,7 @@ def push_key():
     return {"key": push.ensure_vapid_keys()[1]}
 
 
-@action("push.on", label="이 기기에서 알림 받기", chat=False, where="/settings",
+@action("push.on", label="이 기기에서 알림 받기", chat=False, where="/settings#push",
         params={"endpoint": Param("str"), "p256dh": Param("str"), "auth": Param("str"),
                 "user_agent": Param("str", required=False)},
         help="알림은 받을 기기에서 직접 켜야 해요: 설정 > 알림.")
@@ -151,7 +151,7 @@ def push_on(ctx, endpoint: str, p256dh: str, auth: str, user_agent: str | None =
     return {"ok": True}
 
 
-@action("push.off", label="이 기기의 알림 끄기", chat=False, where="/settings",
+@action("push.off", label="이 기기의 알림 끄기", chat=False, where="/settings#push",
         params={"endpoint": Param("str")}, help="알림은 그 기기에서 직접 꺼야 해요: 설정 > 알림.")
 def push_off(ctx, endpoint: str) -> dict:
     if not endpoint:
@@ -160,9 +160,20 @@ def push_off(ctx, endpoint: str) -> dict:
     return {"ok": True}
 
 
-@action("push.test", label="알림 시험 보내기", confirm="none", where="/settings",
+def _test_told(ctx, args, result) -> dict:
+    """What the chat says of a test notice: the four things the 알림 card says (settings.js)."""
+    if result.get("sent"):
+        return {"text": "테스트 알림을 보냈어요."}
+    if result.get("removed"):
+        return {"text": "만료된 구독을 지웠어요. 알림을 다시 켜 주세요.", "url": "/settings#push"}
+    if result.get("failed"):
+        return {"text": "알림을 보내지 못했어요. 잠시 뒤에 다시 시도하세요."}
+    return {"text": "등록된 기기가 없어요. 알림을 먼저 켜 주세요.", "url": "/settings#push"}
+
+
+@action("push.test", label="알림 시험 보내기", confirm="none", where="/settings#push",
         describe=lambda ctx, args: "알림을 켠 기기로 시험 알림을 보내요.",
-        help="알림이 잘 오는지 시험 알림을 보낼 때.")
+        help="알림이 잘 오는지 시험 알림을 보낼 때.", outcome=_test_told)
 def push_test_send(ctx) -> dict:
     """One notice to every device of the member: {sent, removed, failed}."""
     return push.send_push(ctx.me, {"title": "life 알림 확인",

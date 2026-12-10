@@ -74,7 +74,7 @@ every member's devices.
 | `GET /api/push/key` | the VAPID public key |
 | `POST /api/push/subscribe` `{endpoint, keys}` | action `push.on` (this device; not offered to the chat) |
 | `POST /api/push/unsubscribe` `{endpoint}` | action `push.off` (this device) |
-| `POST /api/push/test` | action `push.test` → `{sent, removed, failed}` |
+| `POST /api/push/test` | action `push.test` → `{sent, removed, failed}`. Its `outcome` (`_test_told`) gives the chat the four sentences the 알림 card shows: sent, an expired device removed, a failure, no device. The three push actions name `/settings#push` (the 알림 card) as their screen |
 | `GET /sw.js`, `/manifest.webmanifest`, `/favicon.ico` | files |
 
 ## 4. `base.html` and what a page is

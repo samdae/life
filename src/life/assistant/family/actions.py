@@ -184,7 +184,7 @@ def _describe_password(ctx, args: dict) -> str:
     return "비밀번호는 설정 화면의 '계정'에서 직접 바꿔요. 채팅에는 비밀번호를 적지 마세요."
 
 
-@action("family.password", label="비밀번호 바꾸기", secret=True, where="/settings", describe=_describe_password,
+@action("family.password", label="비밀번호 바꾸기", secret=True, where="/settings#account", describe=_describe_password,
         help="비밀번호를 바꾸고 싶다고 할 때. 채팅에서는 하지 않는다: 비밀번호를 묻지도 받아 적지도 말고 "
              "설정 화면의 '계정'으로 안내한다.",
         params={"passwords": Param("object", "{current: 지금 비밀번호, password: 새 비밀번호}. 설정 화면만 넣는다",

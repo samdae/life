@@ -99,7 +99,7 @@ devices and item marks are deleted; their file and their apps stay.
 | `family.invite_cancel` | `invite_id?` or `name?` | the admin | card | By number (the screen): ok whether or not it was still open. By name (the chat): every open invitation for that name; 404 "그 초대를 찾을 수 없어요." when there is none |
 | `family.member_remove` | `member_id?` or `name?` | the admin | type_name: the member's name | The member can no longer log in. By name, two members of one name are refused ("같은 이름이 여럿이에요. 설정 화면에서 골라 주세요.") |
 | `family.rename_me` | `name` | anyone | card | One's own name |
-| `family.password` | `passwords?` `{current, password}` | anyone | secret, `where="/settings"` | One's own password. Never through the chat or a model |
+| `family.password` | `passwords?` `{current, password}` | anyone | secret, `where="/settings#account"` | One's own password. Never through the chat or a model: the chat gives a link to the card |
 
 - **Removing a member, screen and chat.** The action wants the member's name typed. The chat has the
   admin type it on the card. The screen's button asked "<name>을(를) 가족에서 뺄까요?" in a dialog

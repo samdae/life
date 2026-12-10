@@ -20,6 +20,8 @@ body.chat-mode, body.app-mode { --toast-bottom: 84px; }
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--wall);
 }
+/* A card a link points at (/settings#account from the chat): its top edge stays in sight. */
+section[id] { scroll-margin-top: calc(env(safe-area-inset-top) + 12px); }
 
 .skip-link {
   position: absolute; left: 8px; top: -60px; z-index: 100;

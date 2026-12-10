@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from life.core import push
 from life.core import auth, push
 from life import cli_web as cli
 
