@@ -24,7 +24,7 @@ from pathlib import Path
 
 from life.core.config import settings, work_dir
 from life.core.llm import cancel, models, usage
-from life.core.llm.codex_cli import _kill_tree, _validate
+from life.core.llm.codex_cli import SPAWN, _kill_tree, _validate
 from life.core.llm.provider import LLMError, LLMOutputError, LLMQuotaError, LLMResult, Tier, inline_files
 
 log = logging.getLogger("life.llm.agy")
@@ -40,8 +40,10 @@ INSTRUCTIONS = ("아래 요청에 JSON 객체 하나로만 답하세요. 필요�
 
 
 def find_agy() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
     for candidate in (settings().agy_exe, shutil.which("agy"),
-                      Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"):
+                      Path(local) / "agy" / "bin" / "agy.exe" if local else None,
+                      Path.home() / ".local" / "bin" / "agy"):
         if candidate and Path(candidate).is_file():
             return Path(candidate)
     raise LLMError(NOT_FOUND)
@@ -151,7 +153,7 @@ class AntigravityCliProvider:
             attempt_started = time.monotonic()
             try:
                 proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        cwd=str(workdir), env=env, creationflags=_NO_WINDOW)
+                                        cwd=str(workdir), env=env, **SPAWN)
             except OSError as exc:
                 raise LLMError(f"Antigravity CLI를 실행하지 못했어요: {exc}") from exc
             try:

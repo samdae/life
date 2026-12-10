@@ -1,0 +1,40 @@
+# life on a Linux home server (docs/HOMESERVER.md). On the Windows laptop life runs as before, not here.
+#
+#   docker compose up -d --build                 life alone, on 127.0.0.1:8054 of this machine
+#   docker compose --profile tunnel up -d        with the Cloudflare tunnel beside it
+#
+# Settings come from a .env file beside this one (never committed):
+#   LIFE_DATA=/srv/life            the folder that holds the life home (.life) and the CLI logins
+#   DOCKER_GID=999                 the docker group's id on this machine: getent group docker
+#   TUNNEL_DIR=/srv/life-tunnel    the tunnel's config.yml and credentials (only with --profile tunnel)
+name: life
+
+services:
+  life:
+    build: { context: ., dockerfile: Dockerfile.life, target: life }
+    image: life
+    restart: unless-stopped
+    ports: ["127.0.0.1:8054:8054"]
+    volumes:
+      # Everything life keeps: /home/life/.life is the life home, ~/.codex and ~/.claude the logins.
+      - ${LIFE_DATA:-/srv/life}:/home/life
+      # Only life gets the docker socket: it starts the apps' containers itself (docs/impl/22).
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add: ["${DOCKER_GID:-999}"]
+    environment:
+      TZ: Asia/Seoul
+      # Where the life home is on this machine, for the bind mounts of the apps' containers, and where
+      # those containers find life's app API (tools/appkit/containers.py).
+      LIFE_HOST_HOME: ${LIFE_DATA:-/srv/life}/.life
+      LIFE_APP_API: http://life:8054
+      LIFE_APP_NETWORK: life_default
+
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # The ingress in config.yml points life's hostname at http://life:8054 (not 127.0.0.1).
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ${TUNNEL_DIR:-/srv/life-tunnel}:/etc/cloudflared:ro
+    depends_on: [life]

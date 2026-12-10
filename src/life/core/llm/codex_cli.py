@@ -38,6 +38,9 @@ except ImportError:  # pragma: no cover
 log = logging.getLogger("life.llm.codex")
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+# How a model CLI is started: no console window on Windows; elsewhere in a process group of its own,
+# so that _kill_tree can end it with everything it started.
+SPAWN: dict = {"creationflags": _NO_WINDOW} if sys.platform == "win32" else {"start_new_session": True}
 _QUOTA_RE = re.compile(r"(?i)usage limit|rate limit|quota|too many requests|\b429\b")
 _APPX_COMMAND = "(Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation"
 _NOT_FOUND_MESSAGE = (
@@ -270,7 +273,15 @@ def lean_args() -> list[str]:
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:
-    if sys.platform == "win32":
+    """End the process and everything it started (Codex and the Antigravity CLI start helpers)."""
+    if sys.platform != "win32":
+        import signal
+
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)  # its own group: SPAWN's start_new_session
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    else:
         try:
             subprocess.run(
                 ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
@@ -389,7 +400,7 @@ class CodexCliProvider:
                         stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE,
                         env=env,
-                        creationflags=_NO_WINDOW,
+                        **SPAWN,
                     )
                 except OSError as exc:
                     raise LLMError(f"Codex를 실행하지 못했습니다: {exc}") from exc

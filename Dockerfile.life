@@ -1,0 +1,52 @@
+# life on Linux. docs/HOMESERVER.md, docs/impl/10-core.md section 13.
+#
+#   docker build -f Dockerfile.life -t life .                  the server (compose.yaml runs it)
+#   docker build -f Dockerfile.life --target check -t life-check .   every test in a Linux box
+#                                                              (scripts/linux_check.py does both steps)
+#
+# The image holds the code; everything life keeps is in the volume at /home/life: the life home
+# (/home/life/.life, what `life backup` takes) beside the model CLIs' own logins (~/.codex, ~/.claude).
+
+FROM python:3.12-slim-bookworm AS base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONPATH=/app/src \
+    TZ=Asia/Seoul LANG=C.UTF-8
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+# `life <command>` as on Windows `scripts\life.ps1 <command>`
+RUN printf '#!/bin/sh\nexec python -m life "$@"\n' > /usr/local/bin/life && chmod +x /usr/local/bin/life
+RUN useradd --create-home --uid 1000 life
+
+# The tests: the dev requirements, Chromium for the pages, and the test tree.
+FROM base AS check
+# libatomic1: Playwright's own Node driver needs it before it can install Chromium's libraries.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && pip install --no-cache-dir -r requirements-dev.txt && python -m playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+COPY package.json pyproject.toml ./
+COPY scripts ./scripts
+COPY src ./src
+COPY tests ./tests
+CMD ["python", "-X", "utf8", "scripts/partest.py", "-n", "8"]
+
+# The server: Node for the model CLIs (Codex; Claude Code builds the apps), the docker CLI (life starts
+# the apps' containers through the host's engine, compose.yaml), then the code.
+FROM base AS life
+COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:27-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && npm install -g --no-fund --no-audit @openai/codex @anthropic-ai/claude-code \
+    && npm cache clean --force
+COPY docker ./docker
+COPY src ./src
+USER life
+ENV HOME=/home/life
+EXPOSE 8054
+HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8054/healthz', timeout=4)"
+CMD ["sh", "-c", "life init >/dev/null && exec life serve --host 0.0.0.0 --port 8054"]

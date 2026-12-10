@@ -3,11 +3,12 @@
 One chapter per domain, one file per chapter. To change something, read
 [00 Ground rules](impl/00-ground-rules.md) and then only the chapter of the folder you work in.
 What life is: [PRODUCT.md](PRODUCT.md). Why it is this way: [DESIGN.md](DESIGN.md).
+Moving it to a Linux home server: [HOMESERVER.md](HOMESERVER.md) (Korean runbook; files: chapter 10 section 13).
 
 | Chapter | What | Code |
 |---|---|---|
 | [00](impl/00-ground-rules.md) | Ground rules | everything |
-| [10](impl/10-core.md) | Core: config, databases, family, profile data, login, push | `life/core/` (config, db, family, profile, auth, push, evidence, http, doctext, context, registry, actions, report, events) |
+| [10](impl/10-core.md) | Core: config, databases, family, profile data, login, push | `life/core/` (config, db, family, profile, auth, push, evidence, http, doctext, context, registry, actions, report, events, backup) |
 | [11](impl/11-core-llm.md) | Core: model calls | `life/core/llm/` |
 | [12](impl/12-core-web.md) | Core: the web shell | `life/core/web/`, `life/boot.py`, `life/cli_web.py` |
 | [20](impl/20-tools-ui.md) | Tools: the UI kit | `life/tools/ui/` |

@@ -1,2 +1,3 @@
 -r requirements.txt
 pytest>=8
+playwright>=1.49  # the tests draw the pages in Chromium (python -m playwright install chromium)

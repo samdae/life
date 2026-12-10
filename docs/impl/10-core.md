@@ -761,6 +761,25 @@ Task Scheduler and the owner's own shell cannot see (found 2026-12-08 when the s
   set `public_url` in `life.toml`.
 - `scripts\setup.ps1`, `scripts\life.ps1`, `scripts\test.ps1`: make the venv, run `life`, run
   pytest. `scripts\partest.py`, `scripts\names.py`, `scripts\docnames.py`: chapter 00 section 9.
+- **Linux** (2026-12-11, the home server: `docs/HOMESERVER.md`, in Korean, is the runbook).
+  `Dockerfile.life` has three stages: `base` (Python 3.12 slim, `requirements.txt`, a `life` command
+  that runs `python -m life`, user `life` uid 1000), `check` (the dev requirements, Chromium with its
+  libraries, the tests; runs `partest.py -n 8`) and `life` (Node 22 with the Codex and Claude Code
+  CLIs, the code, `life init` then `life serve --host 0.0.0.0 --port 8054`, a health check on
+  `/healthz`). `HOME` is `/home/life`: one volume holds the life home (`~/.life`) and the CLIs' logins.
+  `compose.yaml` runs `life` on 127.0.0.1:8054 with `${LIFE_DATA}` (default `/srv/life`) at
+  `/home/life`, the docker socket (life alone has it: it starts the apps' containers) with
+  `group_add: ${DOCKER_GID}`, and `LIFE_HOST_HOME` (where the home is on the host, for the apps'
+  bind mounts); `cloudflared` is in the `tunnel` profile, reading `${TUNNEL_DIR}` with the ingress
+  pointing at `http://life:8054`. `scripts/linux_check.py [--server]`: builds the check image and
+  runs every test in it; with `--server` also builds the server image, starts it and expects
+  `/healthz` to answer and `codex --version`, `claude --version`, `docker --version` to work.
+  What was Windows-only and now is not: a model CLI starts in a process group of its own on Linux
+  (`codex_cli.SPAWN`: `start_new_session`; `CREATE_NO_WINDOW` on Windows) so `_kill_tree` ends the
+  group (`os.killpg`; `taskkill /T` on Windows); `find_agy` also looks in `~/.local/bin/agy`; the
+  messages that name `scripts\life.ps1 set-password` also name `life set-password`. Run checks
+  (`benefits/repo/runs.py _pid_alive`) and the cross-process lock (`fcntl` beside `msvcrt`) already
+  had their Linux branch. The dawn runs on Linux are two crontab lines (`docs/HOMESERVER.md`).
 
 ## 14. Tests
 

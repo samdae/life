@@ -160,7 +160,9 @@ def test_success_builds_exact_command(env, monkeypatch):
     assert kw["stderr"] == subprocess.PIPE
     assert kw["env"]["NO_COLOR"] == "1"
     assert kw["env"]["PATH"] == os.environ["PATH"]
-    assert kw["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # no console window on Windows; a process group of its own elsewhere (so a stop ends its helpers)
+    assert {k: kw[k] for k in codex_cli.SPAWN} == codex_cli.SPAWN
+    assert codex_cli.SPAWN in ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}, {"start_new_session": True})
     assert launch["timeout"] == 900
 
 

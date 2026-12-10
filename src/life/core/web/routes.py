@@ -20,8 +20,8 @@ from life.core.web.server import as_dict, family_db, me_db, render, setup_page, 
 router = APIRouter()
 
 SHORT_PASSWORD_OUTSIDE = ("비밀번호가 짧아서 Cloudflare Access를 거치지 않은 외부 접속에서는 로그인을 막아 두었어요. "
-                          "Access를 거쳐 들어오거나, PC에서 scripts\\life.ps1 set-password 로 "
-                          "10자 이상으로 바꾸세요.")
+                          "Access를 거쳐 들어오거나, 서버에서 scripts\\life.ps1 set-password "
+                          "(리눅스: life set-password)로 10자 이상으로 바꾸세요.")
 
 
 @router.get("/healthz")
