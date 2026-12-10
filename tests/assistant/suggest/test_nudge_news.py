@@ -24,7 +24,9 @@ def test_strong_interests_get_their_freshest_article(me_conn, monkeypatch):
     found = candidates.gather(me_conn, date(2026, 12, 10), ["interest_news"])
     assert asked == ["캠핑"]
     assert len(found) == 1 and found[0]["topic"] == "news:캠핑" and found[0]["url"] == "https://news.example/1"
-    assert "외 1건" in found[0]["body"] and "캠핑 난로 안전" in found[0]["facts"]
+    assert "외 1건" in found[0]["body"] and "겨울 캠핑장 예약 열려" in found[0]["facts"]
+    # the model is told only of the article the link opens, so what it writes matches the link
+    assert "캠핑 난로 안전" not in found[0]["facts"] and "1건 더" in found[0]["facts"]
 
 
 def test_news_failures_and_empty_results_are_quiet(me_conn, monkeypatch):

@@ -45,7 +45,10 @@ def interest_news(conn, today: date) -> list[dict]:
                     "title": util.clip(a["title"], 60),
                     "body": f"'{i['topic']}' 새 소식이에요" + (f" ({a['source']})" if a.get("source") else "")
                             + (f" 외 {len(found) - 1}건" if len(found) > 1 else "") + ".",
-                    "facts": f"관심사 '{i['topic']}'(\"{util.clip(i['quote'], 40)}\") 최근 뉴스: "
-                             + " / ".join(util.clip(x["title"], 50) for x in found[:3]),
+                    # only the article 열기 opens: given three titles, the model wrote about another
+                    # one than the link (2026-12-10)
+                    "facts": f"관심사 '{i['topic']}'(\"{util.clip(i['quote'], 40)}\") 최근 뉴스(열기를 누르면 "
+                             f"여는 기사): {util.clip(a['title'], 60)}"
+                             + (f" · 같은 주제 기사 {len(found) - 1}건 더" if len(found) > 1 else ""),
                     "score": round(0.5 + 0.2 * i["strength"], 2)})
     return out

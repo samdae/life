@@ -91,7 +91,9 @@ back off when ignored):
    candidates, without topics that rest (dismissed in 30 days, brought up in 7, a shared app already
    told). `news.interest_news`: interests with strength of 0.6 or more (3 at most) are looked up with
    `life.tools.toolkit.sources.google_news` (the last 2 days, 5 articles); the freshest article is the
-   candidate, score 0.5 + 0.2 × strength; a failed lookup is skipped quietly.
+   candidate, score 0.5 + 0.2 × strength; a failed lookup is skipped quietly. Its `facts` name only that
+   article (and how many more there are): given three titles, the model wrote about another article
+   than the one 열기 opens (2026-12-10).
 4. `pick.pick`: one call, task `nudge` (Codex, tier mid). The prompt gets the member's profile lines,
    their apps (`apps_text`; an app another member made reads "<name>님이 만들어 같이 쓰는 앱":
    listed like the member's own, and with no word in the prompt on that kind, the model dropped the
