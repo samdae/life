@@ -40,6 +40,7 @@ JOB_LABELS = {"daily": "매일 실행"}
 STATE_VALUES = ("done", "ignored", "later", "using")
 MAX_QUESTION_CHARS = 2000
 DEFAULT_SNOOZE_DAYS = 7
+MAX_SNOOZE_DAYS = 365
 MAX_AGAIN_DAYS = 730
 FILTERED_PER_CATEGORY = 80  # newest first; older 비해당 rows of a big category are not listed
 AGAIN_DAYS = 330  # 올해 함: a yearly step comes back after this many days
