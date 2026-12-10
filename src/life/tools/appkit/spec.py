@@ -1,4 +1,4 @@
-"""App specs and record values: validation and display. See docs/IMPLEMENTATION.md section 8.15.
+"""App specs and the records that fit them: validation, and the spec in words.
 
 A spec says what an app keeps: one or more collections (kinds of records), each with its fields.
 How the app looks is its screen (life.tools.appkit.screen), written separately. All records live in life's
@@ -6,22 +6,22 @@ own database under these fields, so the chat and the rest of life can read and a
 
 The model writes the spec; every spec and every record passes through here before it is stored,
 and the messages are Korean because the owner sees them. Specs stored before collections existed
-(one `fields` list and `views`) are read through upgrade_spec.
-"""
+(one `fields` list and `views`) are read through upgrade_spec. What one value of each field type
+must be, and how it is shown, is life.tools.appkit.values; its names are kept here too.
+
+docs/impl/22-tools-appkit.md "Spec and records"."""
 
 from __future__ import annotations
 
 import json
-import math
 import re
-from datetime import date
 from typing import Any
 
 from life.core.profile import fields as profile_fields
+from life.tools.appkit import values as app_values
+from life.tools.appkit.values import FIELD_TYPES, TYPE_LABELS, SpecError
+from life.tools.appkit.values import LONGTEXT_CHARS, TEXT_CHARS, display  # noqa: F401  (others import them from here)
 
-FIELD_TYPES = ("text", "longtext", "number", "money", "date", "time", "choice", "bool")
-TYPE_LABELS = {"text": "글", "longtext": "긴 글", "number": "숫자", "money": "금액", "date": "날짜",
-               "time": "시각", "choice": "고르기", "bool": "예/아니오"}
 # Accent colours of an app: (light theme, dark theme). The same pairs as .accent-* in life-ui.css,
 # so the app's icon and bar in life and its own screen (the frame's --accent) are one colour.
 COLORS: dict[str, tuple[str, str]] = {
@@ -40,8 +40,6 @@ MAX_OPTIONS = 20
 MAX_SEED = 60
 MAX_KEYWORDS = 8  # words that find benefits related to the app (life.tools.appkit.project)
 KEYWORD_CHARS = 12
-TEXT_CHARS = 200
-LONGTEXT_CHARS = 4000
 
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 # The app's server code (docs/APP_CONTAINER.md 3.2, 4): functions the screen calls (actions), functions
@@ -59,13 +57,6 @@ JOB_TIMEOUT = 120
 MAX_JOB_TIMEOUT = 600
 _WHEN_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-4]):([0-5]\d)$")
 _RESERVED_FUNCS = {"ctx", "life", "main", "test", "self"}
-_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
-_NUMERIC = ("number", "money")
-
-
-class SpecError(ValueError):
-    """A spec or record that does not pass. The message is shown to the owner."""
 
 
 def _text(value: Any, what: str, *, low: int, high: int) -> str:
@@ -229,7 +220,7 @@ def _link(raw: Any, by_key: dict[str, dict]) -> dict:
         raise SpecError(f"프로필 '{pf.label}' 연결의 기록 묶음이 없거나 한 건짜리예요.")
     fields = {f["key"]: f for f in coll["fields"]}
     field = raw.get("field")
-    if field not in fields or fields[field]["type"] not in _NUMERIC:
+    if field not in fields or fields[field]["type"] not in app_values.NUMERIC:
         raise SpecError(f"프로필 '{pf.label}'에 더할 칸은 숫자나 금액 칸이어야 해요.")
     where_field, where_value = raw.get("where_field"), raw.get("where_value")
     if (where_field is None) != (where_value is None):
@@ -296,64 +287,14 @@ def color_pair(spec: dict) -> tuple[str, str]:
     return COLORS.get(spec.get("color") or "", COLORS[DEFAULT_COLOR])
 
 
+def date_field(coll: dict) -> str | None:
+    for f in coll["fields"]:
+        if f["type"] == "date":
+            return f["key"]
+    return None
+
+
 # --- records ---------------------------------------------------------------------------------------
-
-
-def _number(value: Any, label: str) -> int | float:
-    if isinstance(value, bool):
-        raise SpecError(f"'{label}'에는 숫자를 넣어 주세요.")
-    if isinstance(value, str):
-        try:
-            value = float(value.replace(",", "").strip())
-        except ValueError:
-            raise SpecError(f"'{label}'에는 숫자를 넣어 주세요.") from None
-    if not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise SpecError(f"'{label}'에는 숫자를 넣어 주세요.")
-    return int(value) if float(value).is_integer() else float(value)
-
-
-def _value(f: dict, value: Any) -> Any:
-    label, ftype = f["label"], f["type"]
-    if ftype in ("text", "longtext"):
-        if not isinstance(value, str):
-            value = str(value)
-        limit = TEXT_CHARS if ftype == "text" else LONGTEXT_CHARS
-        value = value.strip()
-        if len(value) > limit:
-            raise SpecError(f"'{label}'은(는) {limit}자 이내로 적어 주세요.")
-        return value
-    if ftype == "number":
-        return _number(value, label)
-    if ftype == "money":
-        n = _number(value, label)
-        if n < 0 or not float(n).is_integer():
-            raise SpecError(f"'{label}'에는 0 이상의 원 단위 금액을 넣어 주세요.")
-        return int(n)
-    if ftype == "date":
-        if not isinstance(value, str) or not _DAY_RE.match(value.strip()):
-            raise SpecError(f"'{label}'은(는) 2026-12-08처럼 적어 주세요.")
-        try:
-            return date.fromisoformat(value.strip()).isoformat()
-        except ValueError:
-            raise SpecError(f"'{label}'의 날짜가 없는 날이에요.") from None
-    if ftype == "time":
-        m = _TIME_RE.match(value.strip()) if isinstance(value, str) else None
-        if m is None:
-            raise SpecError(f"'{label}'은(는) 14:30처럼 적어 주세요.")
-        return f"{int(m.group(1)):02d}:{m.group(2)}"
-    if ftype == "choice":
-        if value not in f["options"]:
-            raise SpecError(f"'{label}'은(는) {', '.join(f['options'])} 중에서 골라 주세요.")
-        return value
-    if ftype == "bool":
-        if isinstance(value, bool):
-            return value
-        if value in ("예", "true", "1", 1):
-            return True
-        if value in ("아니오", "false", "0", 0):
-            return False
-        raise SpecError(f"'{label}'은(는) 예나 아니오로 골라 주세요.")
-    raise SpecError(f"'{label}'의 종류를 알 수 없어요.")
 
 
 def clean_record(spec: dict, collection_key: Any, values: Any, *, partial: bool = False) -> dict:
@@ -369,7 +310,7 @@ def clean_record(spec: dict, collection_key: Any, values: Any, *, partial: bool 
             if f["required"] and not partial:
                 raise SpecError(f"'{f['label']}'을(를) 넣어 주세요.")
             continue
-        out[f["key"]] = _value(f, raw)
+        out[f["key"]] = app_values.clean(f, raw)
     if not out:
         raise SpecError("넣을 내용이 없어요.")
     return out
@@ -403,30 +344,7 @@ def clean_seed(spec: dict, raw: Any) -> list[dict]:
     return out
 
 
-# --- display -----------------------------------------------------------------------------------------
-
-
-def _num_text(n: int | float) -> str:
-    if isinstance(n, float) and not n.is_integer():
-        return f"{n:,.2f}".rstrip("0").rstrip(".")
-    return f"{int(n):,}"
-
-
-def display(field: dict, value: Any) -> str:
-    if value is None:
-        return ""
-    if field["type"] == "bool":
-        return "예" if value else "아니오"
-    if field["type"] in _NUMERIC and isinstance(value, (int, float)) and not isinstance(value, bool):
-        return _num_text(value) + (field.get("unit") or "")
-    return str(value)
-
-
-def date_field(coll: dict) -> str | None:
-    for f in coll["fields"]:
-        if f["type"] == "date":
-            return f["key"]
-    return None
+# --- the spec in words -------------------------------------------------------------------------------
 
 
 def _field_text(f: dict) -> str:

@@ -9,9 +9,10 @@ from datetime import date, datetime
 from typing import Any
 
 from life.core import config
-from life.tools.appkit.spec import collection as get_collection
-from life.tools.appkit.spec import date_field, display
 from life.core.profile import fields as profile_fields
+from life.core.web import fmt
+from life.tools.appkit.spec import MAIN, date_field, display
+from life.tools.appkit.spec import collection as get_collection
 
 MAX_ROWS = 200
 
@@ -55,6 +56,40 @@ def basic_sections(spec: dict, records: list[dict]) -> list[dict]:
                              for r in rows[:MAX_ROWS]],
                     "more": max(0, len(rows) - MAX_ROWS)})
     return out
+
+
+def record_form(coll: dict, values: dict, *, fill_today: bool) -> list[dict]:
+    """The fields of a collection as the inputs of a form, each with its value and the text its input shows
+    (`fill_today`: an empty date field starts as today)."""
+    today = config.today_local().isoformat()
+    form = []
+    for f in coll["fields"]:
+        value = values.get(f["key"])
+        if value is None and f["type"] == "date" and fill_today:
+            value = today
+        form.append({**f, "value": value,
+                     "text": "" if value is None or f["type"] == "bool" else
+                     (fmt.group_int(value) if f["type"] == "money" else str(value))})
+    return form
+
+
+def form_sections(spec: dict, records: list[dict], editing: dict | None = None) -> list[dict]:
+    """basic_sections, each with the form the basic screen draws for it: of the record being edited, of
+    the one record of a single collection, or an empty one for a new record."""
+    sections = []
+    for section in basic_sections(spec, records):
+        coll = get_collection(spec, section["key"])
+        if editing is not None and (editing.get("collection") or MAIN) == coll["key"]:
+            section["form"] = record_form(coll, editing.get("values") or {}, fill_today=False)
+            section["editing"] = editing
+        elif coll["single"]:
+            current = section["rows"][0]["values"] if section["rows"] else {}
+            section["form"] = record_form(coll, current, fill_today=False)
+        else:
+            section["form"] = record_form(coll, {}, fill_today=True)
+        section["fed_by"] = coll.get("fed_by") or ""
+        sections.append(section)
+    return sections
 
 
 def link_total(spec: dict, link: dict, records: list[dict], *, today: date) -> int:
