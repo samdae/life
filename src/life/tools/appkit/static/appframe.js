@@ -3,25 +3,41 @@
    come from memory (seeded with the proposed starter records, values checked by the server) so
    nothing is stored. Only messages from an attached frame's own window are answered.
 
-   LifeFrame.mount(root)    attach every app frame ([data-app-frame]) and chat preview
-                            ([data-preview-frame]) under root that is not attached yet. A page part
-                            calls it from its mount; calling it again is harmless.
+   A page part with frames calls, from its own mount, update and unmount (Life.page):
+   LifeFrame.mount(root)    mount and update: attach every app frame ([data-app-frame]) and chat preview
+                            ([data-preview-frame]) under root that is not attached yet, and listen for
+                            their messages. A frame that is still the same element is left as it is, with
+                            what it shows and what it is answered from; only an app frame whose
+                            data-version changed (another screen or spec behind the same address) is
+                            loaded again.
+   LifeFrame.unmount()      unmount: stop listening.
    LifeFrame.attach(frame, backend, onError)    answer one frame from a backend (replaces an earlier one)
    LifeFrame.serverBackend(appId), LifeFrame.memoryBackend(turnId, seed, collections)
 
-   Nothing here looks for frames when the script loads, so it can come with a page that is swapped in
-   later. What a frame is answered from is kept with the frame element and goes when the frame does. */
+   Nothing here looks for frames when the script loads. What a frame is answered from is kept with the
+   frame element and goes when the frame does. The bridge has no message that tells a frame its records
+   changed elsewhere: a screen reads them again the next time it calls life.list. */
 (function () {
   "use strict";
 
-  if (window.LifeFrame) return; /* loaded once: the one listener below answers every frame */
-
   var Life = window.Life;
   var OPS = ["list", "add", "update", "remove", "get", "set", "call", "jobs", "run_job"];
-  var bridges = new WeakMap(); /* frame element -> {backend, onError} */
+  var bridges = new WeakMap(); /* frame element -> {backend, onError, version} */
+  var listening = false;
+
+  function listen() {
+    if (!listening) window.addEventListener("message", onMessage);
+    listening = true;
+  }
 
   function attach(frame, backend, onError) {
-    bridges.set(frame, { backend: backend, onError: onError });
+    bridges.set(frame, { backend: backend, onError: onError, version: frame.dataset.version || "" });
+    listen();
+  }
+
+  function unmount() {
+    window.removeEventListener("message", onMessage);
+    listening = false;
   }
 
   function frameOf(source) {
@@ -32,7 +48,7 @@
     return null;
   }
 
-  window.addEventListener("message", async function (event) {
+  async function onMessage(event) {
     var m = event.data;
     if (!m || m.life !== 1 || !event.source) return;
     var frame = frameOf(event.source);
@@ -62,7 +78,7 @@
       Life.toast(reply.error);
     }
     if (frame.contentWindow) frame.contentWindow.postMessage(reply, "*"); /* the frame may have left meanwhile */
-  });
+  }
 
   function serverBackend(appId) {
     var base = "/api/apps/" + encodeURIComponent(appId);
@@ -191,18 +207,43 @@
   }
 
   /* ---- an app page: the frame is answered from the server; an error of the screen shows in the banner ---- */
+  /* The banner says what went wrong in the screen now shown. Its 채팅으로 고치기 link takes the first error
+     of that screen with it; the address it had before is kept in data-base. */
+  function showFrameError(root, message) {
+    var banner = root.querySelector("[data-frame-error]");
+    if (!banner) return;
+    banner.querySelector("[data-frame-error-text]").textContent = message || "알 수 없는 오류";
+    var fix = banner.querySelector("[data-fix-link]");
+    if (fix && !fix.dataset.base) {
+      fix.dataset.base = fix.getAttribute("href");
+      fix.href = fix.dataset.base + encodeURIComponent("화면 오류 \"" + (message || "").slice(0, 120) + "\" 고쳐줘");
+    }
+    banner.hidden = false;
+  }
+
+  /* Another screen comes: what the banner said was about the one before. */
+  function clearFrameError(root) {
+    var banner = root.querySelector("[data-frame-error]");
+    if (!banner) return;
+    banner.hidden = true;
+    var fix = banner.querySelector("[data-fix-link]");
+    if (fix && fix.dataset.base) {
+      fix.href = fix.dataset.base;
+      delete fix.dataset.base;
+    }
+  }
+
   function mountAppFrame(root, frame) {
-    attach(frame, serverBackend(frame.dataset.appId), function (message) {
-      var banner = root.querySelector("[data-frame-error]");
-      if (!banner) return;
-      banner.querySelector("[data-frame-error-text]").textContent = message || "알 수 없는 오류";
-      var fix = banner.querySelector("[data-fix-link]");
-      if (fix && !fix.dataset.done) {
-        fix.dataset.done = "1";
-        fix.href += encodeURIComponent("화면 오류 \"" + (message || "").slice(0, 120) + "\" 고쳐줘");
-      }
-      banner.hidden = false;
-    });
+    var bridge = bridges.get(frame);
+    var version = frame.dataset.version || "";
+    if (bridge && bridge.version === version) return; /* the same frame with the same screen: left as it is */
+    clearFrameError(root);
+    if (bridge) { /* the same element, another screen behind its address: load it again */
+      bridge.version = version;
+      frame.src = frame.getAttribute("src");
+      return;
+    }
+    attach(frame, serverBackend(frame.dataset.appId), function (message) { showFrameError(root, message); });
   }
 
   /* ---- a chat preview of a proposed app: answered from memory, starting from its seed ---- */
@@ -219,17 +260,18 @@
 
   function mount(root) {
     root = root || document;
-    root.querySelectorAll("[data-app-frame]").forEach(function (frame) {
-      if (!bridges.has(frame)) mountAppFrame(root, frame);
-    });
+    root.querySelectorAll("[data-app-frame]").forEach(function (frame) { mountAppFrame(root, frame); });
     root.querySelectorAll("[data-preview-frame]").forEach(function (frame) {
       if (!bridges.has(frame)) mountPreview(root, frame);
     });
+    if (root.querySelector("[data-app-frame], [data-preview-frame]")) listen(); /* also after an unmount */
   }
 
-  window.LifeFrame = { attach: attach, serverBackend: serverBackend, memoryBackend: memoryBackend, mount: mount };
+  window.LifeFrame = {
+    attach: attach, serverBackend: serverBackend, memoryBackend: memoryBackend, mount: mount, unmount: unmount,
+  };
 
-  /* The chat's previews: until the chat's own page part calls LifeFrame.mount(root), this part does. A
-     frame is attached once, so both may. */
-  Life.page("chat", { mount: mount });
+  /* The chat's previews: this part looks after them, so the chat's own script need not. It may call the
+     same three functions as well: a frame is attached once and the listener is one. */
+  Life.page("chat", { mount: mount, update: mount, unmount: unmount });
 })();

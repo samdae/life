@@ -4,6 +4,7 @@ questions in the chat (web)."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -109,6 +110,51 @@ def test_an_app_without_a_screen_shows_the_basic_screen_and_offers_one(client, m
 
 def test_the_home_icon_carries_the_app_colour(client, app_id):
     assert f'class="app-icon accent-pink" href="/apps/{app_id}"' in client.get("/apps").text
+
+
+# --- a page that is refreshed in place: the shell keeps what did not change ---------------------------
+
+
+def test_the_frame_has_a_version_that_follows_its_screen_alone(client, me_conn, app_id):
+    """The refreshed page keeps the frame while its data-version stays the same, and loads it again when
+    another screen is behind the same address (static/appframe.js)."""
+    def version() -> str:
+        page = client.get(f"/apps/{app_id}").text
+        return re.search(r'data-app-frame data-app-id="\d+" data-version="([0-9a-f]{12})"', page).group(1)
+
+    first = version()
+    assert client.post(f"/api/apps/{app_id}/remind", json={"on": False}, headers=XLIFE).status_code == 200
+    app_repo.add_record(me_conn, app_id, {"title": "상견례"}, "tasks")
+    assert version() == first  # nothing the screen is made of has changed
+    app_repo.update_app(me_conn, app_id, wedding(), SCREEN.replace("a.textContent", "a.innerText"))
+    assert version() != first
+    assert client.post(f"/api/apps/{app_id}/undo", headers=XLIFE).status_code == 200
+    assert version() == first  # the screen before is back
+
+
+def test_rows_that_come_and_go_carry_a_key(client, me_conn, app_id):
+    first = app_repo.add_record(me_conn, app_id, {"title": "상견례"}, "tasks")
+    second = app_repo.add_record(me_conn, app_id, {"title": "청첩장"}, "tasks")
+    basic = client.get(f"/apps/{app_id}", params={"view": "basic"}).text
+    assert f'class="rec-row" data-key="{first}"' in basic and f'class="rec-row" data-key="{second}"' in basic
+    app_repo.set_app_status(me_conn, app_id, "archived")
+    assert f'<li class="list-row" data-key="{app_id}"><a href="/apps/{app_id}">' in client.get("/settings").text
+    assert client.post(f"/api/apps/{app_id}/delete", headers=XLIFE).status_code == 200
+    assert f'<li class="list-row" data-key="{app_id}" data-app-panel' in client.get("/settings").text
+
+
+def test_the_page_scripts_keep_the_page_rules():
+    """Nothing reloads the document or works at load, and every part can be refreshed in place: one part
+    without update makes the shell draw its whole page anew (and an app's frame load again)."""
+    static = Path(__file__).parents[3] / "src/life/tools/appkit/static"
+    for name in ("apps.js", "appframe.js", "apps-settings.js"):
+        source = (static / name).read_text(encoding="utf-8")
+        for word in ("location.reload", "location.assign", "location.href", "DOMContentLoaded"):
+            assert word not in source, (name, word)
+        parts = re.split(r'^\s*Life\.page\("\w+", \{', source, flags=re.M)[1:]  # each part, to the next one
+        assert parts and all("update:" in part for part in parts), name
+        assert ("addEventListener(\"message\"" in source) == ("removeEventListener(\"message\"" in source), name
+    assert "document.addEventListener" not in (static / "apps.js").read_text(encoding="utf-8")
 
 
 # --- the bridge API ---------------------------------------------------------------------------------

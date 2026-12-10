@@ -3,7 +3,10 @@
      link puts a total into the profile, an archived app is brought back or deleted.
    Life.page("app_screen"): the app's own screen in a frame (app_screen.html); appframe.js answers it.
    Both have the app bar's menu (_appbar.html): 보관하기, 되돌리기, 날짜 알림, 같이 쓰기, 자동 작업 · 계정,
-   완전히 지우기. */
+   완전히 지우기.
+
+   Every listener is on the page's root and finds its element when something happens, so a page that
+   is refreshed in place needs nothing done (update), and nothing is kept from one showing to the next. */
 (function () {
   "use strict";
 
@@ -13,6 +16,21 @@
 
   function apiOf(el) {
     return "/api/apps/" + encodeURIComponent(el.closest("[data-app-id]").dataset.appId);
+  }
+
+  /* One request of a button: busy while it runs, a refusal shown in the box. Resolves true when it worked,
+     once the button is itself again: what follows (the page again, another page) comes after that. */
+  function send(button, errorBox, url, body, busyLabel) {
+    Life.showError(errorBox, "");
+    return Life.busy(button, async function () {
+      try {
+        await Life.api("POST", url, body);
+        return true;
+      } catch (e) {
+        Life.showError(errorBox, e.message);
+        return false;
+      }
+    }, busyLabel);
   }
 
   function readField(el) {
@@ -32,78 +50,46 @@
   }
 
   /* ---- the basic screen: one form per collection (add, edit, or the one record of a single) ---- */
-  function mountForms(root) {
-    root.querySelectorAll("[data-record-form]").forEach(function (form) {
-      form.addEventListener("submit", function (event) {
-        event.preventDefault();
-        var single = form.hasAttribute("data-single");
-        var values = {};
-        form.querySelectorAll("[data-rec-field]").forEach(function (el) {
-          var v = readField(el);
-          if (v !== null || single) values[el.dataset.key] = v; /* a single sends null to empty a field */
-        });
-        var appId = encodeURIComponent(form.dataset.appId);
-        var collection = form.dataset.collection;
-        var url = "/api/apps/" + appId + "/records";
-        var body = { collection: collection, values: values };
-        if (single) {
-          url = "/api/apps/" + appId + "/single/" + encodeURIComponent(collection);
-          body = { values: values };
-        } else if (form.dataset.recordId) {
-          url += "/" + encodeURIComponent(form.dataset.recordId);
-          body = { values: values };
-        }
-        var errorBox = form.querySelector("[data-error]");
-        Life.showError(errorBox, "");
-        Life.busy(form.querySelector("button[type=submit]"), async function () {
-          try {
-            await Life.api("POST", url, body);
-          } catch (e) {
-            Life.showError(errorBox, e.message);
-            return;
-          }
-          Life.go("/apps/" + appId + "?view=basic");
-        }, "저장하는 중…");
-      });
+  async function saveRecord(form) {
+    var single = form.hasAttribute("data-single");
+    var values = {};
+    form.querySelectorAll("[data-rec-field]").forEach(function (el) {
+      var v = readField(el);
+      if (v !== null || single) values[el.dataset.key] = v; /* a single sends null to empty a field */
     });
+    var appId = encodeURIComponent(form.dataset.appId);
+    var collection = form.dataset.collection;
+    var url = "/api/apps/" + appId + "/records";
+    var body = { collection: collection, values: values };
+    if (single) {
+      url = "/api/apps/" + appId + "/single/" + encodeURIComponent(collection);
+      body = { values: values };
+    } else if (form.dataset.recordId) {
+      url += "/" + encodeURIComponent(form.dataset.recordId);
+      body = { values: values };
+    }
+    var button = form.querySelector("button[type=submit]");
+    if (await send(button, form.querySelector("[data-error]"), url, body, "저장하는 중…")) {
+      Life.go("/apps/" + appId + "?view=basic");
+    }
   }
 
   /* ---- an archived app: delete it (its records stay for the chat; settings can restore or purge) ---- */
-  function mountDelete(root) {
-    root.querySelectorAll("[data-app-delete]").forEach(function (box) {
-      var button = box.querySelector("[data-app-delete-button]");
-      button.addEventListener("click", async function () {
-        if (!(await Life.confirm("이 앱을 지울까요? 기록은 남아서 채팅에서 찾을 수 있고, 설정 > 지운 앱에서 되살릴 수 있어요.",
-                                 { ok: "지우기", danger: true }))) return;
-        var errorBox = box.querySelector("[data-error]");
-        Life.showError(errorBox, "");
-        Life.busy(button, async function () {
-          try {
-            await Life.api("POST", apiOf(box) + "/delete");
-          } catch (e) {
-            Life.showError(errorBox, e.message);
-            return;
-          }
-          Life.go("/apps");
-        }, "지우는 중…");
-      });
-    });
+  async function deleteApp(button) {
+    if (!(await Life.confirm("이 앱을 지울까요? 기록은 남아서 채팅에서 찾을 수 있고, 설정 > 지운 앱에서 되살릴 수 있어요.",
+                             { ok: "지우기", danger: true }))) return;
+    var box = button.closest("[data-app-delete]");
+    if (await send(button, box.querySelector("[data-error]"), apiOf(box) + "/delete", undefined, "지우는 중…")) {
+      Life.go("/apps");
+    }
   }
 
   /* ---- a panel ([data-app-panel]: the menu, a notice, a list of records): one call, then the page again ---- */
   async function panelCall(panel, button, url, body, confirmText, confirmOpts) {
     if (confirmText && !(await Life.confirm(confirmText, confirmOpts))) return;
-    var errorBox = panel.querySelector("[data-error]");
-    Life.showError(errorBox, "");
-    Life.busy(button, async function () {
-      try {
-        await Life.api("POST", url, body);
-      } catch (e) {
-        Life.showError(errorBox, e.message);
-        return;
-      }
-      Life.refresh();
-    });
+    if (!(await send(button, panel.querySelector("[data-error]"), url, body))) return;
+    if (panel.tagName === "DETAILS") panel.open = false; /* the menu: done, so it closes */
+    Life.refresh();
   }
 
   function panelClick(panel, button) {
@@ -136,21 +122,6 @@
     }
   }
 
-  function mountPanels(root) {
-    root.querySelectorAll("[data-app-panel]").forEach(function (panel) {
-      panel.addEventListener("click", function (event) {
-        var button = event.target.closest(PANEL_BUTTONS);
-        if (button && button.closest("[data-app-panel]") === panel) panelClick(panel, button);
-      });
-    });
-    /* a new app with accounts to fill: the sheet opens by itself (/apps/<id>#accounts) */
-    var codeButton = root.querySelector("[data-app-code]");
-    if (codeButton && location.hash === "#accounts") {
-      var menu = codeButton.closest("[data-app-panel]");
-      openCodeSheet(encodeURIComponent(menu.dataset.appId), codeButton.dataset.appName).catch(function () {});
-    }
-  }
-
   /* ---- 자동 작업 · 계정: the app's jobs (last run, run now) and the member's accounts ---- */
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -168,10 +139,15 @@
   }
   var ACCOUNT_LABELS = { id: "아이디", password: "비밀번호", email: "이메일", token: "토큰", phone: "전화번호" };
 
-  /* a sheet is closed, and its step back in the history done, before the page is shown again */
-  function closeThenRefresh(sheet) {
+  /* An account was saved or deleted: the sheet closes (and its step back in the history is done), then
+     the page is shown again. A page opened for its accounts (/apps/<id>#accounts) gets the sheet back
+     instead, with what is saved now. */
+  function accountsChanged(sheet, appId, name) {
     sheet.close(true);
-    sheet.closed.then(function () { Life.refresh(); });
+    sheet.closed.then(function () {
+      if (location.hash === "#accounts") openCodeSheet(appId, name).catch(function () {});
+      else Life.refresh();
+    });
   }
 
   function accountForm(appId, account, after) {
@@ -260,7 +236,7 @@
         var put = el("button", "btn btn-sm" + (account.filled ? "" : " btn-primary"), account.filled ? "바꾸기" : "넣기");
         put.type = "button";
         put.addEventListener("click", function () {
-          accountForm(appId, account, function () { closeThenRefresh(sheet); });
+          accountForm(appId, account, function () { accountsChanged(sheet, appId, name); });
         });
         li.append(text, put);
         if (account.filled) {
@@ -269,7 +245,7 @@
           del.addEventListener("click", async function () {
             if (!(await LifeUI.confirm("저장한 계정 값을 지울까요?", { ok: "지우기", danger: true }))) return;
             await Life.api("POST", "/api/apps/" + appId + "/accounts/" + encodeURIComponent(account.key) + "/delete");
-            closeThenRefresh(sheet);
+            accountsChanged(sheet, appId, name);
           });
           li.append(del);
         }
@@ -288,7 +264,6 @@
     var name = template.dataset.appName;
     var form = template.content.firstElementChild.cloneNode(true);
     var input = form.querySelector("[data-delete-name]");
-    var errorBox = form.querySelector("[data-error]");
     var sheet = LifeUI.sheet({
       title: "완전히 지우기", body: form, initialFocus: input,
       actions: [{ label: "취소" },
@@ -299,36 +274,54 @@
     input.addEventListener("input", function () { confirm.disabled = input.value.trim() !== name; });
     form.addEventListener("submit", function (event) { event.preventDefault(); purge(); });
 
-    function purge() {
+    async function purge() {
       if (confirm.disabled || input.value.trim() !== name) return;
-      Life.showError(errorBox, "");
-      Life.busy(confirm, async function () {
-        try {
-          await Life.api("POST", apiOf(panel) + "/purge", { name: input.value.trim() });
-        } catch (e) {
-          Life.showError(errorBox, e.message);
-          return;
-        }
-        sheet.close(true);
-        await sheet.closed;
-        Life.toast("‘" + name + "’ 앱을 완전히 지웠어요.");
-        Life.go("/apps");
-      }, "지우는 중…");
+      var url = apiOf(panel) + "/purge";
+      var typed = { name: input.value.trim() };
+      if (!(await send(confirm, form.querySelector("[data-error]"), url, typed, "지우는 중…"))) return;
+      sheet.close(true);
+      await sheet.closed;
+      Life.toast("‘" + name + "’ 앱을 완전히 지웠어요.");
+      Life.go("/apps");
     }
   }
 
-  Life.page("app", {
-    mount: function (root) {
-      mountForms(root);
-      mountDelete(root);
-      mountPanels(root);
-    },
-  });
+  /* ---- both pages: one click listener and one submit listener on the root ---- */
+  function mount(root) {
+    root.addEventListener("click", function (event) {
+      var button = event.target.closest(PANEL_BUTTONS);
+      var panel = button ? button.closest("[data-app-panel]") : null;
+      if (panel) {
+        panelClick(panel, button);
+        return;
+      }
+      var remove = event.target.closest("[data-app-delete-button]");
+      if (remove) deleteApp(remove);
+    });
+    root.addEventListener("submit", function (event) {
+      var form = event.target.closest("[data-record-form]");
+      if (!form) return;
+      event.preventDefault();
+      saveRecord(form);
+    });
+    /* a new app with accounts to fill: the sheet opens by itself (/apps/<id>#accounts) */
+    var codeButton = root.querySelector("[data-app-code]");
+    if (codeButton && location.hash === "#accounts") {
+      var menu = codeButton.closest("[data-app-panel]");
+      openCodeSheet(encodeURIComponent(menu.dataset.appId), codeButton.dataset.appName).catch(function () {});
+    }
+  }
 
+  Life.page("app", { mount: mount, update: function () {} });
+
+  /* The frame's window.life calls are answered by appframe.js, loaded before this file. A refresh keeps
+     the frame as it is; it is loaded again only when the app's screen or spec changed (data-version). */
   Life.page("app_screen", {
     mount: function (root) {
-      mountPanels(root);
-      window.LifeFrame.mount(root); /* appframe.js, loaded before this file: the frame's window.life calls */
+      mount(root);
+      window.LifeFrame.mount(root);
     },
+    update: function (root) { window.LifeFrame.mount(root); },
+    unmount: function () { window.LifeFrame.unmount(); },
   });
 })();

@@ -1,1 +1,1 @@
-"""The owner's own small apps: a spec (JSON) drawn by common components. See docs/IMPLEMENTATION.md 8.15."""
+"""The app kit: the shape of an app a member made (spec, records, screen, server code). docs/impl/22-tools-appkit.md"""

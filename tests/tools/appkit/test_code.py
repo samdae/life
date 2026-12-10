@@ -1,4 +1,4 @@
-"""App server code (docs/APP_CONTAINER.md 4): the runner, jobs and accounts."""
+"""App server code (docs/impl/22-tools-appkit.md "Server code"): the runner, jobs and accounts."""
 from datetime import datetime
 
 import pytest

@@ -1,5 +1,4 @@
 """An app's own screen: the guard for what the model writes, and the frame document around it.
-See docs/IMPLEMENTATION.md section 8.17.
 
 The model writes the inside of <body> (markup, <style>, <script>). It runs in a frame that the
 browser keeps apart from life (sandbox without same-origin, and a CSP with no network at all), so
@@ -8,10 +7,12 @@ way to records is window.life (frame_bridge.js), answered by the page around the
 
 check_screen is not the wall (the sandbox and the CSP are). It turns away screens that would not
 work in that frame (outside files, storage, alert) with a message the model can fix.
-"""
+
+docs/impl/22-tools-appkit.md "An app's own screen"."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -86,14 +87,26 @@ def _script_json(value: object) -> str:
     return text.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
+def _shown(spec: dict) -> dict:
+    """What a screen gets of its spec (window.life.app)."""
+    return {"name": spec["name"], "icon": spec.get("icon") or "", "color": spec.get("color"),
+            "description": spec.get("description") or "", "collections": spec["collections"]}
+
+
+def version(spec: dict, screen: str) -> str:
+    """A short name for what the frame shows: another one when the screen changed, or the part of the
+    spec the screen gets. The app page puts it on the iframe (data-version), so a page that is refreshed
+    in place keeps the frame as it is and loads it again only then (static/appframe.js)."""
+    text = _script_json(_shown(spec)) + "\n" + screen
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def compose(spec: dict, screen: str, *, today: str, preview: bool = False, theme: str | None = None) -> str:
     """The whole frame document: life's component kit with the app's colour, the bridge, then the
     app's screen. theme "light" or "dark" fixes the look; otherwise it follows the phone."""
     light, dark = color_pair(spec)
     css = _BASE_CSS.replace("__ACCENT_LIGHT__", light).replace("__ACCENT_DARK__", dark)
-    boot = {"app": {"name": spec["name"], "icon": spec.get("icon") or "", "color": spec.get("color"),
-                    "description": spec.get("description") or "", "collections": spec["collections"]},
-            "today": today, "preview": preview}
+    boot = {"app": _shown(spec), "today": today, "preview": preview}
     title = spec["name"].replace("&", "&amp;").replace("<", "&lt;")
     theme_attr = f" data-theme=\"{theme}\"" if theme in THEMES else ""
     return (f"<!doctype html>\n<html lang=\"ko\"{theme_attr}><head><meta charset=\"utf-8\">"

@@ -5,8 +5,9 @@
 
 The numbers are worked out by code (project.facts), the words by the model, and the profile values
 the end of it changes (a wedding done: married) each quote the records or the owner's words.
-The same two steps serve the app's own menu and the chat (docs/impl/22-tools-appkit.md).
-"""
+The chat does both (the app menu's 마무리하기 is a link that opens the chat with the sentence).
+
+docs/impl/22-tools-appkit.md "Finishing"."""
 
 from __future__ import annotations
 

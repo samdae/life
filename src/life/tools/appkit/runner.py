@@ -1,5 +1,4 @@
 """Runs a function of an app's code in its own process (life.tools.toolkit.run) and waits for it.
-See docs/APP_CONTAINER.md 4.1.
 
 A real run uses the app's folder and records; a test run (the build agent's, before the app
 exists) gets a temporary folder, the code given, records in memory from the seed, and collects
@@ -7,7 +6,8 @@ notifications instead of sending them.
 
 The module also knows which apps' code is running in this process, so that an app is not removed
 for good under a run (`closed`).
-"""
+
+docs/impl/22-tools-appkit.md "Server code"."""
 
 from __future__ import annotations
 

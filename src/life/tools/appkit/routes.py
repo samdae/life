@@ -1,7 +1,7 @@
 """A built app's addresses: its page (its own screen in a frame, or the basic screen), its records, its server code
 (actions, jobs, accounts) and what is done to the app itself (보관, 지우기, 되살리기, 완전히 지우기, 같이 쓰기, 알림).
 
-docs/impl/22-tools-appkit.md"""
+docs/impl/22-tools-appkit.md "Pages and API"."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from life.core.actions import ActionError
 from life.core.context import Ctx
 from life.core.profile import fields
 from life.core.profile import repo as profile_repo
-from life.core.web import fmt, server
+from life.core.web import server
 from life.core.web.server import (as_dict, bad_request, error_page, json_error, me_db, member_of, policy_db, render,
                                   theme_of, values_of)
 from life.tools.appkit import actions as app_actions  # registers the app.* actions
@@ -32,19 +32,6 @@ from life.tools.appkit import views as app_views
 router = APIRouter()
 
 server.template_globals(frame_sandbox=app_screen.FRAME_SANDBOX)
-
-
-def _form(coll: dict, values: dict, *, fill_today: bool) -> list[dict]:
-    today = config.today_local().isoformat()
-    form = []
-    for f in coll["fields"]:
-        value = values.get(f["key"])
-        if value is None and f["type"] == "date" and fill_today:
-            value = today
-        form.append({**f, "value": value,
-                     "text": "" if value is None or f["type"] == "bool" else
-                     (fmt.group_int(value) if f["type"] == "money" else str(value))})
-    return form
 
 
 @router.get("/apps/{app_id}")
@@ -69,24 +56,13 @@ def app_page(app_id: int, request: Request, edit: int | None = None, view: str |
               "family_size": sum(1 for m in members if m["status"] == "active"),
               "member_names": {m["id"]: m["name"] for m in members}}
     if has_screen and row["status"] == "active" and view != "basic" and edit is None:
-        return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX, **common)
+        return render(request, "app_screen.html", tab="apps", sandbox=app_screen.FRAME_SANDBOX,
+                      frame_version=app_screen.version(spec, row["screen_html"]), **common)
     today = config.today_local()
     records = app_repo.list_records(me, app_id)
     editing = next((r for r in records if r["id"] == edit), None) if edit is not None else None
-    sections = []
-    for section in app_views.basic_sections(spec, records):
-        coll = app_spec.collection(spec, section["key"])
-        if editing is not None and (editing.get("collection") or app_spec.MAIN) == coll["key"]:
-            section["form"] = _form(coll, editing.get("values") or {}, fill_today=False)
-            section["editing"] = editing
-        elif coll["single"]:
-            current = section["rows"][0]["values"] if section["rows"] else {}
-            section["form"] = _form(coll, current, fill_today=False)
-        else:
-            section["form"] = _form(coll, {}, fill_today=True)
-        section["fed_by"] = coll.get("fed_by") or ""
-        sections.append(section)
-    return render(request, "app.html", tab="apps", sections=sections, editing=editing, basic=True,
+    return render(request, "app.html", tab="apps", sections=app_views.form_sections(spec, records, editing),
+                  editing=editing, basic=True,
                   links=app_views.link_suggestions(spec, records, profile_repo.get_profile(me), today=today),
                   describe=app_spec.describe(spec), **common)
 
@@ -111,7 +87,7 @@ def _first_collection(spec: dict) -> str:
     return spec["collections"][0]["key"]
 
 
-# ---- an app's server code: actions, jobs, accounts (docs/APP_CONTAINER.md 4) ----
+# ---- an app's server code: actions, jobs, accounts (docs/impl/22-tools-appkit.md "Server code") ----
 
 
 @router.post("/api/apps/{app_id}/call/{func}")
@@ -329,7 +305,7 @@ def app_link(app_id: int, index: int, me=Depends(me_db)):
 
 def _settings(ctx, request) -> dict:
     return {"archived_apps": app_repo.list_apps(ctx.me, status="archived"),
-            "deleted_apps": [{**a, "count": len(app_repo.list_records(ctx.me, a["id"])),
+            "deleted_apps": [{**a, "count": app_repo.count_records(ctx.me, a["id"]),
                               "is_owner": a["owner_id"] == ctx.member_id}
                              for a in app_repo.list_apps(ctx.me, status=None, deleted=True)]}
 

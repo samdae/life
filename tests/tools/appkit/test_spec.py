@@ -1,4 +1,4 @@
-"""App specs, records, the basic screen and profile links (life/apps)."""
+"""App specs, record values, the basic screen and profile links (life/tools/appkit: spec, values, views)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ from datetime import date
 
 import pytest
 
+from life.core import config
 from life.tools.appkit import spec as app_spec
+from life.tools.appkit import values as app_values
 from life.tools.appkit import views as app_views
 from life.tools.appkit.spec import SpecError, clean_record, clean_seed, upgrade_spec, validate_spec
 
@@ -111,6 +113,30 @@ def test_records_are_checked_against_their_collection():
     assert app_spec.display(s["collections"][2]["fields"][1], 1234567) == "1,234,567원"
 
 
+def test_one_value_is_cleaned_and_shown_by_its_field_type():
+    assert app_values.clean(field("n", "키", "number", unit="cm"), "1,234.50") == 1234.5
+    assert app_values.clean(field("n", "키", "number"), "170") == 170
+    assert app_values.clean(field("ok", "했나", "bool"), "예") is True
+    assert app_values.clean(field("ok", "했나", "bool"), 0) is False
+    assert app_values.clean(field("memo", "메모", "text"), 12) == "12"
+    with pytest.raises(SpecError, match="200자 이내"):
+        app_values.clean(field("memo", "메모", "text"), "가" * (app_values.TEXT_CHARS + 1))
+    assert len(app_values.clean(field("memo", "메모", "longtext"), "가" * app_values.LONGTEXT_CHARS)) == 4000
+    with pytest.raises(SpecError, match="숫자를"):
+        app_values.clean(field("n", "키", "number"), True)
+    assert app_values.display(field("n", "키", "number", unit="cm"), 170.25) == "170.25cm"
+    assert app_values.display(field("ok", "했나", "bool"), False) == "아니오"
+    assert app_values.display(field("memo", "메모", "text"), None) == ""
+
+
+def test_the_field_types_keep_their_names_under_the_spec():
+    """Other domains say spec.SpecError, spec.display, ...: the same things as in values."""
+    assert app_spec.SpecError is app_values.SpecError and app_spec.display is app_values.display
+    assert app_spec.FIELD_TYPES is app_values.FIELD_TYPES and app_spec.TYPE_LABELS is app_values.TYPE_LABELS
+    assert (app_spec.TEXT_CHARS, app_spec.LONGTEXT_CHARS) == (app_values.TEXT_CHARS, app_values.LONGTEXT_CHARS)
+    assert set(app_values.TYPE_LABELS) == set(app_values.FIELD_TYPES)
+
+
 def test_seed_keeps_what_fits_and_one_record_per_single_collection():
     s = validate_spec(wedding())
     seed = clean_seed(s, [
@@ -166,6 +192,32 @@ def test_the_basic_screen_lists_each_collection_by_its_date():
     assert sections[0]["single"] and sections[0]["rows"][0]["cells"] == [["결혼식 날", "2027-05-15"]]
     assert [r["id"] for r in sections[2]["rows"]] == [3, 4, 2]  # by the date field, newest first
     assert sections[2]["rows"][0]["cells"][1] == ["금액", "8,000원"]
+
+
+def test_each_section_of_the_basic_screen_has_its_form():
+    s = validate_spec(wedding())
+    spent = rec(4, day="2026-12-05", amount=30000, kind="병원비")
+    records = [rec(5, "tasks", title="촬영"), spent, rec(1, "info", wedding_day="2027-05-15", budget=50000000)]
+
+    def texts(section):
+        return {f["key"]: f["text"] for f in section["form"]}
+
+    info, tasks, spend = app_views.form_sections(s, records)
+    assert texts(info) == {"wedding_day": "2027-05-15", "budget": "50,000,000"}  # the one record, to change
+    today = config.today_local().isoformat()
+    assert texts(tasks) == {"title": "", "due": today, "time": "", "status": ""}  # a new record: today filled in
+    assert texts(spend) == {"day": today, "amount": "", "kind": "", "memo": ""}
+    assert "editing" not in spend and spend["fed_by"] == ""
+    assert [f["options"] for f in tasks["form"] if f["key"] == "status"] == [["예정", "진행 중", "완료"]]
+
+    info, tasks, spend = app_views.form_sections(s, records, spent)  # one record being edited
+    assert spend["editing"] is spent and "editing" not in tasks
+    assert texts(spend) == {"day": "2026-12-05", "amount": "30,000", "kind": "병원비", "memo": ""}
+    assert texts(tasks)["due"] == today
+
+    s["collections"][2]["fed_by"] = "check"  # a collection the app's code fills
+    assert app_views.form_sections(s, records)[2]["fed_by"] == "check"
+    assert app_views.record_form(s["collections"][1], {"title": "x"}, fill_today=False)[1]["value"] is None
 
 
 def test_link_suggestions_sum_this_year_of_their_collection():

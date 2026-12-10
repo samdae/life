@@ -16,8 +16,7 @@ Not actions, on purpose: records (the chat proposes record changes on cards of i
 same store functions as the screens), and /call/{func} and /links/{index} (what an app's own screen
 and the basic screen do).
 
-docs/impl/22-tools-appkit.md
-"""
+docs/impl/22-tools-appkit.md "Actions"."""
 
 from __future__ import annotations
 

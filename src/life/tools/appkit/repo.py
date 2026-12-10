@@ -1,5 +1,7 @@
 """The apps a member made and their records (tables apps, app_records), and the runs of an app's server
-code (job_runs). All in the family's database; a member sees the shared apps and their own."""
+code (job_runs). All in the family's database; a member sees the shared apps and their own.
+
+docs/impl/22-tools-appkit.md "Data"."""
 
 from __future__ import annotations
 
