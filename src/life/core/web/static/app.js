@@ -167,6 +167,19 @@
     }
   }
 
+  /* A screen reader hears which page came, as it would after a full load. */
+  var announcer = null;
+  function announce(text) {
+    if (!announcer) {
+      announcer = document.createElement("div");
+      announcer.className = "sr-only";
+      announcer.setAttribute("role", "status");
+      announcer.setAttribute("aria-live", "polite");
+      document.body.appendChild(announcer);
+    }
+    announcer.textContent = text;
+  }
+
   /* Another page on screen: the old one's scripts stop, <main> is the new one, its scripts start. */
   function show(page) {
     unmountPage();
@@ -175,6 +188,7 @@
     shell.served = page.main;
     shell.path = location.pathname + location.search;
     mountPage();
+    announce(document.title);
   }
 
   function reducedMotion() {
@@ -331,6 +345,22 @@
         return;
       }
       navigate(url, {});
+    });
+    /* a form that only asks for a page (method="get" with an action: a search) is a link with
+       its fields in the address */
+    document.addEventListener("submit", function (event) {
+      var form = event.target;
+      if (event.defaultPrevented || !form || form.tagName !== "FORM" || form.target || form.hasAttribute("data-full-load")) return;
+      if ((form.getAttribute("method") || "").toLowerCase() !== "get" || !form.hasAttribute("action")) return;
+      var url;
+      try { url = new URL(form.getAttribute("action"), location.href); } catch (e) { return; }
+      if (!swappable(url)) return;
+      event.preventDefault();
+      var query = new URLSearchParams(new FormData(form));
+      if (event.submitter && event.submitter.name) query.append(event.submitter.name, event.submitter.value);
+      url.search = query.toString();
+      if (url.pathname + url.search === location.pathname + location.search) Life.refresh();
+      else navigate(url, {});
     });
     /* a press on a link fetches its page a moment before the click asks for it */
     document.addEventListener("pointerdown", function (event) {

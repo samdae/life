@@ -18,7 +18,7 @@ So a button and a sentence do the same thing, with the same checks. Rules (docs/
   "type_name" (the member types confirm_name(ctx, args), e.g. the app's name, to go on).
 - secret=True: passwords and account values. Never run from the chat, never put in a prompt; the chat
   gives the link from `where` instead.
-- chat=False: needs the member's own device or hands (a push subscription, dragging icons): not offered
+- chat=False: needs the device in the member's hand (its push subscription): not offered
   to the chat.
 """
 

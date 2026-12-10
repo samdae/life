@@ -145,6 +145,10 @@ does not depend on it: the live refresh watches the databases (chapter 12).
   loses typed text and open panels. Give the rows of a list `data-key="<id>"` so a row is followed
   when rows come and go. `live: false` for a page that keeps itself current (it polls or streams).
 - A link that must load a document (a download, a page outside the app): `data-full-load`.
+- **A GET changes nothing in a database** (`tests/web/test_reading.py`): a page is fetched a moment
+  before its link is clicked and again whenever the data changes, so a GET that wrote would count
+  as seen what nobody saw and would refresh the page for ever. What a page must note about being
+  looked at, its script posts once the page is on screen (`mount`).
 - `Life.api(method, url, body)` for requests (adds the `X-Life` header, throws with the server's
   message); `Life.busy(button, fn)`, `Life.showError(box, text)`, `Life.errorBox(el)`, `Life.toast`,
   `Life.confirm`. Components and their classes: the UI kit (chapter 20, `/settings/ui`).
@@ -176,7 +180,8 @@ does not depend on it: the live refresh watches the databases (chapter 12).
 - No network and no real model: `FakeProvider` and saved fixtures. Each test gets its own `LIFE_HOME`.
 - Run: `python scripts/partest.py -n 10` (every test, about two minutes; arguments go to pytest),
   or `python -m pytest tests/apps/benefits -q`. `python scripts/names.py` lists names used but never
-  bound (after moving code). The venv has no pip; run with `%USERPROFILE%\.life\venv\Scripts\python.exe`.
+  bound (after moving code); `python scripts/docnames.py` lists names a chapter mentions that the
+  code no longer has (after renaming). The venv has no pip; run with `%USERPROFILE%\.life\venv\Scripts\python.exe`.
 - A change is done when the whole suite passes, not only the domain's.
 
 ## 10. Running and deploying
