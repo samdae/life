@@ -81,6 +81,12 @@ class Settings:
 def settings() -> Settings
 ```
 
+**The home can move.** Everything life keeps is under `home()` (the databases, `life.toml`,
+`models.json`, `secrets/`, the apps' folders, the collected files, the uploads), and nothing stored
+names the folder it is in: files are kept relative to `data_dir()` (`raw_path`, `text_path`, an
+attachment's `file`), the code finds the rest from `home()`. A copied home works in another folder or
+on another machine (`tests/core/test_portable.py`; moving a home: `docs/HOMESERVER.md`).
+
 `settings()` merges, lowest to highest priority: defaults, `home()/life.toml` (flat keys with
 the same names, read with `tomllib`), environment variables `LIFE_<UPPERCASE_NAME>`.
 It re-reads on every call (cheap), so tests can change the environment freely.
