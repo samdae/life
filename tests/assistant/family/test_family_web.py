@@ -1,11 +1,10 @@
 """The family: choosing who logs in, invitation links, what each member sees.
-See docs/DESIGN.md section 4 "가족" and IMPLEMENTATION 9.2."""
+See docs/DESIGN.md section 4 "가족" and docs/impl/45-assistant-family.md. `wife` (a second member,
+not the admin) is in conftest.py."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-
-import pytest
 
 from life.core import family as family_repo
 from life.core.db import util as db_util
@@ -16,18 +15,8 @@ from life.apps.benefits.repo import member as benefit_repo
 from life.core import auth
 
 PASSWORD = "correct horse battery"
-WIFE_PASSWORD = "her own long password"
+WIFE_PASSWORD = "her own long password"  # the one conftest.py gives `wife`
 XLIFE = {"X-Life": "1"}
-
-
-@pytest.fixture
-def wife(life_home, me_conn, password_set):
-    member_id = family_repo.add_member(me_conn, "아내")
-    auth.set_password(me_conn, WIFE_PASSWORD, member_id)
-    from life.core.db.conn import connect_member
-
-    connect_member(member_id).close()
-    return member_id
 
 
 def _client():
