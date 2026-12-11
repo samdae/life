@@ -451,6 +451,26 @@ def test_manifest(anon_client):
         assert anon_client.get(icon["src"]).status_code == 200
 
 
+def test_the_manifest_colours_the_phone_bars_like_the_page_bottom(anon_client, client, me_conn):
+    from life.core.db import kv
+    from life.core.web.server import KV_THEME
+
+    def colours(c, **headers):
+        r = c.get("/manifest.webmanifest", headers=headers)
+        assert r.status_code == 200 and "Sec-CH-Prefers-Color-Scheme" in r.headers["vary"]
+        data = r.json()
+        assert data["theme_color"] == data["background_color"]
+        assert data["color_scheme_dark"]["theme_color"] == "#0e1719"
+        return data["theme_color"]
+
+    assert anon_client.get("/login").headers["accept-ch"] == "Sec-CH-Prefers-Color-Scheme"
+    assert colours(anon_client) == "#0e1719"  # nothing known: dark
+    assert colours(anon_client, **{"Sec-CH-Prefers-Color-Scheme": '"light"'}) == "#e9f1ee"
+    assert colours(client, **{"Sec-CH-Prefers-Color-Scheme": '"dark"'}) == "#0e1719"  # 폰 설정 따르기
+    kv.set(me_conn, KV_THEME, "light")
+    assert colours(client, **{"Sec-CH-Prefers-Color-Scheme": '"dark"'}) == "#e9f1ee"  # the member chose light
+
+
 def test_service_worker(anon_client):
     r = anon_client.get("/sw.js")
     assert r.status_code == 200

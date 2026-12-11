@@ -258,6 +258,16 @@ async def stream(member_id, gone, ...) -> AsyncIterator[str]
   `icon-512` with `purpose: any`; `maskable-192`, `maskable-512` full bleed; `favicon.svg`) and three
   shortcuts shown on a long press of the app icon (채팅 `/chat`, 내 혜택 `/wallet`, 브리핑 `/briefing`).
   `base.html` links it with `crossorigin="use-credentials"` (it is behind the same login).
+  `GET /manifest.webmanifest` (`routes.manifest`, 2026-12-11) answers the file with `theme_color` and
+  `background_color` set to the page's bottom edge in the member's scheme (`EDGE_BOTTOM`: `#0e1719` dark,
+  `#e9f1ee` light = life-ui.css `--edge-bottom`), because Chrome paints Android's gesture bar under the
+  installed app (and the splash) with the manifest's `theme_color`, not with the page: a light one left a
+  white strip under the dark page. The scheme (`manifest_scheme`): the member's 화면 테마 (the session is
+  read here, the path being public), for 폰 설정 따르기 the phone's `Sec-CH-Prefers-Color-Scheme` (every
+  response sends `Accept-CH: Sec-CH-Prefers-Color-Scheme`), else dark; `Vary: Cookie,
+  Sec-CH-Prefers-Color-Scheme`. It also carries `color_scheme_dark` (w3c/manifest #1207) for a browser
+  that switches by itself. An installed app takes new colours only when Chrome updates its WebAPK (all its
+  windows closed, charging, on Wi-Fi) or when it is installed again.
 - `icons/`: every file is written by `scripts/make_icons.py` (standard library only) and committed:
   the app icons above, `apple-touch-icon.png` (180), `favicon-32.png`, `favicon.ico` (16/32/48) and
   `badge-96.png` (white on transparent: the small icon of a notification).

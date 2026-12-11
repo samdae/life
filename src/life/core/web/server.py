@@ -323,6 +323,8 @@ async def security_middleware(request: Request, call_next):
         response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    # The phone says light or dark on later requests: the manifest needs it for 폰 설정 따르기.
+    response.headers["Accept-CH"] = "Sec-CH-Prefers-Color-Scheme"
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response

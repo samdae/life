@@ -5,6 +5,7 @@ docs/impl/12-core-web.md"""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Request
@@ -15,7 +16,8 @@ from life.core import family as family_repo
 from life.core.actions import ActionError, Param, action
 from life.core.context import Ctx
 from life.core.web import live
-from life.core.web.server import as_dict, family_db, me_db, render, setup_page, static_path
+from life.core.db.conn import connect_family
+from life.core.web.server import as_dict, family_db, me_db, render, setup_page, static_path, theme_of
 
 router = APIRouter()
 
@@ -60,11 +62,39 @@ def favicon():
                         headers={"Cache-Control": "public, max-age=86400"})
 
 
+# The colours of the phone's own bars around the installed app. Chrome paints Android's gesture bar (and
+# the splash) with the manifest's theme_color, never with the page, so they are the page's bottom edge
+# in the member's scheme (life-ui.css --edge-bottom: #0e1719 dark, #e9f1ee light).
+EDGE_BOTTOM = {"dark": "#0e1719", "light": "#e9f1ee"}
+
+
+def manifest_scheme(request: Request) -> str:
+    """light or dark for the manifest: the member's 화면 테마, else what the phone says
+    (Sec-CH-Prefers-Color-Scheme, asked for with Accept-CH), else dark."""
+    family = connect_family()
+    try:
+        member = auth.session_member(request, family) if auth.has_password(family) else None
+    except Exception:  # noqa: BLE001 - before setup: no member
+        member = None
+    finally:
+        family.close()
+    request.state.member = member
+    theme = theme_of(request)
+    if theme in EDGE_BOTTOM:
+        return theme
+    hint = request.headers.get("sec-ch-prefers-color-scheme", "").strip('" ').lower()
+    return hint if hint in EDGE_BOTTOM else "dark"
+
+
 @router.get("/manifest.webmanifest")
-def manifest():
-    return FileResponse(static_path("manifest.webmanifest"),
-                        media_type="application/manifest+json",
-                        headers={"Cache-Control": "no-cache"})
+def manifest(request: Request):
+    data = json.loads(static_path("manifest.webmanifest").read_text(encoding="utf-8"))
+    scheme = manifest_scheme(request)
+    data["theme_color"] = data["background_color"] = EDGE_BOTTOM[scheme]
+    # A browser that knows the dark override (w3c/manifest #1207) follows the phone by itself.
+    data["color_scheme_dark"] = {"theme_color": EDGE_BOTTOM["dark"], "background_color": EDGE_BOTTOM["dark"]}
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache", "Vary": "Cookie, Sec-CH-Prefers-Color-Scheme"})
 
 
 # ---- login ----
