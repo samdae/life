@@ -9,7 +9,7 @@
    DB(`data/`), 올린 파일, 설정(`life.toml`, `models.json`), 비밀 값(`secrets/`), 앱(`apps/`)이 다 여기 있습니다.
    저장된 값에 기계의 경로가 들어 있지 않아서 폴더째 옮겨도 됩니다 (시험: `tests/core/test_portable.py`).
 2. **`life backup` / `life restore`**: 홈 전체를 zip 하나로. 서버가 돌아도 백업할 수 있습니다.
-3. **코드는 git에서** 다시 받습니다: 비공개 GitHub 저장소 `samdae/life`의 `main` (`git clone https://github.com/samdae/life.git`,
+3. **코드는 git에서** 다시 받습니다: 공개 GitHub 저장소 `samdae/life`의 `main` (`git clone https://github.com/samdae/life.git`,
    2026-12-11부터). 비밀 값과 데이터는 저장소에 없고 life 홈 백업에만 있습니다.
 4. **리눅스에서 돕니다**: `Dockerfile.life`, `compose.yaml`. 확인은 `python scripts/linux_check.py --server`.
 5. 이 문서.
