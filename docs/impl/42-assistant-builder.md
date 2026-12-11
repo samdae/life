@@ -213,8 +213,10 @@ capabilities, `no-new-privileges`, `TURN_SECONDS` 1800, and life's container lab
 AskUserQuestion and ExitPlanMode are denied with `interrupt`, and what they carried is the turn's
 `ask` / `plan`. So the member answers in the chat, and the answer is the next turn.
 
-**Sign-in** (`auth_env`): `<life home>/secrets/claude-code.token` (made by the member with `claude
-setup-token`; the subscription) → `CLAUDE_CODE_OAUTH_TOKEN`; else the Claude API key life has
+**Sign-in** (`auth_env`, read at every turn, so a new token needs no restart):
+`<life home>/secrets/claude-code.token` (made by the member with `claude setup-token`; the
+subscription; on Windows `scripts\claude-token.ps1` runs it and saves what the member pastes, hidden)
+→ `CLAUDE_CODE_OAUTH_TOKEN`; else the Claude API key life has
 (chapter 11) → `ANTHROPIC_API_KEY`. The value reaches docker only through the environment (`-e NAME`),
 never a command line, a file the container sees, or a log. `model` is `settings().app_builder_model`
 (`opus`).
