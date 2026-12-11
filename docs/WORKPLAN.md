@@ -87,6 +87,8 @@
 - [x] B6. `docs/HOMESERVER.md`: 옮기는 순서(backup → 새 기계 준비 → restore → 로그인 다시: Codex·Claude·Gemini → — fe367c5
       터널 인증 옮기기 → 확인), 알려진 위험(Antigravity 리눅스 미확인, GANT 따로, ARM이면 번거로움).
 - [ ] B7. **사용자 결정 필요**: git 원격(비공개 GitHub 또는 나중의 홈서버). 레포를 OneDrive 밖으로 옮길지(배포 때). (12-11: 마지막 F3에서 배포와 함께 묻는다)
+      12-11: 원격은 됨 — 사용자 요청으로 비공개 `samdae/life` 만들고 main push(26fbd61). 올리기 전 전체 기록 검사: 키·토큰·데이터 없음,
+      실도메인과 실명 한 곳은 지금 파일에서 바꿈(옛 커밋 두 개엔 남음, 공개할 땐 기록 다시 쓰기). OneDrive 밖 이동은 아직.
 
 ## C. 앱 실행 구조: 컨테이너 + life API
 
