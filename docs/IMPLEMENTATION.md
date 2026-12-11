@@ -32,7 +32,7 @@ The numbers follow the layers, bottom first: 1x core, 2x tools, 3x apps, 4x the 
 - A chapter says what its domain does, its public names (what other domains may call), its tables,
   pages, API, prompts and tests. Keep it in step with the code in the same change.
 - The single file this replaced (old module names, to 2026-12-10) is in the history:
-  `git show 6808e11:docs/IMPLEMENTATION.md`.
+  `git show 8a4e646:docs/IMPLEMENTATION.md`.
 - [REFACTOR.md](REFACTOR.md): the plan of the 2026-12-10 refactor and how far it is.
   [APP_CONTAINER.md](APP_CONTAINER.md): the design of apps with server code (moving into chapters 21, 22, 42).
   [BUILD_PROMPT.md](BUILD_PROMPT.md): brought up to date only when asked.

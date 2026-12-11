@@ -2,7 +2,7 @@
 
 상태: **끝남. 2026-12-10에 실서버에 배포함** (6장의 표, 검사한 것은 8장 끝). 기준 문서는 [PRODUCT.md](PRODUCT.md)의
 "대전제"와 9장 "정한 것"이다. 왜 이렇게 나눴는지는 [DESIGN.md](DESIGN.md) 14장, 만든 결과가 계획과 달라진 곳은 이 문서 8장.
-기준점 커밋: `6808e11` (리팩토링 전 전체).
+기준점 커밋: `8a4e646` (리팩토링 전 전체).
 
 ## 0. 목표와 지킬 것
 
@@ -184,7 +184,7 @@ def purge_app(ctx, app_id: int) -> dict: ...
   40-assistant-briefing   41-assistant-chat   42-assistant-builder   43-assistant-suggest
   44-assistant-profile   45-assistant-family   46-assistant-settings
   ```
-- 옛 한 파일짜리 글은 챕터로 다 옮기고 지웠다. 옛 글이 필요하면 `git show 6808e11:docs/IMPLEMENTATION.md`.
+- 옛 한 파일짜리 글은 챕터로 다 옮기고 지웠다. 옛 글이 필요하면 `git show 8a4e646:docs/IMPLEMENTATION.md`.
 - `docs/DESIGN.md`(결정의 이유와 역사)는 그대로. `APP_CONTAINER.md`는 21·22·42 챕터로 흡수.
 - 저장소 맨 위 `CLAUDE.md`: 폴더 지도, 규칙 요약, 일하는 순서, 하지 말 것. AI가 첫 번째로 읽는 지도.
 - `BUILD_PROMPT.md`는 사용자가 요청할 때 맞춘다(지금 규칙 그대로).

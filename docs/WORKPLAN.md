@@ -26,7 +26,7 @@
 
 ### "커밋되지 않은 3항목"
 사용자가 앞서 시킨 세 가지 — ① 채팅은 맨 아래에서 시작 ② 앱 만들 때 되묻기 카드는 헤더 아래 보기 좋게
-③ 설정의 관심사는 목록에서 여러 개 + 글. `merge-trial`에 커밋(8c96be3, 814365a)됐지만 **main·실서버에는 아직 없다**.
+③ 설정의 관심사는 목록에서 여러 개 + 글. `merge-trial`에 커밋(bebe925, 99409fa)됐지만 **main·실서버에는 아직 없다**.
 이 작업 전체와 함께 마지막에 배포한다(배포 전 사용자에게 묻기). 채팅이 React로 바뀌었으므로 ①②는 React 채팅에서
 다시 확인한다(단계 A1).
 
@@ -46,26 +46,26 @@
 - 껍데기(base.html·app.js·탭바·motion.js·sw.js·life-ui.js)는 그대로 둔다. 페이지 본문만 React.
 - login·setup·join·error는 **JS 없이도 떠야 하는 화면**이라 서버 그리기로 남긴다(이유를 12 챕터에 적음).
 
-- [x] A0. 틀: package.json·vite·tsconfig, server.page, react.html, boot.tsx, core/web/ui, RenderingClient — 81521db
-- [x] A0. 브라우저 일 2화면(browse, browse_task) — 81521db
-- [x] A0. 채팅 화면 코드(chat.page.tsx·turn.tsx·cards.tsx·nudges.tsx·context.ts), 옛 chat.html·chat*.js 지움 — 81521db
+- [x] A0. 틀: package.json·vite·tsconfig, server.page, react.html, boot.tsx, core/web/ui, RenderingClient — 32a4911
+- [x] A0. 브라우저 일 2화면(browse, browse_task) — 32a4911
+- [x] A0. 채팅 화면 코드(chat.page.tsx·turn.tsx·cards.tsx·nudges.tsx·context.ts), 옛 chat.html·chat*.js 지움 — 32a4911
 - [x] A1. 채팅 시험 다시 돌려 통과(tests/assistant/chat, tests/assistant/suggest), 화면 확인(맨 아래 시작, 되묻기 카드 — 확인만(코드 변경 없음)
       헤더 아래, 진행 바, 사진 첨부, 멈추기)
-- [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain) — afae223
-- [x] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/` — 018849d
-- [x] A4. 프로필: profile.html·core/profile/_profile.html + profile.js·fields.js(공용 칸 부품 → `core/profile/ui/fields.tsx`) — 922caeb
+- [x] A2. 물어보기: ask.html·ask_plain.html·ask.js → `assistant/chat/ui/ask.page.tsx`(ask, ask_plain) — d5b13e5
+- [x] A3. 홈·브리핑: home.html·briefing.html·_briefing·_report + home.js·coming.js → `assistant/briefing/ui/` — ed0dca3
+- [x] A4. 프로필: profile.html·core/profile/_profile.html + profile.js·fields.js(공용 칸 부품 → `core/profile/ui/fields.tsx`) — fd3a380
 - [x] A5. 설정: settings.html + 모든 `_settings_*` 칸(about·models·push·theme·usage, family의 account·family,
       suggest의 assistant, profile의 me, appkit의 archived·deleted, benefits의 kinds·runs, briefing의 home) + settings.js·
       family.js·suggest.js·apps-settings.js·home-prefs.js. 등록부 `add_settings_section(key, order, template, context, script)`
       → React에서는 칸마다 `defineSettingsSection(key, Component)`(구획 ui/에), 서버는 칸별 context를 JSON으로 묶어 보냄.
-      registry의 template/script 자리를 React 칸 이름으로 바꾼다. — 4aec4b7
-- [x] A6. 혜택: benefits·filtered·item·wallet·sysapp·app_benefits·questions + _benefits + benefits.js·questions.js → `apps/benefits/ui/` — 3589550
-- [x] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/` — 044c2fc
-- [x] A8. 앱: app.html·app_screen.html·_appbar + apps.js·appframe.js(LifeFrame) → `tools/appkit/ui/` — 40972b2
-- [x] A9. 부품 모음: tools/ui/ui.html + gallery.js → `tools/ui/ui/gallery.page.tsx`(React 부품도 보여 줌) — acf77c8
-- [x] A10. 시험 규칙 정리: tests/web/test_page_scripts.py 등 옛 page script 규칙을 React 규칙(definePage·금지어·타이머 정리)으로, — dd8bc94
+      registry의 template/script 자리를 React 칸 이름으로 바꾼다. — 67e0f49
+- [x] A6. 혜택: benefits·filtered·item·wallet·sysapp·app_benefits·questions + _benefits + benefits.js·questions.js → `apps/benefits/ui/` — 6553633
+- [x] A7. 주식: stocks_columns·stocks_column·stocks_ticker·stocks_trend(+stocks_base·_stocks) + stocks.js → `apps/stocks/ui/` — aace190
+- [x] A8. 앱: app.html·app_screen.html·_appbar + apps.js·appframe.js(LifeFrame) → `tools/appkit/ui/` — 3564b04
+- [x] A9. 부품 모음: tools/ui/ui.html + gallery.js → `tools/ui/ui/gallery.page.tsx`(React 부품도 보여 줌) — da8d41e
+- [x] A10. 시험 규칙 정리: tests/web/test_page_scripts.py 등 옛 page script 규칙을 React 규칙(definePage·금지어·타이머 정리)으로, — 2c57830
       `_macros.html`처럼 안 쓰게 된 것 지우기, 층 규칙(tests/test_layers.py)이 ts import도 보게
-- [x] A11. 문서: CLAUDE.md(지도·화면 규칙), 00 챕터 7절, 12 챕터(React 틀·서버 그리기로 남긴 화면), 각 구획 챕터의 — a01e9c7
+- [x] A11. 문서: CLAUDE.md(지도·화면 규칙), 00 챕터 7절, 12 챕터(React 틀·서버 그리기로 남긴 화면), 각 구획 챕터의 — 879ccbb
       "Page scripts" 절, DESIGN.md. 없앤 `/static/<이름>.js` 목록을 12 챕터에 적는다
 
 ## B. 홈서버로 옮길 수 있게 (다섯 가지 규칙)
@@ -73,21 +73,21 @@
 1. 모든 상태는 life 홈 한 곳. 2. backup/restore 명령. 3. 코드는 git에서 다시 만들 수 있게. 4. life 본체도 리눅스에서.
 5. 기계마다 다시 할 일은 문서 한 장.
 
-- [x] B1. 경로 점검: DB·설정 파일에 호스트 절대 경로가 들어가는 곳이 없는지(첨부는 이미 상대 경로). 있으면 life 홈 기준 — 967695c
+- [x] B1. 경로 점검: DB·설정 파일에 호스트 절대 경로가 들어가는 곳이 없는지(첨부는 이미 상대 경로). 있으면 life 홈 기준 — 55cf80f
       상대 경로로 바꾸고 이전 값도 읽게. 시험 추가.
-- [x] B2. `life backup <파일>`: 서버가 돌아도 안전하게(sqlite online backup API로 me.db·policy.db·members/*.db), — 398b0d4
+- [x] B2. `life backup <파일>`: 서버가 돌아도 안전하게(sqlite online backup API로 me.db·policy.db·members/*.db), — a9a97a1
       그 밖에 life.toml·models.json·secrets/·apps/·data/raw·data/text·dev/(개발 세션 기록)·푸시 VAPID 키. venv·logs·work·
       *.bak는 뺌. 묶음 안에 목록(manifest.json: 버전, 만든 때, 파일·해시).
-- [x] B3. `life restore <파일> [--home 경로]`: 빈 홈에만 풀고(아니면 거절, `--force`로만), 해시 확인, DB 버전 확인. — 398b0d4
+- [x] B3. `life restore <파일> [--home 경로]`: 빈 홈에만 풀고(아니면 거절, `--force`로만), 해시 확인, DB 버전 확인. — a9a97a1
       시험: scratch 홈 → backup → 다른 scratch 홈에 restore → 서버가 뜨고 데이터가 같다.
-- [x] B4. 리눅스에서 돈다: 윈도우 전용 부분(codex/agy 찾기, CREATE_NO_WINDOW, benefits runs)이 리눅스에서 막히지 않는지, — fe367c5
+- [x] B4. 리눅스에서 돈다: 윈도우 전용 부분(codex/agy 찾기, CREATE_NO_WINDOW, benefits runs)이 리눅스에서 막히지 않는지, — 00c0b71
       `Dockerfile.life` + 리눅스 컨테이너에서 전체 시험을 돌리는 `scripts/linux_check.py`(Playwright 이미지 사용).
-- [x] B5. `compose.yaml`: life 본체 + (선택)cloudflared. 앱 실행 컨테이너는 life가 그때그때 띄운다(리눅스에서는 docker — fe367c5
+- [x] B5. `compose.yaml`: life 본체 + (선택)cloudflared. 앱 실행 컨테이너는 life가 그때그때 띄운다(리눅스에서는 docker — 00c0b71
       소켓을 life에만 줌). 노트북에서는 지금처럼 life를 로컬로 돌린다.
-- [x] B6. `docs/HOMESERVER.md`: 옮기는 순서(backup → 새 기계 준비 → restore → 로그인 다시: Codex·Claude·Gemini → — fe367c5
+- [x] B6. `docs/HOMESERVER.md`: 옮기는 순서(backup → 새 기계 준비 → restore → 로그인 다시: Codex·Claude·Gemini → — 00c0b71
       터널 인증 옮기기 → 확인), 알려진 위험(Antigravity 리눅스 미확인, GANT 따로, ARM이면 번거로움).
 - [ ] B7. **사용자 결정 필요**: git 원격(비공개 GitHub 또는 나중의 홈서버). 레포를 OneDrive 밖으로 옮길지(배포 때). (12-11: 마지막 F3에서 배포와 함께 묻는다)
-      12-11: 원격은 됨 — 사용자 요청으로 비공개 `samdae/life` 만들고 main push(26fbd61). 올리기 전 전체 기록 검사: 키·토큰·데이터 없음,
+      12-11: 원격은 됨 — 사용자 요청으로 비공개 `samdae/life` 만들고 main push(a6cf306). 올리기 전 전체 기록 검사: 키·토큰·데이터 없음,
       실도메인과 실명 한 곳은 지금 파일에서 바꿈(옛 커밋 두 개엔 남음, 공개할 땐 기록 다시 쓰기). OneDrive 밖 이동은 아직.
 
 ## C. 앱 실행 구조: 컨테이너 + life API
@@ -103,22 +103,22 @@
   **누가 짜는가**(D: Claude Code).
 - Docker가 없는 설치본은 지금처럼 프로세스로 돈다(runtime = auto|container|process).
 
-- [x] C1. 지금 구조 읽기: appkit runner/code/jobs/actions/screen/repo, toolkit ctx/records/http/browser/run — 어디가 — 06105e0
+- [x] C1. 지금 구조 읽기: appkit runner/code/jobs/actions/screen/repo, toolkit ctx/records/http/browser/run — 어디가 — 9a1801f
       DB·파일·비밀에 직접 닿는지 표로 이 문서 아래(부록 1)에 적기
-- [x] C2. `sdk/life_app`(설치 가능한 패키지, life를 import하지 않음): toolkit Ctx의 원격판. 기록·알림·계정·AI·뉴스는 — 06105e0
+- [x] C2. `sdk/life_app`(설치 가능한 패키지, life를 import하지 않음): toolkit Ctx의 원격판. 기록·알림·계정·AI·뉴스는 — 9a1801f
       life API로, http·브라우저·파싱·diff·files는 컨테이너 안에서. 시험 실행(test)은 지금처럼 기록은 메모리, 알림은 모음.
       toolkit와 같은 API(`ctx.http`, `ctx.records`, …)라 기존 app.py가 그대로 돈다.
-- [x] C3. life 쪽 앱 API `/internal/apps/…`: 실행마다 토큰(앱·회원·실행 범위, 짧은 수명), 터널로 들어온 요청 — 06105e0
+- [x] C3. life 쪽 앱 API `/internal/apps/…`: 실행마다 토큰(앱·회원·실행 범위, 짧은 수명), 터널로 들어온 요청 — 9a1801f
       (Cf-Connecting-Ip 등)은 거절, 비밀 값은 그 앱 계정만. 시험.
-- [x] C4. 이미지: `docker/app-base.Dockerfile`(python + requests·bs4·playwright+chromium + sdk), 앱에 requirements.txt가 — edd5dd4
+- [x] C4. 이미지: `docker/app-base.Dockerfile`(python + requests·bs4·playwright+chromium + sdk), 앱에 requirements.txt가 — 1aa55a5
       있으면 `life-app-<id>:<해시>` FROM base. 실행 규칙은 life가 정함: 호스트 마운트는 그 앱의 src(읽기)·files·state만,
       포트 공개·privileged·docker 소켓 없음, 메모리·CPU 상한, `--rm`.
-- [x] C5. runner에 컨테이너 백엔드: 지금의 run 요청 JSON을 그대로 컨테이너 안 `python -m life_app.run`에 넘김. — 06105e0
+- [x] C5. runner에 컨테이너 백엔드: 지금의 run 요청 JSON을 그대로 컨테이너 안 `python -m life_app.run`에 넘김. — 9a1801f
       `apps.runtime` 설정(auto: docker 엔진이 살아 있으면 container). 시험 실행도 컨테이너로.
-- [x] C6. 앱 소스 자리 옮기기: `<life home>/apps/<id>/app.py` → `<life home>/apps/<id>/src/app.py`(+spec.json 사본, — 06105e0
+- [x] C6. 앱 소스 자리 옮기기: `<life home>/apps/<id>/app.py` → `<life home>/apps/<id>/src/app.py`(+spec.json 사본, — 9a1801f
       screen.html 사본, tests/), 앱마다 git 저장소(life가 커밋). 옛 자리는 읽어서 옮김(마이그레이션, 시험).
-- [x] C7. Docker 엔진 켜기·확인(사용자 PC의 Docker Desktop), 실제 앱 하나를 컨테이너로 돌려 확인(scratch 홈). — edd5dd4
-- [x] C8. 문서: 21·22 챕터, APP_CONTAINER.md, 00 챕터 층 규칙(sdk 층 추가: 앱 코드는 sdk만 import). — 06105e0
+- [x] C7. Docker 엔진 켜기·확인(사용자 PC의 Docker Desktop), 실제 앱 하나를 컨테이너로 돌려 확인(scratch 홈). — 1aa55a5
+- [x] C8. 문서: 21·22 챕터, APP_CONTAINER.md, 00 챕터 층 규칙(sdk 층 추가: 앱 코드는 sdk만 import). — 9a1801f
 
 ## D. 앱 만들기 엔진: Claude Code (컨테이너 안, Agent SDK)
 
@@ -143,31 +143,31 @@
 - [ ] D1. 스파이크: Docker 엔진 켜고 `life-dev` 이미지, 컨테이너 안 Agent SDK가 인증·CLAUDE.md·스킬을 먹는지,
       AskUserQuestion·ExitPlanMode 가로채기, resume이 컨테이너를 바꿔도 되는지. 결과를 부록 2에 적기.
       막히면 이 절을 고친다.
-- [x] D2. 드라이버(drive.py)와 life 쪽 `assistant/builder/engine.py`(컨테이너 실행·이벤트 읽기·취소), 시험(가짜 드라이버). — ce77023
-- [x] D3. 채팅 연결: build 요청 → 엔진 plan 모드 → 질문 카드(ClarifyCard 모양 그대로) 또는 계획 카드(PlanCard) → — ce77023
+- [x] D2. 드라이버(drive.py)와 life 쪽 `assistant/builder/engine.py`(컨테이너 실행·이벤트 읽기·취소), 시험(가짜 드라이버). — 7698402
+- [x] D3. 채팅 연결: build 요청 → 엔진 plan 모드 → 질문 카드(ClarifyCard 모양 그대로) 또는 계획 카드(PlanCard) → — 7698402
       만들기 → build 모드 → 관문 → 미리보기 카드 → 적용. 진행 바는 이벤트로. 멈추기는 컨테이너 중지.
       앱 고치기("가계부에 칸 넣어줘")는 그 앱 세션 resume.
-- [x] D4. 스킬·apps/CLAUDE.md·채팅 프롬프트(옛 "바깥 사이트 지켜보는 앱은 못 만든다" 줄 지우기, 앱은 예약 수집· — ce77023
+- [x] D4. 스킬·apps/CLAUDE.md·채팅 프롬프트(옛 "바깥 사이트 지켜보는 앱은 못 만든다" 줄 지우기, 앱은 예약 수집· — 7698402
       바깥 사이트 읽기·조건 알림을 할 수 있다고 쓰기).
-- [x] D5. 옛 빌더 정리: Claude Code를 못 쓰는 설치본(토큰·키·Docker 없음)은 옛 빌더로 떨어지게 둘지 결정해 적고 구현. — ce77023
+- [x] D5. 옛 빌더 정리: Claude Code를 못 쓰는 설치본(토큰·키·Docker 없음)은 옛 빌더로 떨어지게 둘지 결정해 적고 구현. — 7698402
 - [ ] D6. 실전: 경매 앱 요청을 scratch 홈에서 끝까지(질문 → 계획 → 만들기 → 시험 실행 → 켜기).
-- [x] D7. 문서: 42 챕터 새로 쓰기, 41 챕터(채팅과 엔진), PRODUCT/DESIGN 필요한 곳. — ce77023
+- [x] D7. 문서: 42 챕터 새로 쓰기, 41 챕터(채팅과 엔진), PRODUCT/DESIGN 필요한 곳. — 7698402
 
 ## E. 스스로 고치기
 
-- [x] E1. 예약 작업이 연속 실패(지금 3번이면 멈춤)하거나 평소와 달리 0건이면 → 그 앱 세션을 fix 모드로 resume(로그· — ce77023
+- [x] E1. 예약 작업이 연속 실패(지금 3번이면 멈춤)하거나 평소와 달리 0건이면 → 그 앱 세션을 fix 모드로 resume(로그· — 7698402
       최근 실패를 줌) → 관문 → 통과하면 새 판으로 바꾸고 주인에게 "고쳤어요"(되돌리기 버튼), 안 되면 "못 고쳤어요".
       하루 횟수 상한.
-- [x] E2. 이전 판으로 되돌리기(앱 git의 이전 커밋), 시험. — ce77023
-- [x] E3. 기존 앱(옛 빌더로 만든 것)은 누가 고쳐 달라고 할 때 새 자리(src/)로 옮겨 엔진이 이어받음. — ce77023
+- [x] E2. 이전 판으로 되돌리기(앱 git의 이전 커밋), 시험. — 7698402
+- [x] E3. 기존 앱(옛 빌더로 만든 것)은 누가 고쳐 달라고 할 때 새 자리(src/)로 옮겨 엔진이 이어받음. — 7698402
 
 ## F. 마무리
 
-- [x] F1. 전체 시험 통과, React 빌드 확인, 폰 크기 화면 확인(scratch 홈) — ec13db3
-- [x] F2. 커밋 정리, IMPLEMENTATION.md 목차, 메모리 갱신 — ec13db3
+- [x] F1. 전체 시험 통과, React 빌드 확인, 폰 크기 화면 확인(scratch 홈) — d619145
+- [x] F2. 커밋 정리, IMPLEMENTATION.md 목차, 메모리 갱신 — d619145
 - [x] F3. 배포할지 사용자에게 묻기(3항목 + 이 작업 전부). 12-11 07:25 배포함(main ff, healthz 200). 배포 전에
       재기동 보완을 넣음: 작업 도중 재기동으로 끝 없는 실행은 INTERRUPTED로 끝내 다시 돌게, 이 홈의 남은 컨테이너
-      정리(라벨 life.home·life.boot). 엔진 로그인은 지금 anthropic.key(API 과금), 구독 토큰은 아직 없음. — 5e870e8
+      정리(라벨 life.home·life.boot). 엔진 로그인은 지금 anthropic.key(API 과금), 구독 토큰은 아직 없음. — b4d8c41
       배포 순서는 00 챕터 10절. Docker 엔진이 실서버 PC에서
       켜져 있어야 컨테이너 앱이 돈다(꺼져 있으면 process로 떨어짐).
 
@@ -238,7 +238,7 @@ C7 확인(12-11, scratch 홈, Docker Desktop 27.5): 이 프로세스 안의 life
 
 ## 부록 3. 진행 기록
 
-- 12-10 밤: 문서 작성. A0 완료 상태(81521db).
-- 12-11: C 끝(edd5dd4). D: 엔진·채팅 연결·스킬·문서·옛 빌더로 떨어지기(`app_builder = auto`: 로그인·Docker·이미지가 있으면
+- 12-10 밤: 문서 작성. A0 완료 상태(32a4911).
+- 12-11: C 끝(1aa55a5). D: 엔진·채팅 연결·스킬·문서·옛 빌더로 떨어지기(`app_builder = auto`: 로그인·Docker·이미지가 있으면
   Claude Code, 없으면 옛 빌더). E: 멈춘 작업 스스로 고치기, 되돌리기가 코드까지(git), 옛 앱은 고칠 때 src/로(C에서 이미).
   남은 것: D1의 진짜 로그인 확인과 D6 실전(사용자 허락 필요, 부록 2).
