@@ -16,3 +16,4 @@ secrets/
 *.pass
 .claude/worktrees/
 node_modules/
+.idea/
